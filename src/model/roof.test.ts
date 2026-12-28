@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { besideOnRoof, facing, fitsRoof, footprint, overlapsRoof, placeOnRoof, ROOF_EXTRAS, ROOF_KINDS, roofAt, roofTop, settleRoof, skyHoles } from './roof';
-import { addFloor, addRoofExtra, closeRoof, duplicateSelected, editRoof, editRoofExtra, openProject, openRoof, removeSelected, rotateSelected, showFloor, undo, useEditor } from '../store';
+import { addFloor, addRoofExtra, closeRoof, closeSelected, duplicateSelected, editRoof, editRoofExtra, openProject, openRoof, removeSelected, rotateSelected, showFloor, undo, useEditor } from '../store';
 import { newFloor, sampleHouse } from './templates';
 import { quantities } from './report';
 import { ROOF, type Floor, type RoofExtra, type RoofExtraKind } from './types';
@@ -85,6 +85,25 @@ describe('vista do telhado', () => {
     expect(extras().map((e) => e.id)).toEqual([id]);
     undo();
     expect(extras()).toHaveLength(2);
+  });
+  it('quem escolheu no catálogo volta para ele', () => {
+    openProject(sampleHouse('T'));
+    editRoof({ kind: 'duas' });
+    const c = mid(s().project!.floors[0]);
+    useEditor.setState({ panel: 'catalogo' });
+    openRoof('claraboia');
+    expect(s().shopping).toBe('lugar');
+    addRoofExtra('claraboia', { x: c.x, y: c.y + 150 });
+    expect(s()).toMatchObject({ panel: null, shopping: extras()[0].id });
+    closeSelected();
+    expect(s()).toMatchObject({ panel: 'catalogo', roofing: true, selection: null, shopping: null });
+    openRoof('solar');
+    closeSelected();
+    expect(s()).toMatchObject({ panel: 'catalogo', roofKind: null });
+    useEditor.setState({ panel: null });
+    openRoof('solar');
+    closeSelected();
+    expect(s()).toMatchObject({ panel: null, roofing: true, roofKind: null });
   });
   it('na laje, as placas entram viradas para o norte', () => {
     openProject(sampleHouse('T'));

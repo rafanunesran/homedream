@@ -35,6 +35,8 @@ interface EditorState {
   roofFloor: string;
   /** Móvel que será trocado pelo próximo escolhido no catálogo. */
   replacing: string | null;
+  /** Peça escolhida no catálogo: `lugar` enquanto falta colocar, depois o id dela. Ao fechar os ajustes, o catálogo volta. */
+  shopping: string | null;
   selection: Selection;
   panel: Panel;
   past: Project[];
@@ -45,7 +47,7 @@ interface EditorState {
 }
 
 export const useEditor = create<EditorState>(() => ({
-  project: null, floorId: '', view: '2d', split: false, tool: 'mover', openingKind: 'porta', lineKind: 'cerca', areaKind: 'grama', ghostWall: false, roofing: false, roofKind: null, roofFrom: '2d', roofFloor: '', replacing: null, selection: null, panel: null,
+  project: null, floorId: '', view: '2d', split: false, tool: 'mover', openingKind: 'porta', lineKind: 'cerca', areaKind: 'grama', ghostWall: false, roofing: false, roofKind: null, roofFrom: '2d', roofFloor: '', replacing: null, shopping: null, selection: null, panel: null,
   past: [], future: [], gesture: null, center: { x: 0, y: 0 },
 }));
 
@@ -142,6 +144,20 @@ export const undo = () => travel('past', 'future');
 export const redo = () => travel('future', 'past');
 
 export const select = (selection: Selection) => set({ selection });
+// Escolher outra coisa ou mudar de ferramenta encerra a volta ao catálogo.
+useEditor.subscribe((s) => {
+  if (s.shopping && (s.shopping === 'lugar' ? s.tool !== 'abertura' && s.tool !== 'linha' && !s.roofKind && s.panel !== 'catalogo' : s.selection?.id !== s.shopping)) set({ shopping: null });
+});
+/** Escolhe o que acabou de ser colocado na planta. */
+export const placed = (selection: NonNullable<Selection>) => set((s) => ({ tool: 'mover', selection, panel: null, shopping: s.shopping === 'lugar' ? selection.id : null }));
+/** Fecha os ajustes, ou desiste de colocar. Quem veio do catálogo volta para ele. */
+export function closeSelected() {
+  const { shopping, tool } = get();
+  // A linha em andamento só é guardada depois da troca de ferramenta, por isso ela ainda conta como em colocação.
+  if (shopping) set({ tool: 'mover', selection: null, panel: 'catalogo', roofKind: null, shopping: tool === 'linha' ? 'lugar' : null });
+  else if (tool !== 'mover') setTool('mover');
+  else set({ selection: null, roofKind: null });
+}
 export const setTool = (tool: Tool) => set({ tool, selection: null, panel: null, replacing: null, roofKind: null });
 
 export function addItem(type: string, more: Partial<Item> = {}) {
@@ -160,14 +176,14 @@ export function addItem(type: string, more: Partial<Item> = {}) {
   }
   const it = { ...newItem(type, Math.round(center.x), Math.round(center.y)), ...more };
   editFloor((f) => { f.items.push(it); });
-  set({ selection: { type: 'item', id: it.id }, tool: 'mover', panel: null });
+  set((s) => ({ selection: { type: 'item', id: it.id }, tool: 'mover', panel: null, shopping: s.panel === 'catalogo' ? it.id : null }));
 }
 
 type Extras = { labels: Label; notes: Note; dims: Dim; lines: Line; areas: Area };
 export function addExtra<K extends keyof Extras>(key: K, value: Extras[K], pick = true) {
   editFloor((f) => { ((f[key] ??= []) as Extras[K][]).push(value); });
   const type = ({ labels: 'label', notes: 'note', dims: 'dim', lines: 'line', areas: 'area' } as const)[key];
-  if (pick) set({ tool: 'mover', selection: { type, id: value.id }, panel: null });
+  if (pick) placed({ type, id: value.id });
 }
 
 /** Móveis escolhidos: um só, vários ou o grupo do qual fazem parte. */
@@ -209,7 +225,7 @@ export function removeSelected() {
       f.openings = f.openings.filter((o) => !gone.has(o.wallId));
     }
   }, s.type === 'wall');
-  select(null);
+  closeSelected();
 }
 
 export function removeRoomNow(id: string, withItems: boolean) {
@@ -292,7 +308,7 @@ export function paste() {
 }
 
 export function duplicateSelected() {
-  const old = clip, s = get();
+  const old = clip, s = get(), shopping = s.shopping;
   if (s.selection?.type === 'roof') { duplicateRoof(s.selection.id); return; }
   if (!copySelected()) return;
   if (s.selection?.type === 'room') { paste(); clip = old; return; }
@@ -307,6 +323,7 @@ export function duplicateSelected() {
     for (const a of c.areas) { const n = { ...a, id: uid(), pts: a.pts.map((p) => ({ x: p.x + 40, y: p.y + 40 })) }; f.areas!.push(n); }
   });
   if (ids.length) pickItems(ids); else select({ type: 'area', id: currentFloor(get()).areas!.at(-1)!.id });
+  if (shopping) set((k) => ({ shopping: k.selection?.id ?? null }));
 }
 
 export function rotateSelected(deg: number) {
@@ -346,7 +363,7 @@ export function openRoof(kind: RoofExtraKind | null = null, id?: string) {
   if (!s.project) return;
   set({
     roofing: true, roofKind: kind, ...(s.roofing ? {} : { roofFrom: s.view, roofFloor: s.floorId }), view: '3d', floorId: s.project.floors.at(-1)!.id,
-    tool: 'mover', panel: null, replacing: null, selection: id ? { type: 'roof', id } : null,
+    tool: 'mover', panel: null, replacing: null, shopping: kind && s.panel === 'catalogo' ? 'lugar' : null, selection: id ? { type: 'roof', id } : null,
   });
 }
 export const closeRoof = () => set((s) => ({ roofing: false, roofKind: null, selection: null, view: s.roofFrom, floorId: s.project?.floors.some((f) => f.id === s.roofFloor) ? s.roofFloor : s.floorId }));
@@ -372,7 +389,8 @@ export function addRoofExtra(kind: RoofExtraKind, at: Pt): boolean {
   const e: RoofExtra = { id: uid(), kind, x: Math.round(at.x), y: Math.round(at.y), w, d, h, ...(rot ? { rot } : {}) }, spot = placeOnRoof(roofTop(f), e);
   if (!spot) return false;
   editProject((p) => { const r = p.floors.at(-1)!.roof!; (r.extras ??= []).push({ ...e, ...spot }); });
-  set({ selection: { type: 'roof', id: e.id }, roofKind: null });
+  placed({ type: 'roof', id: e.id });
+  set({ roofKind: null });
   return true;
 }
 /** Muda uma peça e a mantém dentro da água. Se a mudança não couber em lugar nenhum, nada muda. */
@@ -391,7 +409,7 @@ function duplicateRoof(id: string) {
   if (!e) return;
   const top = roofTop(f), n = { ...e, id: uid(), ...(besideOnRoof(top, e, all) ?? placeOnRoof(top, { ...e, x: e.x + 40, y: e.y + 40 }) ?? {}) };
   editProject((p) => { p.floors.at(-1)!.roof!.extras!.push(n); });
-  set({ selection: { type: 'roof', id: n.id } });
+  set((s) => ({ selection: { type: 'roof', id: n.id }, shopping: s.shopping && n.id }));
 }
 
 /* ---------- Andares ---------- */

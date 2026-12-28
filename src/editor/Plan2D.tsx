@@ -1,21 +1,22 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Floor, Item, Opening, Pt, Selection, Wall } from '../model/types';
+import type { Floor, Item, Line, Opening, Pt, Selection, Wall } from '../model/types';
+import { ventAt } from '../model/earthTube';
 import { SUN, uid } from '../model/types';
 import {
   addWall, clampOpening, dist, inside, lerp, movePoints, nearestWall, onBody, project as onto, roomFaces, same, snapItemToWall, snapPoint, unit, wallLen, wallShape, type Snap,
 } from '../model/geometry';
 import { dragSide, moveRoom, roomSides, snapMove, type Side } from '../model/edit';
-import { AREAS, itemDef } from '../model/catalog';
+import { AREAS, itemDef, LINES } from '../model/catalog';
 import { cobogoGrid, COBOGO_COLORS } from '../model/cobogo';
 import { styleOf } from '../model/openings';
 import { newOpening } from '../model/templates';
 import { floorUrl, TILE_CM } from '../model/textures';
 import { clearance, corners } from '../model/arrange';
-import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, pickItems, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
+import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, pickItems, placed, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
 import { meters, sqm } from '../ui/format';
 import { ItemSymbol, soften } from './ItemSymbol';
 import { DrawBar } from './DrawBar';
-import { AreaPatterns, WallHatch, wallLook, AreaShape, BackdropLayer, Compass, DimShape, dimEnds, hitArea, hitExtra, LabelShape, LineShape, newLine, NotePins, RoofMarks, SoffitMarks } from './layers2D';
+import { AreaPatterns, WallHatch, wallLook, AreaShape, BackdropLayer, Compass, DimShape, dimEnds, DuctMark, HOT, hitArea, hitExtra, LabelShape, LineShape, newLine, NotePins, RoofMarks, SoffitMarks } from './layers2D';
 import { settle } from '../ui/settle';
 import { RED, THEMES, type Theme } from './theme';
 
@@ -90,6 +91,12 @@ function inItem(p: Pt, i: Item, pad: number) {
 export function Plan2D() {
   const floor = useFloor();
   const below = useEditor((s) => { const i = s.project!.floors.findIndex((f) => f.id === currentFloor(s).id); return i > 0 ? s.project!.floors[i - 1] : null; });
+  // Dutos do poço canadense que vêm dos andares de baixo e atravessam este.
+  const floors = useEditor((s) => s.project!.floors);
+  const ducts = useMemo(() => floors.slice(0, floors.findIndex((f) => f.id === floor.id)).flatMap((f) => (f.lines ?? []).filter((l) => l.kind === 'canadense').flatMap((l) => {
+    const v = ventAt(l, roomFaces(f));
+    return [...(v ? [{ id: `${l.id}s`, p: v, from: f.name, down: false }] : []), ...(l.high ? [{ id: `${l.id}e`, p: l.pts[0], from: f.name, down: true }] : [])];
+  })), [floors, floor.id]);
   const { tool, selection, openingKind, openingStyle, cobogo, lineKind, areaKind, ghostWall } = useEditor();
   const prefs = usePrefs(), theme = THEMES[prefs.style], THICK = ghostWall ? 5 : prefs.wall;
   const { ink: INK, mark: MARK, paper: PAPER } = theme;
@@ -158,7 +165,7 @@ export function Plan2D() {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (draft.from || trail.length) { setDraft({ from: null, at: null }); setTrail([]); pending.current.pts = []; } else { setTape(null); setTool('mover'); }
+      if (draft.from || trail.length) { setDraft({ from: null, at: null }); setTrail([]); pending.current.pts = []; } else setTape(null);
     };
     addEventListener('keydown', esc);
     return () => removeEventListener('keydown', esc);
@@ -322,6 +329,8 @@ export function Plan2D() {
 
     if (selPts && selection) {
       const near = px(touch ? 20 : 10), i = selPts.findIndex((q) => dist(q, p) < near), type = selection.type as 'line' | 'area';
+      const out = selLine?.kind === 'canadense' ? ventAt(selLine, faces) : null;
+      if (out && dist(out, p) < Math.max(near, 18)) { drag.current = { kind: 'vertex', type, id: selection.id, i: -1 }; beginGesture(); return; }
       if (i >= 0) { drag.current = { kind: 'vertex', type, id: selection.id, i }; beginGesture(); return; }
       const k = selPts.findIndex((q, n) => (selArea || n < selPts.length - 1) && dist(p, lerp(q, selPts[(n + 1) % selPts.length], 0.5)) < near);
       if (k >= 0) {
@@ -445,7 +454,7 @@ export function Plan2D() {
       editFloor((f) => {
         if (g.kind === 'dimEnd') { const d = f.dims?.find((k) => k.id === g.id); if (d && dist(at, d[g.e === 'a' ? 'b' : 'a']) > 5) d[g.e] = at; return; }
         const l = (g.type === 'line' ? f.lines : f.areas)?.find((k) => k.id === g.id);
-        if (l) l.pts[g.i] = at;
+        if (l && g.i < 0) (l as Line).vent = at; else if (l) l.pts[g.i] = at;
       });
     }
     if (g.kind === 'extra') {
@@ -453,7 +462,7 @@ export function Plan2D() {
       editFloor((f) => {
         if (g.type === 'label' || g.type === 'note') { const l = g.type === 'label' ? 'labels' : 'notes'; Object.assign(f[l]!.find((k) => k.id === g.id)!, go(g.base[l]!.find((k) => k.id === g.id)!)); }
         else if (g.type === 'dim') { const d = f.dims!.find((k) => k.id === g.id)!, o = g.base.dims!.find((k) => k.id === g.id)!, u = unit(o.a, o.b); d.off = Math.round(o.off + (p.x - g.from.x) * -u.y + (p.y - g.from.y) * u.x); }
-        else { const l = g.type === 'line' ? 'lines' : 'areas'; f[l]!.find((k) => k.id === g.id)!.pts = g.base[l]!.find((k) => k.id === g.id)!.pts.map(go); }
+        else { const l = g.type === 'line' ? 'lines' : 'areas'; const k = f[l]!.find((q) => q.id === g.id)!, o = g.base[l]!.find((q) => q.id === g.id)!; k.pts = o.pts.map(go); if ('vent' in o && o.vent) (k as Line).vent = go(o.vent); }
       });
     }
     if (g.kind === 'box') setBox([g.from, p]);
@@ -578,16 +587,14 @@ export function Plan2D() {
     if (!near) return;
     if (cobogo) {
       editFloor((f) => { for (const w of f.walls) if (w.id === near.wall.id || (near.wall.arc && w.arc === near.wall.arc)) { w.cobogo = { model: cobogo, color: w.cobogo?.color }; w.glass = undefined; } });
-      setTool('mover');
-      select({ type: 'wall', id: near.wall.id });
+      placed({ type: 'wall', id: near.wall.id });
       return;
     }
     const o = newOpening(openingKind, near.wall.id, near.t, openingStyle);
     o.width = Math.min(o.width, Math.max(40, wallLen(near.wall) - 20));
     clampOpening(o, near.wall);
     editFloor((f) => { f.openings.push(o); });
-    setTool('mover');
-    select({ type: 'opening', id: o.id });
+    placed({ type: 'opening', id: o.id });
   }
 
   const step = v.k > 0.55 ? 50 : 100;
@@ -641,7 +648,8 @@ export function Plan2D() {
         <SoffitMarks faces={faces} theme={theme} />
         {items.map((i) => <ItemSymbol key={i.id} item={i} mono={theme.mono} />)}
         {items.filter((i) => i.label && !off('nomes')).map((i) => <text key={i.id} x={i.x} y={i.y + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={INK} stroke={theme.room} strokeWidth={3} paintOrder="stroke">{i.label}</text>)}
-        {!off('externo') && floor.lines?.map((l) => <LineShape key={l.id} l={l} theme={theme} on={selLine === l} px={px(1)} />)}
+        {!off('externo') && floor.lines?.map((l) => <LineShape key={l.id} l={l} theme={theme} on={selLine === l} px={px(1)} vent={l.kind === 'canadense' ? ventAt(l, faces) : null} />)}
+        {!off('externo') && ducts.map((d) => <g key={d.id} data-aux><DuctMark p={d.p} text={`${d.down ? 'Entrada' : 'Saída'} de ar do ${d.from}`} color={d.down ? LINES.canadense.color : HOT} theme={theme} px={px(1)} down={d.down} /></g>)}
         <g fill={INK} stroke={INK} strokeWidth={0.6} strokeLinejoin="round">
           {shapes.map(({ w, s }) => {
             const on = selWall && (selWall.id === w.id || (w.arc && selWall.arc === w.arc)) ? { fill: MARK, stroke: MARK } : {};

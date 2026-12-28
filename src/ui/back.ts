@@ -3,7 +3,7 @@
  * Cada camada aberta vale uma entrada no histórico do navegador.
  */
 import { setLook, useLook } from '../editor/look';
-import { closeProject, closeRoof, select, setTool, useEditor } from '../store';
+import { closeProject, closeRoof, closeSelected, useEditor } from '../store';
 import { useLayers } from './dialog';
 
 const editing = () => { const s = useEditor.getState(); return !!s.panel || s.tool !== 'mover'; };
@@ -16,10 +16,9 @@ function closeTop() {
   const s = useEditor.getState();
   if (useLayers.getState().n) dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   else if (useLook.getState().job) return;
-  else if (s.tool !== 'mover') setTool('mover');
+  else if (s.tool !== 'mover') closeSelected();
   else if (s.panel) useEditor.setState({ panel: null, replacing: null });
-  else if (s.roofKind) useEditor.setState({ roofKind: null });
-  else if (s.selection) select(null);
+  else if (s.selection || s.roofKind) closeSelected();
   else if (s.roofing) closeRoof();
   else if (useLook.getState().walking) setLook({ walking: false });
   else if (s.view === '3d') useEditor.setState({ view: '2d' });

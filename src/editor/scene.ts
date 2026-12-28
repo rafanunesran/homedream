@@ -5,13 +5,14 @@ import { SUN } from '../model/types';
 import { inFace, inside, roomFaces, snapItemToWall } from '../model/geometry';
 import { roofAt, roofTop, skyHoles } from '../model/roof';
 import { itemDef } from '../model/catalog';
+import { tubeHeights } from '../model/earthTube';
 import { buildCeiling, buildFloors, ceilingLights, buildItem, buildOutside, buildRoof, buildTopSlab, buildWalls, roofHalo, drop, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
 import { LOOK, type Look } from './look';
 
 const LOW = 110;
 const GROUND = { grama: '#a9bd94', areia: '#dccba4', cimento: '#bfc1bf', branco: '#f1f1ee' };
 
-interface Level { floor: Floor; y: number; key: string; sky: string; root: THREE.Group; walls: THREE.Group; ceiling: THREE.Group; roof: THREE.Group; outside: THREE.Group; items: Map<string, { g: THREE.Group; i: Item }>; }
+interface Level { floor: Floor; y: number; key: string; sky: string; root: THREE.Group; walls: THREE.Group; ceiling: THREE.Group; roof: THREE.Group; outside: THREE.Group; tubes: string; items: Map<string, { g: THREE.Group; i: Item }>; }
 
 export interface SceneEvents { onSelect(id: string | null, room: string | null): void; onMove(id: string, to: { x: number; y: number; rot?: number }): void; onMoveStart(): void; onMoveEnd(): void; onCenter(p: Pt): void; onWalk(at: { x: number; y: number; yaw: number }): void;
   /** Toque na vista do telhado: na peça `id` ou no ponto `at`. */ onRoof(id: string | null, at: Pt | null): void; onRoofMove(id: string, to: Pt): void;
@@ -140,7 +141,7 @@ export class HouseScene {
       const under = n > 0 ? SLAB : floor.sub ? 0 : base;
       const holesUp = above ? open : skyHoles(floor), sky = JSON.stringify(holesUp);
       const key = `${under}|${JSON.stringify(open)}|${cut}|${n}|${mode}|${last}|${JSON.stringify(holes)}`;
-      const l: Level = old ?? { floor, y, key: '', sky: '', root: new THREE.Group(), walls: new THREE.Group(), ceiling: new THREE.Group(), roof: new THREE.Group(), outside: new THREE.Group(), items: new Map() };
+      const l: Level = old ?? { floor, y, key: '', sky: '', root: new THREE.Group(), walls: new THREE.Group(), ceiling: new THREE.Group(), roof: new THREE.Group(), outside: new THREE.Group(), tubes: '', items: new Map() };
       if (!old) this.scene.add(l.root);
       const p = l.floor, rooms = roomFaces(floor);
       const rebuilt = !old || l.key !== key || p.walls !== floor.walls || p.openings !== floor.openings || p.rooms !== floor.rooms || p.exteriorColor !== floor.exteriorColor || p.height !== floor.height || (relit && floor.rooms.some((r) => r.soffit));
@@ -154,7 +155,9 @@ export class HouseScene {
       }
       if (rebuilt || l.sky !== sky) { drop(l.ceiling); l.ceiling = buildCeiling(rooms, floor.height, holesUp, lit); l.root.add(l.ceiling); }
       if (rebuilt || p.roof !== floor.roof || p.rooms !== floor.rooms) { drop(l.roof); l.roof = last ? buildRoof(floor) : new THREE.Group(); l.root.add(l.roof); shadows = true; }
-      if (!old || p.areas !== floor.areas || p.lines !== floor.lines) { drop(l.outside); l.outside = buildOutside(floor); l.root.add(l.outside); shadows = true; }
+      // Os dutos passam do telhado do último andar, por isso mudam quando outro andar muda.
+      const ducts = Object.fromEntries((floor.lines ?? []).filter((k) => k.kind === 'canadense').map((k) => [k.id, tubeHeights(project, floor, k, rooms)])), tubes = JSON.stringify(ducts);
+      if (!old || p.areas !== floor.areas || p.lines !== floor.lines || l.tubes !== tubes) { drop(l.outside); l.outside = buildOutside(floor, ducts); l.root.add(l.outside); shadows = true; }
       // As áreas externas do térreo ficam no terreno, mesmo com a casa elevada.
       l.outside.position.y = n === 0 && !floor.sub ? -base * M : 0;
       l.ceiling.visible = this.walking || !!look.cut;
@@ -175,7 +178,7 @@ export class HouseScene {
         l.items.set(i.id, { g, i });
       }
       l.root.position.y = y * M;
-      Object.assign(l, { floor, y, key, sky });
+      Object.assign(l, { floor, y, key, sky, tubes });
       y += floor.height + SLAB;
       return l;
     });

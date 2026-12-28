@@ -2,7 +2,7 @@
 import type { Floor, Project } from './types';
 import { AREAS, colorName, FLOORS, itemDef } from './catalog';
 import { cobogoGrid, COBOGOS } from './cobogo';
-import { earthTube } from './earthTube';
+import { earthTube, tubeHeights } from './earthTube';
 import { openingName, styleOf } from './openings';
 import { MODS } from './kitchen';
 import { lerp, roomFaces, signedArea, unit, wallLen, wallShape } from './geometry';
@@ -59,6 +59,9 @@ export function quantities(p: Project) {
     for (const l of f.lines ?? []) if (l.kind === 'canadense') {
       add(works, { key: `tubo:${l.w}`, name: `Tubo enterrado Ø ${Math.round(l.w)} cm`, group: 'Poço canadense', qty: earthTube(l).total, unit: 'm', note: 'com as duas subidas' });
       add(works, { key: 'poco:kit', name: 'Entrada de ar com filtro, caixa de condensado, ventilador e saída', group: 'Poço canadense', qty: 1, unit: 'un' });
+      const t = tubeHeights(p, f, l);
+      if (t.vent) add(works, { key: 'poco:saida', name: 'Duto de saída de ar quente, com chapéu', group: 'Poço canadense', qty: (t.vent.to - t.vent.from) / 100, unit: 'm' });
+      if (t.intake) add(works, { key: 'poco:alto', name: 'Duto isolado de captação até o telhado', group: 'Poço canadense', qty: t.intake / 100, unit: 'm' });
     }
     for (const a of f.areas ?? []) if (AREAS[a.kind].floor || a.kind === 'agua') add(works, { key: `area:${a.kind}`, name: AREAS[a.kind].name, group: 'Área externa', qty: Math.abs(signedArea(a.pts)) / 1e4, unit: 'm²' });
   }

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp, Copy, House, Palette, RotateCw, Trash2, X } fro
 import { ROOF_COLORS } from '../model/catalog';
 import { facing, fitsKind, overlapsRoof, PANEL, panelGrid, ROOF_EXTRAS, ROOF_KINDS, roofAt, roofTop } from '../model/roof';
 import { ROOF, type Roof, type RoofExtra, type RoofExtraKind } from '../model/types';
-import { closeRoof, duplicateSelected, editRoof, editRoofExtra, removeSelected, rotateSelected, select, useEditor } from '../store';
+import { closeRoof, closeSelected, duplicateSelected, editRoof, editRoofExtra, removeSelected, rotateSelected, select, useEditor } from '../store';
 import { Check, NumField, Segment, Swatches } from './fields';
 import { flash } from './dialog';
 
@@ -85,7 +85,7 @@ export function RoofInspector({ id }: { id: string }) {
       {e.kind !== 'lucarna' && <button className="btn icon" aria-label="Girar 90 graus" onClick={turn}><RotateCw size={18} /></button>}
       <button className="btn icon" aria-label="Duplicar" onClick={duplicateSelected}><Copy size={18} /></button>
       <button className="btn icon" aria-label="Excluir" onClick={removeSelected}><Trash2 size={18} /></button>
-      <button className="btn icon" aria-label="Fechar ajustes" onClick={() => select(null)}><X size={18} /></button>
+      <button className="btn icon" aria-label="Fechar ajustes" onClick={closeSelected}><X size={18} /></button>
     </div>
     <p className="quiet how">{full ? 'Está em cima de outra peça. Arraste para um lugar livre.' : sun ? `Virado para o ${side}. No Brasil, o lado norte recebe mais sol.` : 'Arraste a peça para mudar de lugar.'}</p>
     <div className="fields">

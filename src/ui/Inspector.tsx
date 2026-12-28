@@ -11,7 +11,7 @@ import { CobogoIcon } from './CobogoIcon';
 import { FLOORS, ITEM_COLORS, itemDef, nameOf, OPENINGS, partsOf, WALL_COLORS, WALL_TEX } from '../model/catalog';
 import { SOFFITS } from '../model/soffit';
 import { saveSet } from './sets';
-import { copyLook, duplicateSelected, editFloor, editItems, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, useEditor, useFloor } from '../store';
+import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, useEditor, useFloor } from '../store';
 import { ExtraFields, extraTitle } from './InspectExtras';
 import { Check, Color, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
 import { flash, show } from './dialog';
@@ -259,7 +259,7 @@ export function Inspector() {
           <button className="btn icon" aria-label="Abrir para o outro lado" onClick={() => setOp({ flipSide: !op.flipSide })}><FlipVertical2 size={18} /></button></>}
         {room || wall ? <button className="btn delete" onClick={() => (inRoom ? setAsk(true) : removeSelected())}><Trash2 size={17} />Excluir</button>
           : <button className="btn icon" aria-label="Excluir" onClick={removeSelected}><Trash2 size={18} /></button>}
-        <button className="btn icon" aria-label="Fechar ajustes" onClick={() => select(null)}><X size={18} /></button>
+        <button className="btn icon" aria-label="Fechar ajustes" onClick={closeSelected}><X size={18} /></button>
       </div>
       {how && <p className="quiet how">{how}</p>}
       <div className="fields" key={sel.id}>
