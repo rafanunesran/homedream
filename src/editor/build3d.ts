@@ -1,11 +1,11 @@
 /** Monta as malhas da casa: paredes, aberturas, pisos, telhado, áreas externas e móveis. */
 import * as THREE from 'three';
-import type { Area, Cobogo, Floor, FloorMaterial, Item, Line, Opening, Pt, Room, Sun, Wall, WallMaterial } from '../model/types';
-import { detectFaces, inFace, inside, lerp, onBody, project as onto, unit, wallLen, wallShape, type Face } from '../model/geometry';
+import type { Area, Cobogo, Floor, FloorMaterial, Item, Line, Opening, Pt, Room, RoofExtra, Sun, Wall, WallMaterial } from '../model/types';
+import { detectFaces, inFace, inside, lerp, onBody, project as onto, roomFaces, unit, wallLen, wallShape, type Face } from '../model/geometry';
 import { AREAS, itemDef, partsOf, type Part } from '../model/catalog';
 import { cobogoGrid, COBOGO_COLORS, COBOGOS, type XY } from '../model/cobogo';
 import { openness, styleOf, type Style } from '../model/openings';
-import { roofAt, roofFaces, type P3 } from '../model/roof';
+import { fitsKind, fitsRoof, footprint, panelGrid, ROOF_EXTRAS, roofAt, roofFaces, type P3 } from '../model/roof';
 import { scatter, shrink, spans } from '../model/soffit';
 import { corners } from '../model/arrange';
 import { floorCanvas, TILE_CM, wallCanvas } from '../model/textures';
@@ -596,62 +596,138 @@ function cutFace(q: Quads, m: THREE.Material, f: P3[], uv: number[][], holes: nu
   geo.dispose();
 }
 
+type Spot = { z: number; slope: number; up: Pt };
+const DOME = new THREE.SphereGeometry(0.5, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1).translate(0, -0.5, 0);
+
+/** Grupos de uma peça: `up` fica em pé e `on` deita na água. Nos dois, -z aponta para a cumeeira. */
+function roofSpot(e: RoofExtra, at: Spot) {
+  const g = new THREE.Group(), up = new THREE.Group(), lie = new THREE.Group(), on = new THREE.Group(), rot = (-(e.rot ?? 0) * Math.PI) / 180;
+  g.position.set(e.x * M, at.z * M, e.y * M);
+  g.rotation.y = Math.atan2(-at.up.x, -at.up.y);
+  lie.rotation.x = Math.atan(at.slope);
+  up.rotation.y = on.rotation.y = rot;
+  lie.add(on); g.add(up, lie);
+  return { g, up, on };
+}
+
+/** Moldura em volta da peça escolhida. */
+export function roofHalo(e: RoofExtra, at: Spot, color: string) {
+  const { g, on } = roofSpot(e, at), m = mat(color, 'luz'), W = e.w + 24, D = e.d + 24;
+  for (const i of [-1, 1]) for (const k of [part(on, BOX, m, (i * W) / 2, 0, 0, 6, 6, D + 6), part(on, BOX, m, 0, 0, (i * D) / 2, W + 6, 6, 6)]) k.castShadow = false;
+  return g;
+}
+
+/** Peça do telhado pronta, no lugar dela. */
+export function roofPiece(e: RoofExtra, at: Spot, surface: P3[][], m: { wall: THREE.Material; slab: THREE.Material; soffit: THREE.Material }) {
+  const { g: k, up, on } = roofSpot(e, at), frame = mat('#59646e'), glass = mat('#bcdbe6', 'vidro'), steel = mat('#c9d0d5');
+  // Peças em pé descem um pouco para não sobrar vão embaixo delas.
+  const down = (Math.max(e.w, e.d) * at.slope) / 2 + 12;
+  k.userData.extra = e.id;
+  if (e.kind === 'claraboia' || e.kind === 'cupula' || e.kind === 'janela') {
+    const curb = e.kind === 'janela' ? 8 : 12;
+    for (const i of [-1, 1]) { part(on, BOX, frame, (i * (e.w + 6)) / 2, -8, 0, 6, 8 + curb, e.d + 12); part(on, BOX, frame, 0, -8, (i * (e.d + 6)) / 2, e.w, 8 + curb, 6); }
+    if (e.kind === 'cupula') part(on, DOME, mat('#d9ecf3', 'vidro'), 0, curb - 2, 0, e.w + 4, e.h, e.d + 4);
+    else part(on, BOX, glass, 0, curb - 5, 0, e.w, 1.5, e.d);
+    // Claraboia grande leva travessas para o vidro não ficar em um pano só.
+    if (e.kind === 'claraboia') for (const [L, x] of [[e.w, 1], [e.d, 0]]) { const n = Math.ceil(L / 130); for (let i = 1; i < n; i++) part(on, BOX, frame, x ? -L / 2 + (L * i) / n : 0, curb - 7, x ? 0 : -L / 2 + (L * i) / n, x ? 4 : e.w, 6, x ? e.d : 4); }
+  } else if (e.kind === 'solar' || e.kind === 'aquecedor') {
+    // Na laje, as placas ficam inclinadas sobre um suporte.
+    const lean = at.slope < 0.01 ? 0.26 : 0, bed = new THREE.Group();
+    bed.rotation.x = lean;
+    bed.position.y = (Math.sin(lean) * e.d * M) / 2;
+    on.add(bed);
+    if (lean) for (const i of [-1, 1]) part(on, BOX, steel, i * (e.w / 2 - 15), 0, (-Math.cos(lean) * e.d) / 2 + 6, 5, Math.sin(lean) * e.d, 5);
+    if (e.kind === 'solar') {
+      const { cols, rows } = panelGrid(e), w = e.w / cols, d = e.d / rows;
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+        const x = -e.w / 2 + w * (i + 0.5), z = -e.d / 2 + d * (j + 0.5);
+        part(bed, BOX, steel, x, 8, z, w - 2, 3, d - 2); part(bed, BOX, mat('#16294a'), x, 10.6, z, w - 7, 0.8, d - 7);
+        for (const l of [-1, 0, 1]) part(bed, BOX, mat('#5d7393'), x + (l * w) / 4, 11, z, 0.8, 0.6, d - 7);
+        for (const l of [-1, 0, 1]) part(bed, BOX, mat('#5d7393'), x, 11, z + (l * d) / 4, w - 7, 0.6, 0.8);
+      }
+    } else {
+      const R = Math.min(e.h, e.d * 0.3), n = Math.max(1, Math.round(e.w / 100)), w = e.w / n, D = e.d - R - 8;
+      for (let i = 0; i < n; i++) { const x = -e.w / 2 + w * (i + 0.5), z = e.d / 2 - D / 2; part(bed, BOX, steel, x, 6, z, w - 4, 6, D); part(bed, BOX, mat('#1b2126'), x, 11, z, w - 12, 1.4, D - 8); for (let j = 1; j < 6; j++) part(bed, BOX, mat('#3c464e'), x - w / 2 + (w * j) / 6, 12, z, 1, 0.6, D - 10); }
+      part(bed, GEO.tuboX, mat('#dfe4e6'), 0, 6, -e.d / 2 + R / 2, e.w, R, R);
+      for (const i of [-1, 1]) part(bed, GEO.tuboX, frame, i * (e.w / 2 - 1), 6, -e.d / 2 + R / 2, 4, R + 2, R + 2);
+    }
+  } else if (e.kind === 'chamine') {
+    part(up, BOX, mat('#b0694f', 't:tijolo'), 0, -down, 0, e.w, down + e.h, e.d);
+    part(up, BOX, mat('#8d9499'), 0, e.h, 0, e.w + 12, 8, e.d + 12); part(up, CYL, frame, 0, e.h + 8, 0, 22, 22, 22);
+  } else if (e.kind === 'exaustor') {
+    part(up, CYL, steel, 0, -down, 0, e.w * 0.62, down + e.h * 0.4, e.w * 0.62);
+    part(up, BALL, mat('#b4bdc3'), 0, e.h * 0.32, 0, e.w, e.h * 0.68, e.w);
+    // Aletas da turbina.
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, r = e.w * 0.5; part(up, BOX, mat('#7f8a92'), Math.cos(a) * r, e.h * 0.44, Math.sin(a) * r, 1.4, e.h * 0.44, 6).rotation.set(0, -a, 0); }
+    part(up, CYL, frame, 0, e.h * 0.95, 0, e.w * 0.3, 4, e.w * 0.3);
+  } else if (e.kind === 'caixa') {
+    // Base nivelada, porque a caixa cheia não pode ficar inclinada.
+    part(up, BOX, mat('#b9b4a8'), 0, -down, 0, e.w * 0.96, down + down - 6, e.w * 0.96);
+    const z = down - 6, blue = mat('#3f7fb5');
+    part(up, GEO.taca, blue, 0, z, 0, e.w, e.h * 0.84, e.w); part(up, CYL, mat('#356f9f'), 0, z + e.h * 0.84, 0, e.w * 1.04, e.h * 0.05, e.w * 1.04); part(up, DOME, blue, 0, z + e.h * 0.89, 0, e.w * 0.98, e.h * 0.11, e.w * 0.98);
+  } else if (e.kind === 'antena') {
+    part(up, CYL, frame, 0, -down, 0, 6, down + e.h * 0.6, 6);
+    const dish = new THREE.Group();
+    dish.position.y = e.h * 0.62 * M; dish.rotation.x = 0.85;
+    part(dish, GEO.taca, mat('#dfe3e4'), 0, 0, 0, e.w, e.w * 0.14, e.w); part(dish, CYL, mat('#f3f5f5'), 0, e.w * 0.14, 0, e.w * 0.94, 0.6, e.w * 0.94);
+    part(dish, CYL, frame, 0, e.w * 0.1, 0, 2.5, e.w * 0.42, 2.5); part(dish, CYL, frame, 0, e.w * 0.5, 0, 9, 9, 9);
+    up.add(dish);
+  } else {
+    // Lucarna: casinha que avança do telhado, com telhado próprio de duas águas.
+    const rise = e.w * 0.32;
+    // Anda até a cumeeira: a lucarna acaba onde encontra o telhado e nunca passa dele.
+    let ridge = 0, reach = 10;
+    for (let s = 10; s <= 1200; s += 10) { const z = roofAt(surface, e.x + at.up.x * s, e.y + at.up.y * s)?.z; if (z === undefined || z - at.z < ridge - 0.5) break; ridge = z - at.z; reach = s; if (ridge >= e.h + rise) break; }
+    const h = Math.max(40, Math.min(e.h, ridge - rise)), back = reach, W = e.w / 2, over = 14, d = new Quads();
+    const skin = (pts: number[][]) => d.poly(m.wall, pts);
+    skin([[-W, -20, 0], [W, -20, 0], [W, h, 0], [0, h + rise, 0], [-W, h, 0]]);
+    for (const i of [-1, 1]) skin([[i * W, -20, 0], [i * W, h, 0], [i * W, h, -back], [i * W, -20, -back]]);
+    const kk = rise / W, ez = h - over * kk;
+    for (const i of [-1, 1]) for (const dz of [0, -4]) d.poly(dz ? m.soffit : m.slab, [[i * (W + over), ez + dz, over], [0, h + rise + dz, over], [0, h + rise + dz, -back], [i * (W + over), ez + dz, -back]], [[0, 0], [0, e.w / 2], [back, e.w / 2], [back, 0]]);
+    d.into(k);
+    const ww = e.w * 0.62, wh = h * 0.68;
+    part(k, BOX, mat('#f7f6f2'), 0, h * 0.2, 1, ww + 10, wh + 10, 5); part(k, BOX, mat('#5c7c8c'), 0, h * 0.2 + 5, 3, ww, wh, 3); part(k, BOX, mat('#f7f6f2'), 0, h * 0.2 + 5, 4, 4, wh, 4);
+  }
+  return k;
+}
+
+/** Poço de luz: liga a abertura do telhado à do teto, para a claraboia iluminar o cômodo. */
+function shafts(floor: Floor, extras: { e: RoofExtra; at: Spot }[], q: Quads) {
+  const list = extras.filter((k) => ROOF_EXTRAS[k.e.kind].hole), rooms = list.length ? roomFaces(floor) : [], white = mat('#fbfaf7');
+  for (const { e, at } of list) {
+    const top = footprint(e, at), plan = top.map((p) => ({ x: p[0], y: p[2] }));
+    for (const { room, face } of rooms) {
+      const hole = room.noCeiling ? null : fitHole(face, plan);
+      if (!hole) continue;
+      const low = room.soffit?.kind === 'rebaixado' ? -room.soffit.drop - 0.5 : -0.5;
+      hole.forEach((a, i) => { const j = (i + 1) % 4, b = hole[j]; q.poly(white, [[a.x, low, a.y], [b.x, low, b.y], [top[j][0], top[j][1], top[j][2]], [top[i][0], top[i][1], top[i][2]]]); });
+    }
+  }
+}
+
 export function buildRoof(floor: Floor) {
   const g = new THREE.Group(), roof = floor.roof;
   if (!roof) return g;
   const { top, gable } = roofFaces(floor, roof), q = new Quads();
   const slab = mat(roof.color, roof.kind === 'plana' ? 'liso' : 't:telha'), soffit = mat('#e9e2d4');
+  // As mesmas faces de `top`: o recorte das claraboias compara uma por uma.
   const surface = roof.kind === 'plana' ? top.filter((f) => f.every((p) => p[1] === 14)) : top;
-  const extras = (roof.extras ?? []).flatMap((e) => { const at = roofAt(surface, e.x, e.y); return at && !(roof.kind === 'plana' && e.kind === 'lucarna') ? [{ e, at }] : []; });
+  const extras = (roof.extras ?? []).flatMap((e) => { const at = roofAt(surface, e.x, e.y); return at && fitsKind(roof, e.kind) ? [{ e, at }] : []; });
   for (const f of top) {
     // A telha corre da cumeeira para o beiral: u ao longo do beiral, v pela inclinação.
     const [a, b] = f, L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, u = [(b[0] - a[0]) / L, (b[2] - a[2]) / L];
     const plane = (x: number, y: number, z: number) => { const dx = x - a[0], dz = z - a[2], along = dx * u[0] + dz * u[1]; return [along, Math.hypot(-dx * u[1] + dz * u[0], y - a[1])]; };
-    const uv = f.map((p) => plane(p[0], p[1], p[2])), windows = extras.filter((k) => k.e.kind === 'janela' && k.at.face === f);
-    const holes = windows.map(({ e, at }) => { const [cu, cv] = plane(e.x, at.z, e.y); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [cu + (i * e.w) / 2, cv + (j * e.d) / 2]); });
+    const uv = f.map((p) => plane(p[0], p[1], p[2])), level = roof.kind === 'plana' && f.every((p) => p[1] === a[1]);
+    // Na laje, o furo atravessa a face de cima e a de baixo.
+    const windows = extras.filter((k) => ROOF_EXTRAS[k.e.kind].hole && (level || k.at.face === f) && fitsRoof(surface, k.e));
+    const holes = windows.map(({ e, at }) => footprint(e, at).map((p) => plane(p[0], level ? a[1] : p[1], p[2])));
     if (holes.length) cutFace(q, slab, f, uv, holes); else q.poly(slab, f, uv);
     if (roof.kind !== 'plana') { const down = f.map((p): P3 => [p[0], p[1] - 6, p[2]]); if (holes.length) cutFace(q, soffit, down, uv, holes); else q.poly(soffit, down); }
   }
   const wall = mat(floor.exteriorColor);
   for (const f of gable) q.poly(wall, f);
-  for (const { e, at } of extras) {
-    const k = new THREE.Group(), tilt = Math.atan(at.slope), yaw = Math.atan2(-at.up.x, -at.up.y);
-    k.position.set(e.x * M, at.z * M, e.y * M);
-    k.rotation.set(0, yaw, 0);
-    // Com o giro, -z do grupo aponta para a cumeeira.
-    if (e.kind === 'janela' || e.kind === 'solar') {
-      const s = new THREE.Group();
-      s.rotation.x = tilt;
-      if (e.kind === 'janela') {
-        for (const i of [-1, 1]) { part(s, BOX, mat('#59646e'), (i * (e.w + 6)) / 2, -8, 0, 6, 16, e.d + 12); part(s, BOX, mat('#59646e'), 0, -8, (i * (e.d + 6)) / 2, e.w, 16, 6); }
-        part(s, BOX, mat('#bcdbe6', 'vidro'), 0, 3, 0, e.w, 1.5, e.d);
-      } else {
-        const cols = Math.max(1, Math.round(e.w / 110)), rows = Math.max(1, Math.round(e.d / 170)), w = e.w / cols, d = e.d / rows;
-        for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { const x = -e.w / 2 + w * (i + 0.5), z = -e.d / 2 + d * (j + 0.5); part(s, BOX, mat('#c9d0d5'), x, 8, z, w - 2, 3, d - 2); part(s, BOX, mat('#16294a'), x, 10.6, z, w - 7, 0.8, d - 7); for (const l of [-1, 0, 1]) part(s, BOX, mat('#5d7393'), x + (l * w) / 4, 11, z, 0.8, 0.6, d - 7); }
-      }
-      k.add(s);
-    } else if (e.kind === 'chamine') {
-      const down = Math.max(e.w, e.d) * at.slope + 20;
-      part(k, BOX, mat('#b0694f', 't:tijolo'), 0, -down, 0, e.w, down + e.h, e.d);
-      part(k, BOX, mat('#8d9499'), 0, e.h, 0, e.w + 12, 8, e.d + 12); part(k, CYL, mat('#59646e'), 0, e.h + 8, 0, 22, 22, 22);
-    } else {
-      // Lucarna: casinha que avança do telhado, com telhado próprio de duas águas.
-      const rise = e.w * 0.32;
-      // Anda até a cumeeira: a lucarna acaba onde encontra o telhado e nunca passa dele.
-      let ridge = 0, reach = 10;
-      for (let s = 10; s <= 1200; s += 10) { const z = roofAt(surface, e.x + at.up.x * s, e.y + at.up.y * s)?.z; if (z === undefined || z - at.z < ridge - 0.5) break; ridge = z - at.z; reach = s; if (ridge >= e.h + rise) break; }
-      const h = Math.max(40, Math.min(e.h, ridge - rise)), back = reach, W = e.w / 2, over = 14, d = new Quads();
-      const skin = (pts: number[][]) => d.poly(wall, pts);
-      skin([[-W, -20, 0], [W, -20, 0], [W, h, 0], [0, h + rise, 0], [-W, h, 0]]);
-      for (const i of [-1, 1]) skin([[i * W, -20, 0], [i * W, h, 0], [i * W, h, -back], [i * W, -20, -back]]);
-      const kk = rise / W, ez = h - over * kk;
-      for (const i of [-1, 1]) for (const dz of [0, -4]) d.poly(dz ? soffit : slab, [[i * (W + over), ez + dz, over], [0, h + rise + dz, over], [0, h + rise + dz, -back], [i * (W + over), ez + dz, -back]], [[0, 0], [0, e.w / 2], [back, e.w / 2], [back, 0]]);
-      d.into(k);
-      const ww = e.w * 0.62, wh = h * 0.68;
-      part(k, BOX, mat('#f7f6f2'), 0, h * 0.2, 1, ww + 10, wh + 10, 5); part(k, BOX, mat('#5c7c8c'), 0, h * 0.2 + 5, 3, ww, wh, 3); part(k, BOX, mat('#f7f6f2'), 0, h * 0.2 + 5, 4, 4, wh, 4);
-    }
-    g.add(k);
-  }
+  for (const { e, at } of extras) g.add(roofPiece(e, at, surface, { wall, slab, soffit }));
+  shafts(floor, extras, q);
   if (roof.parapet) {
     // Só as paredes com o lado de fora livre sobem acima do telhado.
     const faces = detectFaces(floor.walls);

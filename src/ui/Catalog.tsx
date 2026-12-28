@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Box, Search, Star, Wind, X } from 'lucide-react';
+import { Box, House, Search, Star, Wind, X } from 'lucide-react';
 import { CATALOG, GROUPS, itemDef, LINES, OPENINGS, type CatalogItem } from '../model/catalog';
 import { COBOGOS } from '../model/cobogo';
 import { STYLES, styleKey } from '../model/openings';
@@ -9,7 +9,8 @@ import { uid, type OpeningKind } from '../model/types';
 import { ItemSymbol } from '../editor/ItemSymbol';
 import { putBlob } from '../storage/blobs';
 import { loadList, saveList } from '../storage/local';
-import { addItem, useEditor, useFloor } from '../store';
+import { ROOF_EXTRAS, ROOF_KINDS } from '../model/roof';
+import { addItem, openRoof, useEditor, useFloor } from '../store';
 import { flash } from './dialog';
 
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -20,9 +21,10 @@ const FRONT: Record<OpeningKind, string> = {
   celeiro: 'M4 6h40M10 6v3M26 6v3M8 9h22v35H8zM8 9l22 35M30 9L8 44', sanfonada: 'M10 44V6h28v38M15 6v38M20 6v38M25 6v38M30 6v38', arco: 'M12 44V20a12 12 0 0 1 24 0v24',
   fixa: 'M6 12h36v24H6zM12 30l8-10M4 39h40', redonda: 'M24 10a14 14 0 1 0 .01 0M24 10v28M10 24h28', veneziana: 'M6 12h36v24H6zM24 12v24M9 17h12M9 22h12M9 27h12M9 32h12M27 17h12M27 22h12M27 27h12M27 32h12',
 };
-const SPECIAL = { favoritos: 'Favoritos', recentes: 'Recentes', planta: 'Nesta planta' } as const;
+const SPECIAL = { telhado: 'Telhado', favoritos: 'Favoritos', recentes: 'Recentes', planta: 'Nesta planta' } as const;
 type Tab = (typeof GROUPS)[number] | keyof typeof SPECIAL;
 const OPENING_TABS: Tab[] = ['Portas', 'Janelas', 'Cobogó'];
+const TABS: Tab[] = [...GROUPS.slice(0, 3), 'telhado', ...GROUPS.slice(3), 'favoritos', 'recentes', 'planta'];
 /** Atalhos de cada aba: o nome do botão e o que ele procura no nome ou nas palavras do item. */
 const CHIPS: Partial<Record<Tab, Record<string, string>>> = {
   Portas: { 'De abrir': '^porta', 'De correr': 'correr|celeiro|embutida', Vidro: 'vidro', Garagem: 'garagem', 'Portões': 'portao', 'Vãos': 'vao|arco' },
@@ -74,7 +76,7 @@ export const preset = { q: '' };
 export function Catalog() {
   const replacing = useEditor((s) => s.replacing);
   const floor = useFloor();
-  const [group, setGroup] = useState<Tab>(() => { const i = floor.items.find((k) => k.id === replacing); return i ? itemDef(i.type).group : 'Portas'; });
+  const [group, setGroup] = useState<Tab>(() => { if (useEditor.getState().roofing) return 'telhado'; const i = floor.items.find((k) => k.id === replacing); return i ? itemDef(i.type).group : 'Portas'; });
   const [q, setQ] = useState(() => preset.q);
   useEffect(() => { preset.q = ''; }, []);
   const [stars, setStars] = useState(() => loadList('favoritos'));
@@ -92,6 +94,7 @@ export function Catalog() {
   const doors = replacing ? [] : ALL_OPENINGS.filter((o) => (find ? has(o.name, o.tab, o.tags) : group === o.tab && pass(o.name)));
   const vented = replacing || (!find && group !== 'Cobogó') ? [] : Object.entries(COBOGOS).filter(([, m]) => !find || has('parede inteira de cobogo elemento vazado', m.name));
   const tube = !replacing && (find ? has('poco canadense ponto de resfriamento canadense provencal tubo enterrado geotermico') : (group === 'Serviço' || group === 'Externo') && !chip);
+  const roof = replacing ? [] : ROOF_KINDS.filter((k) => (find ? has(ROOF_EXTRAS[k].name, 'telhado', ROOF_EXTRAS[k].tags) : group === 'telhado'));
   const start = (v: Partial<ReturnType<typeof useEditor.getState>>) => useEditor.setState({ view: '2d', selection: null, panel: null, ...v });
   const list = group === 'favoritos' ? stars : group === 'recentes' ? loadList('recentes') : group === 'planta' ? [...new Set(floor.items.map((i) => i.type))] : null;
   const items = find ? CATALOG.filter((c) => has(c.name, c.group, c.tags)) : list ? list.flatMap((t) => CATALOG.find((c) => c.type === t) ?? []) : CATALOG.filter((c) => c.group === group && pass(c.name));
@@ -110,12 +113,13 @@ export function Catalog() {
       <div className="search"><Search size={17} /><input type="search" placeholder={replacing ? 'Trocar por...' : 'Buscar item'} aria-label="Buscar item" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn icon" aria-label="Fechar catálogo" onClick={close}><X size={18} /></button></div>
       {!find && <div className="tabs" role="tablist">
-        {[...GROUPS, ...(Object.keys(SPECIAL) as Tab[])].filter((g) => !(replacing && OPENING_TABS.includes(g))).map((g) => <button key={g} role="tab" aria-selected={g === group} onClick={() => { setGroup(g); setChip(''); }}>{SPECIAL[g as keyof typeof SPECIAL] ?? g}</button>)}
+        {TABS.filter((g) => !(replacing && (g === 'telhado' || OPENING_TABS.includes(g)))).map((g) => <button key={g} role="tab" aria-selected={g === group} onClick={() => { setGroup(g); setChip(''); }}>{SPECIAL[g as keyof typeof SPECIAL] ?? g}</button>)}
       </div>}
       {!find && CHIPS[group] && <div className="chips" role="group" aria-label="Filtrar">{Object.keys(CHIPS[group]!).map((k) => <button key={k} aria-pressed={chip === k} onClick={() => setChip(chip === k ? '' : k)}>{k}</button>)}</div>}
       <div className="grid" key={group + chip}>
         {vented.length > 0 && <><h3>Parede inteira</h3>{vented.map(([k, m]) => <button key={k} onClick={() => start({ tool: 'abertura', cobogo: k, openingStyle: undefined })}><span className="thumb"><CobogoIcon model={k} /></span>Parede de cobogó {m.name.toLowerCase()}</button>)}{!find && <h3>Só um trecho</h3>}</>}
         {tube && <button className="feature" onClick={() => start({ tool: 'linha', lineKind: 'canadense' })}><span className="thumb" style={{ color: LINES.canadense.color }}><Wind size={44} strokeWidth={1.4} /></span>Ponto de resfriamento canadense (com o tubo)</button>}
+        {roof.map((k) => <button key={k} onClick={() => openRoof(k)}><Thumb id={k} load={async (tell) => (await import('../editor/thumbs')).askRoof(k, tell)}><House size={44} strokeWidth={1.2} /></Thumb>{ROOF_EXTRAS[k].name}{find ? ' (telhado)' : ''}</button>)}
         {doors.map((o) => (
           <button key={o.style ?? o.kind} onClick={() => start({ tool: 'abertura', openingKind: o.kind, openingStyle: o.style, cobogo: undefined })}>
             <Thumb id={o.style ?? o.kind} load={async (tell) => (await import('../editor/thumbs')).askOpening(o.kind, o.style, tell)}><svg viewBox="0 0 48 48"><path d={FRONT[o.kind]} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" /></svg></Thumb>{o.name}
@@ -123,7 +127,7 @@ export function Catalog() {
         ))}
         {items.map((c) => <Tile key={c.type} c={c} star={stars.includes(c.type)} onStar={() => star(c.type)} />)}
         {(group === 'Decoração' || find === 'modelo') && <button onClick={() => file.current!.click()}><Box size={44} strokeWidth={1.2} />Trazer meu modelo 3D (GLB, OBJ ou STL)</button>}
-        {!doors.length && !items.length && !vented.length && !tube && <p className="quiet">{find ? `Nada encontrado para “${q}”.` : group === 'favoritos' ? 'Toque na estrela de um item para guardar aqui.' : 'Nenhum item aqui ainda.'}</p>}
+        {!doors.length && !items.length && !vented.length && !tube && !roof.length && <p className="quiet">{find ? `Nada encontrado para “${q}”.` : group === 'favoritos' ? 'Toque na estrela de um item para guardar aqui.' : 'Nenhum item aqui ainda.'}</p>}
       </div>
       <input ref={file} type="file" accept=".glb,.obj,.stl,model/gltf-binary,model/obj,model/stl" aria-label="Modelo 3D" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void own(f); }} />
       {view === '3d' && (doors.length > 0 || vented.length > 0) && <p className="quiet">Portas, janelas e cobogós são colocados na planta 2D.</p>}

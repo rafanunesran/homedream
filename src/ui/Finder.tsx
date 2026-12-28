@@ -2,7 +2,8 @@ import { Search } from 'lucide-react';
 import { setLook } from '../editor/look';
 import type { AreaKind, LineKind } from '../model/types';
 import { AREAS, LINES } from '../model/catalog';
-import { setTool, useEditor, type Panel, type Tool } from '../store';
+import { ROOF_EXTRAS, ROOF_KINDS } from '../model/roof';
+import { openRoof, setTool, useEditor, type Panel, type Tool } from '../store';
 import { preset } from './Catalog';
 import { flash, show, type Open } from './dialog';
 
@@ -10,7 +11,7 @@ const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').
 
 /** Abre o painel e leva até o grupo ou campo com este nome. */
 function reveal(panel: Panel, title: string) {
-  useEditor.setState({ panel, selection: null, tool: 'mover', ...(panel === 'cena' ? { view: '3d' as const } : panel === 'exibir' ? { view: '2d' as const } : {}) });
+  useEditor.setState({ panel, selection: null, tool: 'mover', ...(panel === 'cena' ? { view: '3d' as const, roofing: false, roofKind: null } : panel === 'exibir' ? { view: '2d' as const } : {}) });
   let tries = 0;
   const look = () => {
     const box = document.querySelector('.panel.menu > .fields');
@@ -44,7 +45,9 @@ const ENTRIES: Entry[] = [
   at('Cômodo pronto', 'mais', 'Cômodo pronto', 'forma l t u redondo hexagono'), at('Mobiliar o andar', 'mais', 'Mobiliar e decorar', 'moveis automatico estilo decorar'), at('Meus conjuntos', 'mais', 'Meus conjuntos', 'guardar moveis'),
   at('Desenhar por cima de foto, PDF ou DXF', 'mais', 'Desenhar por cima', 'fundo imagem planta escaneada importar autocad'), at('Girar ou espelhar o andar', 'mais', 'Girar ou espelhar', 'virar inverter'),
   at('Andares', 'menu', 'Andares', 'piso segundo sobrado'), at('Subsolo', 'menu', 'Subsolo', 'porao garagem'), at('Pé-direito e cor de fora', 'menu', 'Ajustar', 'altura parede fachada pintura copiar andar excluir'), at('Altura da casa acima do terreno', 'menu', 'Altura da casa'),
-  at('Telhado', 'menu', 'Telhado', 'aguas laje claraboia janela solar chamine beiral platibanda'), at('Baixar arquivos', 'menu', 'Baixar arquivos', 'png svg dxf cad copia exportar imagem salvar'),
+  { name: 'Telhado: ver e colocar itens', where: 'Telhado', words: 'cobertura claraboia placa solar em cima', run: () => openRoof() },
+  ...ROOF_KINDS.map((k): Entry => ({ name: `${ROOF_EXTRAS[k].name} no telhado`, where: 'Telhado', words: ROOF_EXTRAS[k].tags, run: () => openRoof(k) })),
+  at('Tipo, inclinação e cor do telhado', 'menu', 'Telhado', 'aguas laje beiral platibanda mansarda caimento telha'), at('Baixar arquivos', 'menu', 'Baixar arquivos', 'png svg dxf cad copia exportar imagem salvar'),
   at('Estilo do desenho', 'exibir', 'Estilo do desenho', 'preto branco tecnico colorido'), at('Mostrar ou esconder camadas', 'exibir', 'Mostrar', 'grade medidas nomes norte eletrica hidraulica'), at('Metros ou pés', 'exibir', 'Medidas em', 'unidade'), at('Espessura das paredes novas', 'exibir', 'Espessura'), at('Travar paredes ou móveis', 'exibir', 'Travar', 'bloquear prender'), at('Encaixar na grade', 'exibir', 'Encaixar', 'ima alinhar'),
   at('Sol, hora do dia e nuvens', 'cena', 'Sol e luz', 'noite luz mes norte ceu terreno sombra luminaria'), at('Vistas retas, corte e raio X', 'cena', 'Como ver a casa', 'fachada frente cima maquete cortar paredes baixas'), at('Câmeras salvas', 'cena', 'Câmeras salvas', 'vista guardar'),
   at('Foto realista, 360° e vídeo', 'cena', 'Fotos e vídeo', 'render filme gravar panorama'), at('Baixar em 3D', 'cena', 'Baixar em 3D', 'glb obj stl impressao'),

@@ -4,8 +4,9 @@ import { itemDef } from '../model/catalog';
 import { cobogoGrid } from '../model/cobogo';
 import { styleOf } from '../model/openings';
 import { newItem, newOpening } from '../model/templates';
-import type { OpeningKind } from '../model/types';
-import { buildItem, buildOpening } from './build3d';
+import { ROOF_EXTRAS, type P3 } from '../model/roof';
+import type { OpeningKind, RoofExtraKind } from '../model/types';
+import { buildItem, buildOpening, mat, roofPiece } from './build3d';
 
 const SIDE = 176;
 const done = new Map<string, string>();
@@ -79,6 +80,20 @@ export function askItem(type: string, tell: (url: string) => void) {
   const def = itemDef(type), flat = def.d < Math.max(def.w, def.h) * 0.16, low = def.h < Math.max(def.w, def.d) * 0.08;
   const from = low ? new THREE.Vector3(0.35, 1.2, 0.8) : flat ? new THREE.Vector3(0.42, 0.22, 1) : new THREE.Vector3(0.62, 0.55, 1);
   return ask(type, () => buildItem({ ...newItem(type, 0, 0), elev: 0 }, true), from.normalize(), tell);
+}
+
+/** Peça do telhado sobre um pedaço de telha. */
+export function askRoof(kind: RoofExtraKind, tell: (url: string) => void) {
+  return ask(`telhado:${kind}`, () => {
+    const { w, d, h } = ROOF_EXTRAS[kind], slope = 0.45, W = w / 2 + 35, D = d / 2 + (kind === 'lucarna' ? 130 : 35), tile = mat('#a9573f', 't:telha');
+    const at = { z: 0, slope, up: { x: 0, y: -1 } }, face: P3[] = [[-W, -D * slope, D], [W, -D * slope, D], [W, D * slope, -D], [-W, D * slope, -D]];
+    const g = roofPiece({ id: '', kind, x: 0, y: 0, w, d, h }, at, [face], { wall: mat('#e4ddd0'), slab: tile, soffit: mat('#e9e2d4') }), M = 0.01;
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(W * 2 * M, 6 * M, (D * 2 * M) / Math.cos(Math.atan(slope))), tile);
+    bed.rotation.x = Math.atan(slope); bed.position.y = -4 * M;
+    if (ROOF_EXTRAS[kind].hole) { const light = new THREE.Mesh(new THREE.BoxGeometry(w * M, 2 * M, d * M), mat('#e6f0f3')); light.position.y = M; const lie = new THREE.Group(); lie.rotation.x = bed.rotation.x; lie.add(light); g.add(lie); }
+    g.add(bed);
+    return g;
+  }, new THREE.Vector3(0.6, 0.75, 1).normalize(), tell);
 }
 
 /** Porta ou janela num pedaço de parede, um pouco aberta. */

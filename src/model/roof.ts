@@ -1,5 +1,5 @@
 /** Telhado sobre o contorno do andar. */
-import type { Floor, Pt, Roof, RoofExtra } from './types';
+import type { Floor, Pt, Roof, RoofExtra, RoofExtraKind } from './types';
 import { detectFaces, inFace, inside } from './geometry';
 
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
@@ -82,9 +82,94 @@ export function roofAt(top: P3[][], x: number, y: number) {
   }
   return best;
 }
-export const ROOF_EXTRAS: Record<RoofExtra['kind'], { name: string; w: number; d: number; h: number }> = {
-  janela: { name: 'Janela de telhado', w: 80, d: 120, h: 10 },
-  lucarna: { name: 'Lucarna', w: 160, d: 120, h: 130 },
-  chamine: { name: 'Chaminé', w: 70, d: 50, h: 110 },
-  solar: { name: 'Painéis solares', w: 330, d: 170, h: 12 },
+
+/** `lies` deita sobre uma água só e precisa caber nela; `hole` abre o telhado e o teto do cômodo; `size` são as medidas que a pessoa muda. */
+interface RoofDef { name: string; the: string; w: number; d: number; h: number; lies?: boolean; hole?: boolean; size: ('w' | 'd' | 'h')[]; tags: string }
+export const ROOF_EXTRAS: Record<RoofExtraKind, RoofDef> = {
+  claraboia: { name: 'Claraboia', the: 'a claraboia', w: 120, d: 120, h: 12, lies: true, hole: true, size: ['w', 'd'], tags: 'clara boia vidro luz natural zenital' },
+  solar: { name: 'Placas solares', the: 'as placas solares', w: 330, d: 170, h: 12, lies: true, size: [], tags: 'painel paineis placa solar fotovoltaica energia' },
+  aquecedor: { name: 'Aquecedor solar', the: 'o aquecedor solar', w: 200, d: 220, h: 50, lies: true, size: ['w', 'd'], tags: 'boiler agua quente placa solar' },
+  cupula: { name: 'Claraboia em cúpula', the: 'a claraboia em cúpula', w: 100, d: 100, h: 35, lies: true, hole: true, size: ['w', 'd', 'h'], tags: 'clara boia domo acrilico luz natural redonda' },
+  janela: { name: 'Janela de telhado', the: 'a janela de telhado', w: 80, d: 120, h: 10, lies: true, hole: true, size: ['w', 'd'], tags: 'sotao luz' },
+  exaustor: { name: 'Exaustor eólico', the: 'o exaustor', w: 60, d: 60, h: 65, size: ['w', 'h'], tags: 'ventilacao vento ar quente' },
+  chamine: { name: 'Chaminé', the: 'a chaminé', w: 70, d: 50, h: 110, size: ['w', 'd', 'h'], tags: 'lareira churrasqueira fumaca' },
+  caixa: { name: "Caixa d'água", the: "a caixa d'água", w: 150, d: 150, h: 110, size: ['w', 'h'], tags: 'agua reservatorio' },
+  antena: { name: 'Antena parabólica', the: 'a antena', w: 80, d: 80, h: 120, size: ['w', 'h'], tags: 'tv satelite internet' },
+  lucarna: { name: 'Lucarna', the: 'a lucarna', w: 160, d: 120, h: 130, size: ['w', 'd', 'h'], tags: 'janela sotao agua furtada' },
+};
+export const ROOF_KINDS = Object.keys(ROOF_EXTRAS) as RoofExtraKind[];
+/** Medida de uma placa solar comum, em cm. */
+export const PANEL = { w: 110, d: 170 };
+export const panelGrid = (e: Pick<RoofExtra, 'w' | 'd'>) => ({ cols: Math.max(1, Math.round(e.w / PANEL.w)), rows: Math.max(1, Math.round(e.d / PANEL.d)) });
+
+/** Só as faces de cima, onde dá para apoiar peças. */
+export const roofTop = (floor: Floor, roof = floor.roof): P3[][] => {
+  if (!roof) return [];
+  const { top } = roofFaces(floor, roof);
+  return roof.kind === 'plana' ? top.filter((f) => f.every((p) => p[1] === 14)) : top;
+};
+/** A lucarna precisa de inclinação para existir. */
+export const fitsKind = (roof: Roof, kind: RoofExtraKind) => roof.kind !== 'plana' || kind !== 'lucarna';
+
+type Spot = NonNullable<ReturnType<typeof roofAt>>;
+/** Cantos da peça deitada na água, com folga `more` em volta. */
+export function footprint(e: Pick<RoofExtra, 'x' | 'y' | 'w' | 'd' | 'rot'>, at: Pick<Spot, 'z' | 'slope' | 'up'>, more = 0): P3[] {
+  const a = (-(e.rot ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), tilt = Math.atan(at.slope), W = e.w / 2 + more, D = e.d / 2 + more;
+  return [[-W, -D], [W, -D], [W, D], [-W, D]].map(([x, z]) => {
+    const u = c * x + s * z, v = -s * x + c * z, run = v * Math.cos(tilt);
+    return [e.x - at.up.y * u - at.up.x * run, at.z - v * Math.sin(tilt), e.y + at.up.x * u - at.up.y * run];
+  });
+}
+
+/** A peça cabe inteira na mesma água? */
+export function fitsRoof(top: P3[][], e: RoofExtra) {
+  const at = roofAt(top, e.x, e.y);
+  if (!at) return false;
+  return !ROOF_EXTRAS[e.kind].lies || footprint(e, at).every((p) => { const k = roofAt(top, p[0], p[2]); return !!k && Math.abs(k.z - p[1]) < 2; });
+}
+/** Lugar mais perto do pedido em que a peça cabe. Sem lugar nenhum, devolve null. */
+export function placeOnRoof(top: P3[][], e: RoofExtra): Pt | null {
+  if (fitsRoof(top, e)) return { x: e.x, y: e.y };
+  for (let r = 10; r <= 600; r += r < 200 ? 10 : 25) for (let k = 0; k < 24; k++) {
+    const a = (k * Math.PI) / 12, p = { x: Math.round(e.x + Math.cos(a) * r), y: Math.round(e.y + Math.sin(a) * r) };
+    if (fitsRoof(top, { ...e, ...p })) return p;
+  }
+  return null;
+}
+/** Outra peça ocupa o mesmo lugar? Compara os contornos vistos de cima. */
+export function overlapsRoof(top: P3[][], e: RoofExtra, all: RoofExtra[]) {
+  const box = (k: RoofExtra) => { const at = roofAt(top, k.x, k.y); return at && footprint(k, at, -1).map((p) => ({ x: p[0], y: p[2] })); }, a = box(e);
+  // Eixos separadores: dois retângulos não se tocam se existe uma direção que os separa.
+  const apart = (p: Pt[], q: Pt[]) => p.some((s, i) => { const t = p[(i + 1) % 4], n = { x: t.y - s.y, y: s.x - t.x }, on = (l: Pt[]) => l.map((k) => k.x * n.x + k.y * n.y), P = on(p), Q = on(q); return Math.max(...P) <= Math.min(...Q) || Math.max(...Q) <= Math.min(...P); });
+  return !!a && all.some((k) => { if (k.id === e.id) return false; const b = box(k); return !!b && !apart(a, b) && !apart(b, a); });
+}
+/** Primeiro lugar livre ao lado da peça, para a cópia. */
+export function besideOnRoof(top: P3[][], e: RoofExtra, all: RoofExtra[]): Pt | null {
+  const at = roofAt(top, e.x, e.y);
+  if (!at) return null;
+  const turned = Math.round((e.rot ?? 0) / 90) % 2 !== 0, W = turned ? e.d : e.w, D = (turned ? e.w : e.d) * Math.cos(Math.atan(at.slope));
+  for (const n of [1, 2, 3, 4]) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const u = i * n * (W + 10), v = j * n * (D + 10), p = { ...e, id: '', x: Math.round(e.x - at.up.y * u - at.up.x * v), y: Math.round(e.y + at.up.x * u - at.up.y * v) };
+    if (fitsRoof(top, p) && !overlapsRoof(top, p, all)) return { x: p.x, y: p.y };
+  }
+  return null;
+}
+/** Depois de mudar o telhado, traz de volta as peças que ficaram fora do lugar. */
+export function settleRoof(floor: Floor) {
+  const top = roofTop(floor);
+  for (const e of floor.roof?.extras ?? []) Object.assign(e, placeOnRoof(top, e) ?? {});
+}
+
+const POINTS = ['norte', 'nordeste', 'leste', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'];
+/** Para que lado a peça olha, já contando o norte da planta. */
+export function facing(e: RoofExtra, at: Pick<Spot, 'up' | 'slope'>, north: number) {
+  const a = (Math.atan2(-at.up.x, at.up.y) * 180) / Math.PI + (at.slope < 0.01 ? e.rot ?? 0 : 0) - north;
+  return POINTS[((Math.round(a / 45) % 8) + 8) % 8];
+}
+/** Aberturas que as claraboias fazem no teto do último andar. */
+export const skyHoles = (floor: Floor): Pt[][] => {
+  const list = (floor.roof?.extras ?? []).filter((e) => ROOF_EXTRAS[e.kind].hole);
+  if (!list.length) return [];
+  const top = roofTop(floor);
+  return list.flatMap((e) => { const at = roofAt(top, e.x, e.y); return at ? [footprint(e, at).map((p) => ({ x: p[0], y: p[2] }))] : []; });
 };
