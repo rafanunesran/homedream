@@ -4,7 +4,7 @@
  * As mesmas peças desenham o 3D, a parede de frente e a miniatura.
  */
 import type { Opening, OpeningKind } from './types';
-import { OPENINGS, OPENS } from './catalog';
+import { OPENINGS, OPENS, solid } from './catalog';
 import { ball, box, cyl, rep, tubeX, BLACK, GLASS, METAL, WHITE, type Part } from './catalog/parts';
 import { COBOGOS, type XY } from './cobogo';
 
@@ -193,7 +193,7 @@ const PANELS: Style[] = Object.entries(COBOGOS).map(([id, m]) => ({
   id: `cobogo-${id}`, name: `Painel de cobogó ${m.name.toLowerCase()}`, group: 'Cobogó', kind: 'fixa', width: m.size * (m.size > 30 ? 3 : 4), height: m.size * (m.size > 30 ? 3 : 4), sill: 80, color: '#cf8a63', cobogo: id, tags: 'elemento vazado janela ventilação', plan: (w, h) => [{ d: `M${-w / 2} ${-h * 0.6}H${w / 2}M${-w / 2} ${h * 0.6}H${w / 2}`, wide: 1.4 }, { d: `M${-w / 2} 0H${w / 2}`, wide: h * 0.9, dash: true }], leaves: () => [],
 }));
 
-export const STYLES: Style[] = [...DOORS, ...WINDOWS, ...PANELS];
+export const STYLES: Style[] = [...DOORS, ...WINDOWS, ...PANELS].map((s) => ({ ...s, leaves: (w, h, t) => s.leaves(w, h, t).map((l) => ({ ...l, parts: l.parts?.filter(solid) })) }));
 const byId = new Map(STYLES.map((s) => [s.group === 'Janelas' ? `j:${s.id}` : s.id, s]));
 /** Nome usado no arquivo do projeto. Janelas levam prefixo para não repetir o nome de uma porta. */
 export const styleKey = (s: Style) => (s.group === 'Janelas' ? `j:${s.id}` : s.id);

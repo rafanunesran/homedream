@@ -16,6 +16,8 @@ interface EditorState {
   project: Project | null;
   floorId: string;
   view: '2d' | '3d';
+  /** Planta e 3D lado a lado, em telas largas. */
+  split: boolean;
   tool: Tool;
   openingKind: OpeningKind;
   /** Modelo da próxima porta ou janela, e cobogó que vai tomar a parede inteira. */
@@ -37,7 +39,7 @@ interface EditorState {
 }
 
 export const useEditor = create<EditorState>(() => ({
-  project: null, floorId: '', view: '2d', tool: 'mover', openingKind: 'porta', lineKind: 'cerca', areaKind: 'grama', ghostWall: false, replacing: null, selection: null, panel: null,
+  project: null, floorId: '', view: '2d', split: false, tool: 'mover', openingKind: 'porta', lineKind: 'cerca', areaKind: 'grama', ghostWall: false, replacing: null, selection: null, panel: null,
   past: [], future: [], gesture: null, center: { x: 0, y: 0 },
 }));
 
@@ -108,8 +110,8 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
   const s = get();
   const target = s[from].at(-1);
   if (!target || !s.project || s.gesture) return;
-  const { prefs, sun, cams, prices, folder, client } = s.project;
-  const project = { ...target, prefs, sun, cams, prices, folder, client, updatedAt: Date.now() };
+  const { prefs, sun, cams, prices, folder, client, tasks, board } = s.project;
+  const project = { ...target, prefs, sun, cams, prices, folder, client, tasks, board, updatedAt: Date.now() };
   set({
     [from]: s[from].slice(0, -1), [to]: [...s[to], s.project], project, selection: null,
     floorId: project.floors.some((f) => f.id === s.floorId) ? s.floorId : project.floors[0].id,

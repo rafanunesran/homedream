@@ -1,17 +1,20 @@
-import { useState } from 'react';
-import { ArrowDown, ArrowUp, BoxSelect, Camera as CameraIcon, Clapperboard, Download, FileJson, FlipHorizontal2, History, Image as ImageIcon, Images, Keyboard, Link as LinkIcon, MapPin, Move, Plus, Printer, Receipt, RotateCw, Ruler, Scaling, Sofa, Sparkles, Trash2, Type, UserRound, X, type LucideIcon } from 'lucide-react';
-import type { AreaKind, Backdrop, Layer, LineKind, Prefs, Roof, Sun } from '../model/types';
+import { useEffect, useRef, useState } from 'react';
+import { FileUp, Fullscreen, LayoutList, Lightbulb, ListChecks, ScanEye, Smartphone, TriangleAlert, Utensils, ArrowDown, ArrowUp, BoxSelect, Camera as CameraIcon, Clapperboard, Download, FileJson, FlipHorizontal2, History, Image as ImageIcon, Images, Keyboard, Link as LinkIcon, MapPin, Move, Plus, Printer, Receipt, RotateCw, Ruler, Scaling, Sofa, Sparkles, Trash2, Type, UserRound, X, type LucideIcon } from 'lucide-react';
+import type { AreaKind, Backdrop, Layer, LineKind, Prefs, Roof, RoofExtra, RoofExtraKind, Sun } from '../model/types';
 import { ROOF, SUN, uid } from '../model/types';
 import { AREAS, LINES, ROOF_COLORS, WALL_COLORS } from '../model/catalog';
 import { transformFloor } from '../model/arrange';
 import { addRoom, applyStyle, furnishFloor, KINDS, SHAPES, shapePoints, STYLES, type Kind, type Shape } from '../model/generate';
 import { dxf } from '../model/report';
+import { ROOF_EXTRAS } from '../model/roof';
 import { syncRooms } from '../model/geometry';
 import { floorBounds } from '../editor/Plan2D';
 import { setLook, stage, useLook, type Flat, type Look } from '../editor/look';
 import { useAccount } from '../storage/sync';
 import { addBasement, copyFloor, editFloor, editProject, editQuiet, moveFloor, removeFloor, select, setPrefs, setTool, showFloor, useEditor, useFloor, usePrefs } from '../store';
 import { STATUS } from './Account';
+import { PdfPick } from './Extras';
+import { dropSet, loadSets, placeSet, renameSet } from './sets';
 import { flash, show } from './dialog';
 import { Check, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
 import { download, exportProject, fileName, planImage, planSvg } from './files';
@@ -56,11 +59,25 @@ function Shapes() {
 function BackdropFields({ b }: { b?: Backdrop }) {
   const set = (v: Partial<Backdrop>) => editFloor((f) => { Object.assign(f.backdrop!, v); });
   const c = useEditor((s) => s.center);
-  return <Fold title="Desenhar por cima de uma foto" open={!!b}>
+  const input = useRef<HTMLInputElement>(null), [pdf, setPdf] = useState<File | null>(null);
+  const open = async (f: File) => {
+    if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { setPdf(f); return; }
+    try {
+      const { dxfBackdrop } = await import('./planFile'), d = await dxfBackdrop(f);
+      editFloor((k) => { k.backdrop = { ...d, x: c.x, y: c.y }; });
+      useEditor.setState({ view: '2d', panel: null, tool: 'mover', selection: null });
+      setTimeout(() => dispatchEvent(new CustomEvent('homedream:ir', { detail: { x: c.x, y: c.y, span: Math.max(d.pw, d.ph) * d.scale } })), 80);
+      flash('Desenho na escala do arquivo. Desenhe as paredes por cima.');
+    } catch (e) { flash((e as Error).message); }
+  };
+  return <Fold title="Desenhar por cima de foto, PDF ou DXF" open={!!b}>
     <ImageButton label={b ? 'Trocar a imagem' : 'Escolher foto ou desenho da planta'} max={1600} limit={330_000} onPick={(i) => {
       editFloor((f) => { f.backdrop = { src: i.src, pw: i.w, ph: i.h, x: c.x, y: c.y, scale: b ? (b.scale * b.pw) / i.w : 1000 / i.w, rot: 0, opacity: 0.6 }; });
       setTool('escala');
     }} />
+    <button className="btn wide" onClick={() => input.current!.click()}><FileUp size={17} />Abrir PDF ou DXF</button>
+    <input ref={input} type="file" accept=".pdf,.dxf,application/pdf" aria-label="Planta em PDF ou DXF" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void open(f); }} />
+    {pdf && <PdfPick file={pdf} onClose={() => setPdf(null)} />}
     {!b && <p className="quiet wide">Coloque a foto, informe uma medida real e desenhe as paredes por cima.</p>}
     {b && <>
       <button className="btn" onClick={() => setTool('escala')}><Scaling size={17} />Acertar escala</button>
@@ -73,11 +90,24 @@ function BackdropFields({ b }: { b?: Backdrop }) {
   </Fold>;
 }
 
+/** Conjuntos de móveis guardados neste aparelho. */
+function Sets() {
+  const [list, setList] = useState(loadSets);
+  return <Fold title="Meus conjuntos">
+    {!list.length && <p className="quiet wide">Escolha um ou mais móveis na planta e toque em “Guardar conjunto”. Eles ficam aqui para usar em qualquer projeto.</p>}
+    {list.map((s) => <div className="cam wide" key={s.id}>
+      <button className="btn icon" aria-label={`Colocar ${s.name}`} onClick={() => placeSet(s)}><Plus size={18} /></button>
+      <input aria-label="Nome do conjunto" value={s.name} maxLength={40} onChange={(e) => { renameSet(s.id, e.target.value); setList(loadSets()); }} />
+      <button className="btn icon" aria-label={`Excluir ${s.name}`} onClick={() => { dropSet(s.id); setList(loadSets()); }}><Trash2 size={17} /></button></div>)}
+  </Fold>;
+}
+
 export function MorePanel() {
   const { tool, view } = useEditor();
   const floor = useFloor();
   const go = (t: typeof tool, more = {}) => { useEditor.setState({ view: '2d', ...more }); setTool(t); };
   const [seed, setSeed] = useState(1);
+  const ask = (k: Parameters<typeof show>[0]) => { close(); show(k); };
   return <Shell title="Mais ferramentas">
     <div className="toolgrid wide">
       <Tool icon={BoxSelect} on={tool === 'varios'} onClick={() => go('varios')}>Escolher vários</Tool>
@@ -85,7 +115,12 @@ export function MorePanel() {
       <Tool icon={Scaling} onClick={() => go('cota')}>Cota</Tool>
       <Tool icon={Type} onClick={() => go('texto')}>Texto</Tool>
       <Tool icon={MapPin} onClick={() => go('nota')}>Nota</Tool>
-      <Tool icon={Receipt} onClick={() => show('custos')}>Lista e custos</Tool>
+      <Tool icon={Receipt} onClick={() => ask('custos')}>Lista e custos</Tool>
+      <Tool icon={Utensils} onClick={() => ask('cozinha')}>Cozinha planejada</Tool>
+      <Tool icon={TriangleAlert} onClick={() => ask('conferir')}>Conferir planta</Tool>
+      <Tool icon={LayoutList} onClick={() => ask('objetos')}>Lista de objetos</Tool>
+      <Tool icon={ListChecks} onClick={() => ask('tarefas')}>Tarefas da obra</Tool>
+      <Tool icon={Lightbulb} onClick={() => ask('quadro')}>Quadro de ideias</Tool>
     </div>
     <Shapes />
     <Fold title="Área externa e lajes">
@@ -99,6 +134,7 @@ export function MorePanel() {
       <button className="btn wide" disabled={!floor.rooms.length} onClick={() => { let n = 0; editFloor((f) => { n = f.items.length; furnishFloor(f, seed); n = f.items.length - n; }); setSeed(seed + 1); flash(n ? `${n} móveis colocados. Dá para voltar com Desfazer.` : 'Nada a mobiliar: os cômodos já têm móveis, ou os nomes não dizem o tipo (Quarto, Cozinha, Sala).'); }}><Sofa size={17} />Mobiliar cômodos vazios</button>
       <span className="field wide"><span>Estilo do andar inteiro</span><span className="tags">{Object.entries(STYLES).map(([k, s]) => <button key={k} className="btn" onClick={() => { editFloor((f) => applyStyle(f, s)); flash(`Estilo ${s.name} aplicado. Dá para voltar com Desfazer.`); }}><i style={{ background: s.accent }} />{s.name}</button>)}</span></span>
     </Fold>
+    <Sets />
     <BackdropFields b={floor.backdrop} />
     <Fold title="Girar ou espelhar o andar">
       <button className="btn" onClick={() => editFloor((f) => { const b = floorBounds(f); transformFloor(f, 'girar', { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }); syncRooms(f); })}><RotateCw size={17} />Girar 90°</button>
@@ -132,6 +168,26 @@ const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'jul
 const hhmm = (h: number) => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 const SIZE_NAMES = Object.fromEntries(Object.entries(SIZES).map(([k, s]) => [k, s.name])) as Record<Size, string>;
 
+/** Só aparece em aparelhos que sabem colocar objetos 3D na imagem da câmera. */
+function RealWorld() {
+  const [can, setCan] = useState(false);
+  useEffect(() => { navigator.xr?.isSessionSupported('immersive-ar').then(setCan, () => undefined); }, []);
+  const go = async (size: 'maquete' | 'real') => {
+    const el = document.createElement('div'), out = document.createElement('button'), tip = document.createElement('p');
+    el.className = 'aroverlay'; out.className = 'btn main'; out.textContent = 'Sair'; tip.textContent = 'Mova o celular devagar e toque no círculo amarelo para colocar a casa';
+    el.append(tip, out); document.body.append(el);
+    el.addEventListener('beforexrselect', (e) => { if (e.target === out) e.preventDefault(); });
+    setLook({ walking: false, flat: null });
+    try { const end = await stage.scene!.ar(size, el, () => el.remove()); out.onclick = end; } catch { el.remove(); flash('Não consegui abrir a câmera em realidade aumentada.'); }
+  };
+  if (!can) return null;
+  return <Fold title="Ver no ambiente real" open>
+    <button className="btn" onClick={() => void go('maquete')}><Smartphone size={17} />Maquete na mesa</button>
+    <button className="btn" onClick={() => void go('real')}><ScanEye size={17} />Tamanho real</button>
+    <p className="quiet wide">Usa a câmera do celular. A imagem não sai do aparelho.</p>
+  </Fold>;
+}
+
 export function ScenePanel() {
   const p = useEditor((s) => s.project!);
   const look = useLook();
@@ -144,6 +200,7 @@ export function ScenePanel() {
       <Slider label="Hora do dia" min={0} max={23.75} step={0.25} value={sun.hour} text={hhmm(sun.hour)} onChange={(hour) => set({ hour })} />
       <Slider label="Mês" min={1} max={12} step={1} value={sun.month} text={MONTHS[sun.month - 1]} onChange={(month) => set({ month })} />
       <Slider label="Norte da planta" min={0} max={345} step={15} value={sun.north} text={sun.north ? `${sun.north}°` : 'para cima'} onChange={(north) => set({ north })} />
+      <Slider label="Nuvens" min={0} max={1} step={0.05} value={sun.clouds ?? 0} text={!sun.clouds ? 'céu limpo' : sun.clouds < 0.5 ? 'algumas' : sun.clouds < 0.85 ? 'nublado' : 'encoberto'} onChange={(clouds) => set({ clouds })} />
       <Check label="Acender as luminárias de dia também" value={sun.lamps} onChange={(lamps) => set({ lamps })} />
       <Segment label="Céu" value={sun.sky} options={{ auto: 'Pela hora', claro: 'Branco', estudio: 'Estúdio', foto: 'Minha foto' }} onChange={(sky) => set({ sky })} />
       {sun.sky === 'foto' && <ImageButton label={sun.skyImg ? 'Trocar a foto do fundo' : 'Escolher a foto do fundo'} max={1400} limit={200_000} onPick={(i) => set({ skyImg: i.src })} />}
@@ -151,7 +208,7 @@ export function ScenePanel() {
     </Fold>
     <Fold title="Como ver a casa" open>
       <Segment label="Paredes" value={look.walls} options={{ cheias: 'Inteiras', auto: 'Abrir a frente', baixas: 'Baixas', raiox: 'Raio X' }} onChange={(walls: Look['walls']) => setLook({ walls, flat: null })} />
-      <Segment label="Vista reta" value={look.flat ?? 'nao'} options={{ nao: 'Livre', topo: 'De cima', frente: 'Frente', fundos: 'Fundos', esquerda: 'Esquerda', direita: 'Direita' }} onChange={(k) => setLook({ flat: k === 'nao' ? null : (k as Flat), walking: false })} />
+      <Segment label="Vista reta" value={look.flat ?? 'nao'} options={{ nao: 'Livre', iso: 'Maquete', topo: 'De cima', frente: 'Frente', fundos: 'Fundos', esquerda: 'Esquerda', direita: 'Direita' }} onChange={(k) => setLook({ flat: k === 'nao' ? null : (k as Flat), walking: false })} />
       <Segment label="Cortar a casa" value={look.cut?.axis ?? 'nao'} options={{ nao: 'Não', z: 'Pela frente', x: 'Pelo lado' }} onChange={(k) => setLook({ cut: k === 'nao' ? null : { axis: k as 'x' | 'z', at: look.cut?.at ?? 0.5 } })} />
       {look.cut && <Slider label="Posição do corte" min={0.02} max={1} step={0.01} value={look.cut.at} text={`${Math.round(look.cut.at * 100)}%`} onChange={(at) => setLook({ cut: { axis: look.cut!.axis, at } })} />}
       <Check label="Mostrar telhado" value={look.roof} onChange={(roof) => setLook({ roof })} />
@@ -159,6 +216,7 @@ export function ScenePanel() {
       <Slider label="Altura dos olhos no passeio" min={60} max={220} step={5} value={look.eye} text={`${(look.eye / 100).toFixed(2).replace('.', ',')} m`} onChange={(eye) => setLook({ eye })} />
       <Slider label="Zoom da lente" min={25} max={95} step={1} value={120 - look.fov} text={look.fov > 62 ? 'aberta' : look.fov < 38 ? 'fechada' : 'normal'} onChange={(v) => setLook({ fov: 120 - v })} />
     </Fold>
+    <RealWorld />
     <Fold title="Câmeras salvas" open={cams.length > 0}>
       <button className="btn wide" disabled={!!look.flat} onClick={save}><Plus size={17} />Salvar a vista atual</button>
       {cams.map((c) => <div className="cam wide" key={c.id}>
@@ -184,6 +242,34 @@ export function ScenePanel() {
 }
 
 /* ---------- Menu do projeto ---------- */
+
+/** Peças sobre o telhado. A posição corre de um lado ao outro da planta. */
+function RoofExtras({ roof, box, set }: { roof: Roof; box: ReturnType<typeof floorBounds>; set: (l: RoofExtra[]) => void }) {
+  const list = roof.extras ?? [], [open, setOpen] = useState('');
+  const put = (id: string, v: Partial<RoofExtra>) => set(list.map((e) => (e.id === id ? { ...e, ...v } : e)));
+  const kinds = (Object.keys(ROOF_EXTRAS) as RoofExtraKind[]).filter((k) => roof.kind !== 'plana' || k !== 'lucarna');
+  const add = (kind: RoofExtraKind) => {
+    const { name: _n, ...s } = ROOF_EXTRAS[kind], id = uid(), W = box.x1 - box.x0, D = box.y1 - box.y0;
+    // Primeiro lugar livre, começando pela frente da casa.
+    const spots = [0.76, 0.24].flatMap((v) => [0.2, 0.5, 0.8, 0.35, 0.65].map((u) => ({ x: Math.round(box.x0 + W * u), y: Math.round(box.y0 + D * v) })));
+    const at = spots.find((p) => list.every((e) => Math.abs(e.x - p.x) > (e.w + s.w) / 2 + 20 || Math.abs(e.y - p.y) > (e.d + s.d) / 2 + 20)) ?? spots[0];
+    set([...list, { id, kind, ...s, ...at }]);
+    setOpen(id);
+  };
+  return <>
+    <span className="field wide"><span>Pôr no telhado</span><span className="tags">{kinds.map((k) => <button key={k} className="btn" onClick={() => add(k)}><Plus size={16} />{ROOF_EXTRAS[k].name}</button>)}</span></span>
+    {list.map((e, n) => <div className="roofextra wide" key={e.id}>
+      <div className="cam"><button className="btn" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? '' : e.id)}>{n + 1}. {ROOF_EXTRAS[e.kind].name}</button><button className="btn icon" aria-label={`Tirar ${ROOF_EXTRAS[e.kind].name} ${n + 1}`} onClick={() => set(list.filter((k) => k.id !== e.id))}><Trash2 size={17} /></button></div>
+      {open === e.id && <div className="fields flat">
+        <Slider label="Da esquerda para a direita" min={box.x0} max={box.x1} step={5} value={e.x} text={`${((e.x - box.x0) / 100).toFixed(2).replace('.', ',')} m`} onChange={(x) => put(e.id, { x })} />
+        <Slider label="De cima para baixo na planta" min={box.y0} max={box.y1} step={5} value={e.y} text={`${((e.y - box.y0) / 100).toFixed(2).replace('.', ',')} m`} onChange={(y) => put(e.id, { y })} />
+        <NumField label="Largura" min={30} max={1200} value={e.w} onChange={(w) => put(e.id, { w })} />
+        <NumField label="Comprimento" min={30} max={1200} value={e.d} onChange={(d) => put(e.id, { d })} />
+        {(e.kind === 'lucarna' || e.kind === 'chamine') && <NumField label="Altura" min={30} max={400} value={e.h} onChange={(h) => put(e.id, { h })} />}
+      </div>}
+    </div>)}
+  </>;
+}
 
 export function MenuPanel({ onNewFloor }: { onNewFloor: () => void }) {
   const project = useEditor((s) => s.project!);
@@ -213,13 +299,16 @@ export function MenuPanel({ onNewFloor }: { onNewFloor: () => void }) {
       <button className="btn wide" onClick={() => setAsk('copiar')}>Copiar este andar</button>
       {project.floors.length > 1 && <button className="btn wide" onClick={() => setAsk('excluir')}><Trash2 size={17} />Excluir {floor.name}</button>}
     </Fold>
+    <NumField label="Altura da casa acima do terreno" min={0} max={400} value={project.base ?? 0} onChange={(v) => editProject((p) => { p.base = v || undefined; })} />
     <Fold title="Telhado">
-      <Segment label="Tipo" value={roof?.kind ?? 'sem'} options={{ sem: 'Sem', plana: 'Laje', uma: '1 água', duas: '2 águas', quatro: '4 águas' }} onChange={(k) => setRoof(k === 'sem' ? null : { kind: k as Roof['kind'], ...(k === 'plana' ? { color: '#cfc3ae' } : roof?.kind === 'plana' ? { color: ROOF.color } : {}) })} />
+      <Segment label="Tipo" value={roof?.kind ?? 'sem'} options={{ sem: 'Sem', plana: 'Laje', uma: '1 água', duas: '2 águas', quatro: '4 águas', mansarda: 'Mansarda' }} onChange={(k) => setRoof(k === 'sem' ? null : { kind: k as Roof['kind'], ...(k === 'plana' ? { color: '#cfc3ae' } : roof?.kind === 'plana' ? { color: ROOF.color } : {}) })} />
       {roof && <>
         {roof.kind !== 'plana' && <NumField label="Inclinação" unit="°" min={5} max={60} value={roof.pitch} onChange={(pitch) => setRoof({ pitch })} />}
         <NumField label="Beiral" min={0} max={200} value={roof.over} onChange={(over) => setRoof({ over })} />
         <Swatches label="Cor" colors={ROOF_COLORS} value={roof.color} onChange={(color) => setRoof({ color })} />
-        {(roof.kind === 'uma' || roof.kind === 'duas') && <Check label="Virar o caimento" value={roof.turn} onChange={(turn) => setRoof({ turn })} />}
+        {(roof.kind === 'uma' || roof.kind === 'duas' || roof.kind === 'mansarda') && <Check label="Virar o caimento" value={roof.turn} onChange={(turn) => setRoof({ turn })} />}
+        <NumField label="Platibanda (mureta em volta)" min={0} max={200} value={roof.parapet ?? 0} onChange={(v) => setRoof({ parapet: v || undefined })} />
+        <RoofExtras roof={roof} box={floorBounds(top)} set={(extras) => setRoof({ extras: extras.length ? extras : undefined })} />
         <p className="quiet wide">O telhado cobre o último andar e aparece no 3D.</p>
       </>}
     </Fold>
@@ -238,6 +327,7 @@ export function MenuPanel({ onNewFloor }: { onNewFloor: () => void }) {
       <button className="btn" onClick={() => download(new Blob([dxf(floor)], { type: 'image/vnd.dxf' }), `${name}-${fileName(floor.name)}.dxf`)}><Download size={17} />CAD (DXF)</button>
       <button className="btn" onClick={() => exportProject(project)}><FileJson size={17} />Cópia do projeto</button>
     </Fold>
+    {document.fullscreenEnabled && <button className="btn wide" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}><Fullscreen size={17} />Tela cheia</button>}
     <button className="btn wide desk" onClick={() => show('atalhos')}><Keyboard size={17} />Atalhos do teclado</button>
     {ask === 'copiar' && <Dialog title={`Copiar ${floor.name}`} onClose={() => setAsk(null)}>
       <p>A cópia entra logo acima, com as mesmas paredes, portas e cômodos.</p>

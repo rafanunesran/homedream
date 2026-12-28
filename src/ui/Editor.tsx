@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, Fullscreen, Layers, Menu, MousePointer2, Plus, Redo2, Shapes, Sofa, Square, Undo2 } from 'lucide-react';
+import { ArrowLeft, Columns2, Fullscreen, Layers, Menu, MousePointer2, Plus, Redo2, Shapes, Sofa, Square, Undo2 } from 'lucide-react';
 import { Plan2D } from '../editor/Plan2D';
 import { setLook, useLook } from '../editor/look';
 import { AREAS, LINES } from '../model/catalog';
@@ -32,12 +32,20 @@ const KEYS: Record<string, [('2d' | '3d') | null, Tool, Panel?]> = {
   v: [null, 'mover'], c: ['2d', 'comodo'], p: ['2d', 'parede'], i: [null, 'mover', 'catalogo'], t: ['2d', 'trena'], m: ['2d', 'texto'], 1: ['2d', 'mover'], 2: ['3d', 'mover'], 3: ['3d', 'mover'],
 };
 
+/** Planta e 3D juntos só cabem em telas largas. */
+function useWide() {
+  const [wide, setWide] = useState(() => innerWidth >= 1100);
+  useEffect(() => { const m = matchMedia('(min-width: 1100px)'), on = () => setWide(m.matches); on(); m.addEventListener('change', on); return () => m.removeEventListener('change', on); }, []);
+  return wide;
+}
+
 export function Editor() {
   const { view, tool, panel, selection, past, future, openingKind, openingStyle, cobogo, lineKind, areaKind } = useEditor();
   const floor = useFloor();
   const name = useEditor((s) => s.project!.name);
   const [newFloor, setNewFloor] = useState(false);
   const busy = useLook((s) => !!s.job);
+  const split = useEditor((s) => s.split), wide = useWide(), both = split && wide && view === '2d';
 
   useEffect(() => { void dailyVersion(useEditor.getState().project!); }, []);
   useEffect(() => {
@@ -83,11 +91,12 @@ export function Editor() {
         <b className="name">{name}</b>
         <button className="btn icon" aria-label="Desfazer" disabled={!past.length} onClick={undo}><Undo2 size={19} /></button>
         <button className="btn icon" aria-label="Refazer" disabled={!future.length} onClick={redo}><Redo2 size={19} /></button>
-        <div className="switch" role="group" aria-label="Vista"><button aria-pressed={view === '2d'} onClick={() => show('2d')}>2D</button><button aria-pressed={view === '3d'} onClick={() => show('3d')}>3D</button></div>
+        <div className="switch" role="group" aria-label="Vista"><button aria-pressed={view === '2d' && !both} onClick={() => { show('2d'); useEditor.setState({ split: false }); }}>2D</button><button aria-pressed={view === '3d'} onClick={() => { show('3d'); useEditor.setState({ split: false }); }}>3D</button>{wide && <button aria-pressed={both} aria-label="Planta e 3D lado a lado" onClick={() => { show('2d'); useEditor.setState({ split: true }); }}><Columns2 size={18} /></button>}</div>
         <button className="btn icon" aria-label="Menu" aria-pressed={panel === 'menu'} onClick={() => toggle('menu')}><Menu size={20} /></button>
       </header>
-      <div className="stage">
-        {view === '2d' ? <Plan2D key="p" /> : <Suspense fallback={<div className="empty"><p>Abrindo o 3D</p></div>}><View3D /></Suspense>}
+      <div className={`stage ${both ? 'both' : ''}`}>
+        {view === '2d' && <Plan2D key="p" />}
+        {(view === '3d' || both) && <Suspense key="3d" fallback={<div className="empty"><p>Abrindo o 3D</p></div>}><View3D /></Suspense>}
         {!hint && !busy && <FloorSwitch onNew={() => setNewFloor(true)} />}
         {hint && <p className="tip">{hint}<button onClick={() => setTool('mover')}>Concluir</button></p>}
         {empty && <div className="starter"><p>A planta está vazia.</p><button className="btn main" onClick={() => setTool('comodo')}><Square size={18} />Desenhar um cômodo</button><button className="btn" onClick={() => toggle('mais')}><Plus size={18} />Usar uma forma pronta ou uma foto</button></div>}
@@ -98,7 +107,7 @@ export function Editor() {
       {panel === 'menu' && <MenuPanel onNewFloor={() => setNewFloor(true)} />}
       {panel === 'mais' && <MorePanel />}
       {panel === 'exibir' && <ViewPanel />}
-      {panel === 'cena' && view === '3d' && <ScenePanel />}
+      {panel === 'cena' && (view === '3d' || both) && <ScenePanel />}
       {!panel && selection && <Inspector />}
       <nav className="tools" aria-label="Ferramentas">
         <button aria-pressed={tool === 'mover' && !panel} onClick={() => { show(view); }}><MousePointer2 size={21} />Mover</button>

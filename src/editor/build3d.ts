@@ -1,14 +1,16 @@
 /** Monta as malhas da casa: paredes, aberturas, pisos, telhado, áreas externas e móveis. */
 import * as THREE from 'three';
 import type { Area, Cobogo, Floor, FloorMaterial, Item, Line, Opening, Pt, Room, Sun, Wall, WallMaterial } from '../model/types';
-import { inFace, inside, lerp, onBody, project as onto, unit, wallLen, wallShape, type Face } from '../model/geometry';
+import { detectFaces, inFace, inside, lerp, onBody, project as onto, unit, wallLen, wallShape, type Face } from '../model/geometry';
 import { AREAS, itemDef, partsOf, type Part } from '../model/catalog';
 import { cobogoGrid, COBOGO_COLORS, COBOGOS, type XY } from '../model/cobogo';
 import { openness, styleOf, type Style } from '../model/openings';
-import { roofFaces } from '../model/roof';
+import { roofAt, roofFaces, type P3 } from '../model/roof';
+import { scatter, shrink, spans } from '../model/soffit';
 import { corners } from '../model/arrange';
 import { floorCanvas, TILE_CM, wallCanvas } from '../model/textures';
 import { getBlob } from '../storage/blobs';
+import { buildEarthTube } from './earthTube3d';
 import { partColor } from './ItemSymbol';
 
 export const M = 0.01;
@@ -51,6 +53,20 @@ function tileCanvas() {
   g.fillStyle = 'rgba(0,0,0,.28)';
   for (let j = 0; j < 6; j++) g.fillRect(0, (j * 256) / 6, 256, 5);
   return cv;
+}
+const paperMats = new Map<string, THREE.MeshStandardMaterial>();
+/** Papel de parede feito de uma foto. As faces da parede usam uv em unidades de TILE_CM. */
+function paperMat(src: string, size: number) {
+  const k = `${size}|${src}`;
+  let m = paperMats.get(k);
+  if (!m) {
+    const map = new THREE.TextureLoader().load(src, (t) => { const i = t.image as HTMLImageElement; t.repeat.set(TILE_CM / size, (TILE_CM / size) * (i.width / i.height)); dispatchEvent(new Event('homedream:3d')); });
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.colorSpace = THREE.SRGBColorSpace;
+    m = new THREE.MeshStandardMaterial({ map, roughness: 0.85, side: THREE.DoubleSide });
+    paperMats.set(k, m);
+  }
+  return m;
 }
 const floorMats = new Map<string, THREE.MeshStandardMaterial>();
 function floorMat(id: FloorMaterial, r?: Room) {
@@ -138,7 +154,7 @@ export function buildItem(i: Item, lit: boolean) {
   const glow = !!def.light && lit && !i.off;
   const parts = partsOf(i), lamp = parts.some((p) => BRIGHT.has(p.c));
   for (const p of parts) {
-    const c = partColor(i, p.c), shade = glow && (lamp ? BRIGHT.has(p.c) : p.c === 'c');
+    const shade = glow && (lamp ? BRIGHT.has(p.c) : p.c === 'c'), c = shade && i.glow?.color ? i.glow.color : partColor(i, p.c);
     const k = part(g, GEO[p.s], mat(c, shade ? 'luz' : p.c === GLASS && p.h > 40 ? 'vidro' : 'liso'), p.x, p.z, p.y, p.w, p.h, p.d);
     // Primeiro inclina, depois gira no piso.
     k.rotation.set(((p.tilt ?? 0) * Math.PI) / 180, (-(p.r ?? 0) * Math.PI) / 180, 0, 'YXZ');
@@ -377,13 +393,14 @@ export function buildWalls(floor: Floor, rooms: Rooms, cut: number, mode: WallMo
   const all = new Quads();
   for (const w of floor.walls) {
     const L = wallLen(w);
-    if (L < 1 || w.hidden) continue;
+    if (L < 1 || w.hidden || w.state === 'demolir') continue;
     if (w.cobogo && mode !== 'raiox') { buildCobogo(floor, w, L, cut, g, mode === 'auto', rooms); continue; }
     const own = mode === 'auto', q = own ? new Quads() : all, box = own ? new THREE.Group() : g;
     const s = wallShape(w, floor.walls), d = unit(w.a, w.b), n = { x: -d.y, y: d.x }, half = w.thickness / 2;
     const ha = w.height ?? floor.height, hb = w.heightB ?? ha;
     const top = (u: number) => Math.min(cut, ha + (hb - ha) * Math.max(0, Math.min(1, u / L)));
     const high = Math.max(top(0), top(L)), skin = (c: string, t?: WallMaterial) => (mode === 'raiox' ? mat(c, 'raiox') : w.glass ? mat(GLASS, 'vidro') : t ? mat(c, `t:${t}`) : mat(c));
+    const paper = (r?: Room) => (r?.wallImg && mode !== 'raiox' && !w.glass ? paperMat(r.wallImg, r.wallSize ?? 100) : null);
     const along = (p: Pt) => (p.x - w.a.x) * d.x + (p.y - w.a.y) * d.y;
     const ends = { 1: [along(s.aL), along(s.bL)], [-1]: [along(s.aR), along(s.bR)] } as Record<number, number[]>;
     const at = (u: number, side: 1 | -1, out = 0): Pt => {
@@ -409,7 +426,7 @@ export function buildWalls(floor: Floor, rooms: Rooms, cut: number, mode: WallMo
         const room = roomAt(mid, side), own = side === 1 ? w.colorA : w.colorB, a = at(u0, side), b = at(u1, side);
         if (!room && !outer.length) outer.push({ x: n.x * side, y: n.y * side });
         const wains = !own && room?.wainscot;
-        const bands: [number, number, THREE.Material][] = wains ? [[0, wains.h, skin(wains.color)], [wains.h, Infinity, skin(room!.wallColor, room!.wallTex)]] : [[0, Infinity, skin(own ?? room?.wallColor ?? floor.exteriorColor, own ? undefined : room?.wallTex)]];
+        const bands: [number, number, THREE.Material][] = wains ? [[0, wains.h, skin(wains.color)], [wains.h, Infinity, paper(room!) ?? skin(room!.wallColor, room!.wallTex)]] : [[0, Infinity, (own ? null : paper(room)) ?? skin(own ?? room?.wallColor ?? floor.exteriorColor, own ? undefined : room?.wallTex)]];
         for (const [z0, z1] of solid) {
           for (const [b0, b1, m] of bands) {
             const lo = Math.max(z0, b0), hi = Math.min(z1, b1), ta = Math.min(hi, t0), tb = Math.min(hi, t1);
@@ -480,7 +497,8 @@ export const slabHoles = (floor: Floor, below?: Floor) => [
   ...(below?.items ?? []).filter((i) => itemDef(i.type).stairs && !i.hidden).map((i) => corners(i)),
 ];
 
-export function buildFloors(rooms: Rooms, upper: boolean, holes: Pt[][]) {
+/** `under` é a espessura abaixo do piso: a laje, ou a base quando a casa fica acima do terreno. */
+export function buildFloors(rooms: Rooms, under: number, holes: Pt[][]) {
   const g = new THREE.Group();
   for (const { room, face } of rooms) {
     const shape = toShape(face, holes);
@@ -491,7 +509,7 @@ export function buildFloors(rooms: Rooms, upper: boolean, holes: Pt[][]) {
     m.receiveShadow = true;
     m.userData = { own: true, ground: true, room: room.id };
     g.add(m);
-    const depth = (upper ? SLAB : 0) + Math.max(0, room.level ?? 0);
+    const depth = under + Math.max(0, room.level ?? 0);
     if (depth) {
       const slab = new THREE.ExtrudeGeometry(shape, { depth: depth * M, bevelEnabled: false });
       slab.rotateX(Math.PI / 2);
@@ -521,33 +539,128 @@ export function buildTopSlab(rooms: Rooms, h: number, holes: Pt[][]) {
   return g;
 }
 
-export function buildCeiling(rooms: Rooms, h: number) {
+/** Tetos do andar, com o forro de cada cômodo. `lit` acende as fitas e os pontos de luz. */
+export function buildCeiling(rooms: Rooms, h: number, holes: Pt[][], lit: boolean) {
   const g = new THREE.Group();
+  const flat = (shape: THREE.Shape, y: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), m); k.position.y = y * M; k.userData.own = true; g.add(k); };
+  const solid = (shape: THREE.Shape, y: number, thick: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: thick * M, bevelEnabled: false }).rotateX(Math.PI / 2), m); k.position.y = (y + thick) * M; k.userData.own = true; g.add(k); };
+  const ring = (out: Pt[], inn: Pt[]) => { const s = new THREE.Shape(v2(out)); s.holes.push(new THREE.Path(v2(inn))); return s; };
   for (const { room, face } of rooms) {
     if (room.noCeiling) continue;
-    const geo = new THREE.ShapeGeometry(toShape(face));
-    geo.rotateX(Math.PI / 2);
-    const m = new THREE.Mesh(geo, mat(room.ceiling ?? '#fbfaf7'));
-    m.position.y = h * M - 0.005;
-    m.userData.own = true;
-    g.add(m);
+    const s = room.soffit, base = mat(room.ceiling ?? '#fbfaf7'), body = mat(s?.color ?? room.ceiling ?? '#ffffff'), top = h - 0.5;
+    if (s?.kind !== 'inclinado') flat(toShape(face, holes), top, base);
+    if (!s) continue;
+    const inn = face.inner, low = top - s.drop, led = mat(s.led ?? '#ffe2b0', lit ? 'luz' : 'liso');
+    const strip = (l: Pt[], y: number) => l.forEach((p, i) => { const q = l[(i + 1) % l.length], L = Math.hypot(q.x - p.x, q.y - p.y); part(g, BOX, led, (p.x + q.x) / 2, y, (p.y + q.y) / 2, L, 2, 3).rotation.y = -Math.atan2(q.y - p.y, q.x - p.x); });
+    let lamps = inn, y = top;
+    if (s.kind === 'rebaixado') { solid(toShape({ ...face, poly: inn }, holes), low, 2, body); y = low; }
+    if (s.kind === 'sanca') { const r = shrink(inn, s.band); if (r) { solid(ring(inn, r), low, 3, body); solid(ring(shrink(inn, Math.max(2, s.band - 3)) ?? inn, r), low, s.drop * 0.55, body); if (s.led) strip(shrink(inn, Math.max(4, s.band - 8)) ?? r, low + s.drop * 0.5); lamps = r; } }
+    if (s.kind === 'invertida') { const r = shrink(inn, s.band); if (r) { solid(new THREE.Shape(v2(r)), low, Math.max(3, s.drop * 0.5), body); if (s.led) strip(shrink(inn, s.band + 5) ?? r, low + s.drop * 0.5 + 1); lamps = r; y = low; } }
+    if (s.kind === 'vigas' || s.kind === 'inclinado') {
+      const xs = inn.map((p) => p.x), ys = inn.map((p) => p.y), axis = (s.turn ?? 0) % 2 ? 'x' : 'y', v = axis === 'x' ? xs : ys, lo = Math.min(...v), span = Math.max(...v) - lo || 1;
+      if (s.kind === 'vigas') {
+        const n = Math.max(1, Math.round(span / Math.max(30, s.band)) - 1);
+        for (let i = 1; i <= n; i++) { const c = lo + (span * i) / (n + 1); for (const [a, b] of spans(face, axis, c)) part(g, BOX, body, axis === 'x' ? c : (a + b) / 2, low, axis === 'x' ? (a + b) / 2 : c, axis === 'x' ? 12 : b - a, s.drop, axis === 'x' ? b - a : 12); }
+      } else {
+        // Desce de um lado ao outro; as laterais acompanham para não sobrar fresta.
+        const back = (s.turn ?? 0) >= 2, z = (p: Pt) => { const k = (p[axis] - lo) / span; return top - s.drop * Math.max(0, Math.min(1, back ? 1 - k : k)); };
+        const geo = new THREE.ShapeGeometry(toShape({ ...face, poly: inn })).rotateX(Math.PI / 2), p = geo.attributes.position;
+        for (let i = 0; i < p.count; i++) p.setY(i, z({ x: p.getX(i) / M, y: p.getZ(i) / M }) * M);
+        geo.computeVertexNormals();
+        const k = new THREE.Mesh(geo, body); k.userData.own = true; g.add(k);
+      }
+    }
+    if (s.spots) for (const p of scatter(lamps, s.spots)) { part(g, CYL, mat('#e9e9e6'), p.x, y - 1, p.y, 11, 1.2, 11); part(g, CYL, mat('#fff1d6', lit ? 'luz' : 'liso'), p.x, y - 1.4, p.y, 8, 1, 8); }
   }
   return g;
 }
+/** Onde ficam as luzes do forro, para a cena acender de verdade. */
+export function ceilingLights(rooms: Rooms, h: number) {
+  return rooms.flatMap(({ room, face }) => {
+    const s = room.soffit;
+    if (!s || room.noCeiling || (!s.led && !s.spots)) return [];
+    const l = scatter(face.inner, s.spots ? Math.min(3, s.spots) : 1);
+    return l.map((p) => ({ x: p.x, y: p.y, z: h - s.drop - 12, color: s.spots ? '#ffe9c8' : s.led!, power: s.spots ? 4 : 5 }));
+  });
+}
+
+/** Face do telhado com furos para as janelas. */
+function cutFace(q: Quads, m: THREE.Material, f: P3[], uv: number[][], holes: number[][][]) {
+  const s = new THREE.Shape(uv.map(([u, v]) => new THREE.Vector2(u, v)));
+  for (const h of holes) s.holes.push(new THREE.Path(h.map(([u, v]) => new THREE.Vector2(u, v))));
+  const geo = new THREE.ShapeGeometry(s), p = geo.attributes.position, idx = geo.index!;
+  // Volta do plano da face para o espaço: a origem é o primeiro ponto e o eixo u segue o primeiro lado.
+  const a = f[0], b = f[1], L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), U = [(b[0] - a[0]) / L, (b[1] - a[1]) / L, (b[2] - a[2]) / L], c = f.at(-1)!, w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], k = w[0] * U[0] + w[1] * U[1] + w[2] * U[2], V0 = [w[0] - U[0] * k, w[1] - U[1] * k, w[2] - U[2] * k], n = Math.hypot(...V0) || 1;
+  const at = (i: number) => [0, 1, 2].map((e) => a[e] + U[e] * p.getX(i) + (V0[e] / n) * p.getY(i));
+  for (let i = 0; i < idx.count; i += 3) { const t = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)]; q.poly(m, t.map(at), t.map((j) => [p.getX(j), p.getY(j)])); }
+  geo.dispose();
+}
 
 export function buildRoof(floor: Floor) {
-  const g = new THREE.Group();
-  if (!floor.roof) return g;
-  const { top, gable } = roofFaces(floor, floor.roof), q = new Quads();
-  const slab = mat(floor.roof.color, floor.roof.kind === 'plana' ? 'liso' : 't:telha');
+  const g = new THREE.Group(), roof = floor.roof;
+  if (!roof) return g;
+  const { top, gable } = roofFaces(floor, roof), q = new Quads();
+  const slab = mat(roof.color, roof.kind === 'plana' ? 'liso' : 't:telha'), soffit = mat('#e9e2d4');
+  const surface = roof.kind === 'plana' ? top.filter((f) => f.every((p) => p[1] === 14)) : top;
+  const extras = (roof.extras ?? []).flatMap((e) => { const at = roofAt(surface, e.x, e.y); return at && !(roof.kind === 'plana' && e.kind === 'lucarna') ? [{ e, at }] : []; });
   for (const f of top) {
     // A telha corre da cumeeira para o beiral: u ao longo do beiral, v pela inclinação.
     const [a, b] = f, L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, u = [(b[0] - a[0]) / L, (b[2] - a[2]) / L];
-    const uv = f.map((p) => { const dx = p[0] - a[0], dz = p[2] - a[2], along = dx * u[0] + dz * u[1]; return [along, Math.hypot(-dx * u[1] + dz * u[0], p[1] - a[1])]; });
-    q.poly(slab, f, uv);
-    if (floor.roof.kind !== 'plana') q.poly(mat('#e9e2d4'), f.map((p) => [p[0], p[1] - 6, p[2]]));
+    const plane = (x: number, y: number, z: number) => { const dx = x - a[0], dz = z - a[2], along = dx * u[0] + dz * u[1]; return [along, Math.hypot(-dx * u[1] + dz * u[0], y - a[1])]; };
+    const uv = f.map((p) => plane(p[0], p[1], p[2])), windows = extras.filter((k) => k.e.kind === 'janela' && k.at.face === f);
+    const holes = windows.map(({ e, at }) => { const [cu, cv] = plane(e.x, at.z, e.y); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [cu + (i * e.w) / 2, cv + (j * e.d) / 2]); });
+    if (holes.length) cutFace(q, slab, f, uv, holes); else q.poly(slab, f, uv);
+    if (roof.kind !== 'plana') { const down = f.map((p): P3 => [p[0], p[1] - 6, p[2]]); if (holes.length) cutFace(q, soffit, down, uv, holes); else q.poly(soffit, down); }
   }
-  for (const f of gable) q.poly(mat(floor.exteriorColor), f);
+  const wall = mat(floor.exteriorColor);
+  for (const f of gable) q.poly(wall, f);
+  for (const { e, at } of extras) {
+    const k = new THREE.Group(), tilt = Math.atan(at.slope), yaw = Math.atan2(-at.up.x, -at.up.y);
+    k.position.set(e.x * M, at.z * M, e.y * M);
+    k.rotation.set(0, yaw, 0);
+    // Com o giro, -z do grupo aponta para a cumeeira.
+    if (e.kind === 'janela' || e.kind === 'solar') {
+      const s = new THREE.Group();
+      s.rotation.x = tilt;
+      if (e.kind === 'janela') {
+        for (const i of [-1, 1]) { part(s, BOX, mat('#59646e'), (i * (e.w + 6)) / 2, -8, 0, 6, 16, e.d + 12); part(s, BOX, mat('#59646e'), 0, -8, (i * (e.d + 6)) / 2, e.w, 16, 6); }
+        part(s, BOX, mat('#bcdbe6', 'vidro'), 0, 3, 0, e.w, 1.5, e.d);
+      } else {
+        const cols = Math.max(1, Math.round(e.w / 110)), rows = Math.max(1, Math.round(e.d / 170)), w = e.w / cols, d = e.d / rows;
+        for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { const x = -e.w / 2 + w * (i + 0.5), z = -e.d / 2 + d * (j + 0.5); part(s, BOX, mat('#c9d0d5'), x, 8, z, w - 2, 3, d - 2); part(s, BOX, mat('#16294a'), x, 10.6, z, w - 7, 0.8, d - 7); for (const l of [-1, 0, 1]) part(s, BOX, mat('#5d7393'), x + (l * w) / 4, 11, z, 0.8, 0.6, d - 7); }
+      }
+      k.add(s);
+    } else if (e.kind === 'chamine') {
+      const down = Math.max(e.w, e.d) * at.slope + 20;
+      part(k, BOX, mat('#b0694f', 't:tijolo'), 0, -down, 0, e.w, down + e.h, e.d);
+      part(k, BOX, mat('#8d9499'), 0, e.h, 0, e.w + 12, 8, e.d + 12); part(k, CYL, mat('#59646e'), 0, e.h + 8, 0, 22, 22, 22);
+    } else {
+      // Lucarna: casinha que avança do telhado, com telhado próprio de duas águas.
+      const rise = e.w * 0.32;
+      // Anda até a cumeeira: a lucarna acaba onde encontra o telhado e nunca passa dele.
+      let ridge = 0, reach = 10;
+      for (let s = 10; s <= 1200; s += 10) { const z = roofAt(surface, e.x + at.up.x * s, e.y + at.up.y * s)?.z; if (z === undefined || z - at.z < ridge - 0.5) break; ridge = z - at.z; reach = s; if (ridge >= e.h + rise) break; }
+      const h = Math.max(40, Math.min(e.h, ridge - rise)), back = reach, W = e.w / 2, over = 14, d = new Quads();
+      const skin = (pts: number[][]) => d.poly(wall, pts);
+      skin([[-W, -20, 0], [W, -20, 0], [W, h, 0], [0, h + rise, 0], [-W, h, 0]]);
+      for (const i of [-1, 1]) skin([[i * W, -20, 0], [i * W, h, 0], [i * W, h, -back], [i * W, -20, -back]]);
+      const kk = rise / W, ez = h - over * kk;
+      for (const i of [-1, 1]) for (const dz of [0, -4]) d.poly(dz ? soffit : slab, [[i * (W + over), ez + dz, over], [0, h + rise + dz, over], [0, h + rise + dz, -back], [i * (W + over), ez + dz, -back]], [[0, 0], [0, e.w / 2], [back, e.w / 2], [back, 0]]);
+      d.into(k);
+      const ww = e.w * 0.62, wh = h * 0.68;
+      part(k, BOX, mat('#f7f6f2'), 0, h * 0.2, 1, ww + 10, wh + 10, 5); part(k, BOX, mat('#5c7c8c'), 0, h * 0.2 + 5, 3, ww, wh, 3); part(k, BOX, mat('#f7f6f2'), 0, h * 0.2 + 5, 4, 4, wh, 4);
+    }
+    g.add(k);
+  }
+  if (roof.parapet) {
+    // Só as paredes com o lado de fora livre sobem acima do telhado.
+    const faces = detectFaces(floor.walls);
+    for (const w of floor.walls) {
+      const L = wallLen(w), d = unit(w.a, w.b), m = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 }, off = w.thickness / 2 + 3;
+      if (L < 1 || w.hidden || w.state === 'demolir' || [1, -1].every((s) => faces.some((f) => inFace({ x: m.x - d.y * off * s, y: m.y + d.x * off * s }, f)))) continue;
+      for (const [z, h, t, m2] of [[0, roof.parapet, w.thickness, wall], [roof.parapet, 4, w.thickness + 6, mat('#cfc9bd')]] as const) part(g, BOX, m2, m.x, z, m.y, L + t, h, t).rotation.y = -Math.atan2(d.y, d.x);
+    }
+  }
   q.into(g);
   g.position.y = floor.height * M;
   return g;
@@ -560,6 +673,19 @@ function buildArea(a: Area) {
   if (a.kind === 'vao' || a.pts.length < 3) return g;
   if (a.kind === 'lote') {
     a.pts.forEach((p, i) => { const r = a.pts[(i + 1) % a.pts.length], L = Math.hypot(r.x - p.x, r.y - p.y); const m = part(g, BOX, mat(color), (p.x + r.x) / 2, 0, (p.y + r.y) / 2, L, 2, 6); m.rotation.y = -Math.atan2(r.y - p.y, r.x - p.x); });
+    return g;
+  }
+  if (a.dome && a.h > 5) {
+    // Morro: malha fina que sobe da borda para o meio.
+    const box = new THREE.Box2().setFromPoints(a.pts.map((p) => new THREE.Vector2(p.x, p.y))), s = box.getSize(new THREE.Vector2()), n = 36, pos: number[] = [], uv: number[] = [];
+    const reach = Math.min(s.x, s.y) * 0.42, z = (x: number, y: number) => { const p = { x, y }; if (!inside(p, a.pts)) return -2; const e = Math.min(1, Math.min(...a.pts.map((q, i) => onto(p, q, a.pts[(i + 1) % a.pts.length]).d)) / reach); return a.h * e * e * (3 - 2 * e); };
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const x = box.min.x + (s.x * i) / n, y = box.min.y + (s.y * j) / n; pos.push(x * M, z(x, y) * M, y * M); uv.push(x / TILE_CM, y / TILE_CM); }
+    const idx: number[] = [], id = (i: number, j: number) => i * (n + 1) + j;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) idx.push(id(i, j), id(i, j + 1), id(i + 1, j), id(i + 1, j), id(i, j + 1), id(i + 1, j + 1));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    const k = new THREE.Mesh(geo, mat(color)); k.castShadow = k.receiveShadow = true; k.userData = { own: true, ground: true };
+    g.add(k);
     return g;
   }
   const pool = a.kind === 'agua', h = Math.max(0.5, a.h), d = unit(a.pts[0], a.pts[1]);
@@ -592,7 +718,7 @@ function buildArea(a: Area) {
 
 function buildLine(l: Line) {
   const g = new THREE.Group();
-  if (l.kind === 'linha' || l.kind === 'tracejada') return g;
+  if (l.kind === 'linha' || l.kind === 'tracejada' || l.kind === 'seta') return g;
   l.pts.slice(1).forEach((b, i) => {
     const a = l.pts[i], L = Math.hypot(b.x - a.x, b.y - a.y);
     if (L < 1) return;
@@ -613,7 +739,7 @@ function buildLine(l: Line) {
 export function buildOutside(floor: Floor) {
   const g = new THREE.Group();
   for (const a of floor.areas ?? []) g.add(buildArea(a));
-  for (const l of floor.lines ?? []) g.add(buildLine(l));
+  for (const l of floor.lines ?? []) g.add(l.kind === 'canadense' ? buildEarthTube(l) : buildLine(l));
   return g;
 }
 

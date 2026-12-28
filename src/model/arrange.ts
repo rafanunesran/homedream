@@ -146,3 +146,26 @@ export function curveWall(f: Floor, id: string, sag: number): string | undefined
   const pts = arcPoints({ ...a }, { ...b }, sag), arc = pts.length > 2 ? uid() : undefined;
   return pts.slice(1).flatMap((p, i) => addWall(f, pts[i], p, thickness, { ...look, ...(arc ? { arc } : {}) }))[0];
 }
+
+/** Repete os móveis em fila ou em roda. Devolve só as cópias; `step` é a distância entre centros. */
+export function repeatItems(items: Item[], how: { kind: 'fila'; n: number; rows: number; dx: number; dy: number } | { kind: 'roda'; n: number; r: number }): Item[] {
+  if (!items.length) return [];
+  const c = { x: items.reduce((s, i) => s + i.x, 0) / items.length, y: items.reduce((s, i) => s + i.y, 0) / items.length }, base = items[0].rot;
+  const copy = (move: (i: Item) => Partial<Item>) => { const groups = new Map<string, string>(); return items.map((i) => ({ ...structuredClone(i), ...move(i), id: uid(), group: i.group && (groups.get(i.group) ?? groups.set(i.group, uid()).get(i.group)!) })); };
+  const out: Item[] = [];
+  if (how.kind === 'fila') {
+    for (let j = 0; j < how.rows; j++) for (let k = 0; k < how.n; k++) {
+      if (!j && !k) continue;
+      const by = turn({ x: how.dx * k, y: how.dy * j }, base);
+      out.push(...copy((i) => ({ x: i.x + by.x, y: i.y + by.y })));
+    }
+    return out;
+  }
+  // O centro da roda fica à frente do primeiro, que não sai do lugar.
+  const f = turn({ x: 0, y: how.r }, base), o = { x: c.x + f.x, y: c.y + f.y };
+  for (let k = 1; k < how.n; k++) {
+    const a = (360 / how.n) * k;
+    out.push(...copy((i) => { const p = turn({ x: i.x - o.x, y: i.y - o.y }, a); return { x: o.x + p.x, y: o.y + p.y, rot: (i.rot + a) % 360 }; }));
+  }
+  return out;
+}

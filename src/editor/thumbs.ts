@@ -1,8 +1,11 @@
 /** Miniaturas 3D do catálogo, desenhadas uma vez por item e guardadas na memória. */
 import * as THREE from 'three';
 import { itemDef } from '../model/catalog';
-import { newItem } from '../model/templates';
-import { buildItem } from './build3d';
+import { cobogoGrid } from '../model/cobogo';
+import { styleOf } from '../model/openings';
+import { newItem, newOpening } from '../model/templates';
+import type { OpeningKind } from '../model/types';
+import { buildItem, buildOpening } from './build3d';
 
 const SIDE = 176;
 const done = new Map<string, string>();
@@ -34,8 +37,8 @@ function draw(o: THREE.Object3D, from: THREE.Vector3) {
   const seen = new THREE.Box3(), one = new THREE.Box3(), v = new THREE.Vector3();
   o.traverse((k) => {
     if (!(k instanceof THREE.Mesh)) return;
-    k.geometry.boundingBox ?? k.geometry.computeBoundingBox();
-    one.copy(k.geometry.boundingBox!);
+    if (k instanceof THREE.InstancedMesh) { k.computeBoundingBox(); one.copy(k.boundingBox!); }
+    else { k.geometry.boundingBox ?? k.geometry.computeBoundingBox(); one.copy(k.geometry.boundingBox!); }
     for (let n = 0; n < 8; n++) seen.expandByPoint(v.set(n & 1 ? one.max.x : one.min.x, n & 2 ? one.max.y : one.min.y, n & 4 ? one.max.z : one.min.z).applyMatrix4(k.matrixWorld).applyMatrix4(camera.matrixWorldInverse));
   });
   const c = seen.getCenter(v), r = (Math.max(seen.max.x - seen.min.x, seen.max.y - seen.min.y) / 2) * 1.08 || 1;
@@ -74,4 +77,22 @@ export function askItem(type: string, tell: (url: string) => void) {
   const def = itemDef(type), flat = def.d < Math.max(def.w, def.h) * 0.16, low = def.h < Math.max(def.w, def.d) * 0.08;
   const from = low ? new THREE.Vector3(0.35, 1.2, 0.8) : flat ? new THREE.Vector3(0.42, 0.22, 1) : new THREE.Vector3(0.62, 0.55, 1);
   return ask(type, () => buildItem({ ...newItem(type, 0, 0), elev: 0 }, true), from.normalize(), tell);
+}
+
+/** Porta ou janela num pedaço de parede, um pouco aberta. */
+export function askOpening(kind: OpeningKind, style: string | undefined, tell: (url: string) => void) {
+  return ask(`ab:${style ?? kind}`, () => {
+    const s = styleOf({ style }), o = { ...newOpening(kind, '', 0.5, style), id: 'mini', open: s?.kind === 'garagem' || kind === 'garagem' ? 0 : 0.3 };
+    if (s?.cobogo) { const g = cobogoGrid(o.width, o.height, { model: s.cobogo }); o.width = g.w * Math.min(3, g.nx); o.height = g.h * Math.min(3, g.nz); }
+    const g = new THREE.Group(), paint = new THREE.MeshStandardMaterial({ color: '#e4ddd0', roughness: 0.9 }), M = 0.01, side = 12, sill = o.sill > 0 ? side : 0, t = 15;
+    const block = (x: number, z: number, w: number, h: number) => { const k = new THREE.Mesh(new THREE.BoxGeometry(w * M, h * M, t * M), paint); k.position.set(x * M, (z + h / 2) * M, 0); g.add(k); };
+    o.sill = sill;
+    const top = sill + o.height, all = o.width + side * 2;
+    block(-o.width / 2 - side / 2, 0, side, top); block(o.width / 2 + side / 2, 0, side, top); block(0, top, all, side);
+    if (sill) block(0, 0, o.width, sill);
+    const leaf = buildOpening(o, { thickness: t }, top + side, '#e4ddd0', '#e4ddd0');
+    leaf.position.y = sill * M;
+    g.add(leaf);
+    return g;
+  }, new THREE.Vector3(0.5, 0.28, 1).normalize(), tell);
 }

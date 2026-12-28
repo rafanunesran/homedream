@@ -15,6 +15,10 @@ export interface Wall {
   colorA?: string; colorB?: string;
   /** Trechos da mesma parede curva têm o mesmo valor. */
   arc?: string;
+  /** Reforma: a demolir some do 3D; a nova aparece hachurada na planta. */
+  state?: 'demolir' | 'nova';
+  /** Sustenta a casa: a planta marca e o app avisa antes de tirar. */
+  bearing?: boolean;
 }
 
 export type OpeningKind =
@@ -41,6 +45,18 @@ export interface Opening {
 /** `size` = lado da peça em cm; sem valor, vale o do modelo. */
 export interface Cobogo { model: string; color?: string; size?: number }
 
+/** Módulo de cozinha planejada (ver model/kitchen). */
+export type ModKind = 'porta' | 'gavetas' | 'pia' | 'cooktop' | 'forno' | 'torre' | 'geladeira' | 'lavaLoucas' | 'aberto' | 'canto' | 'aereo' | 'aereoVidro' | 'aereoAberto' | 'micro' | 'coifa' | 'vao';
+export interface Mod {
+  kind: ModKind;
+  /** Puxador: barra, cava (perfil) ou sem. */
+  pull?: 'barra' | 'cava' | 'nenhum';
+  /** Altura do frontão acima do tampo. */
+  splash?: number;
+  /** Quanto as portas e gavetas estão abertas (0 a 1). */
+  open?: number;
+}
+
 export interface Item {
   id: string;
   type: string;
@@ -66,6 +82,9 @@ export interface Item {
   img?: string;
   /** Modelo 3D guardado no aparelho (ver storage/blobs). */
   asset?: string;
+  mod?: Mod;
+  /** Luz própria: cor e força (1 = normal). */
+  glow?: { color?: string; power?: number };
 }
 
 export type FloorMaterial =
@@ -73,25 +92,32 @@ export type FloorMaterial =
   | 'espinha' | 'hexagonal' | 'granito' | 'pedra' | 'deck' | 'areia' | 'tijolo' | 'xadrez';
 export type WallMaterial = 'tijolo' | 'azulejo' | 'ripado' | 'listras' | 'pedra' | 'cimento';
 
+export type SoffitKind = 'rebaixado' | 'sanca' | 'invertida' | 'vigas' | 'inclinado';
+/** Forro: `drop` é quanto desce, `band` a largura da faixa e `turn` o giro em quartos de volta. */
+export interface Soffit { kind: SoffitKind; drop: number; band: number; led?: string; spots?: number; turn?: number; color?: string }
+
 /** Dados de um cômodo. O contorno é calculado das paredes; o ponto diz a qual contorno pertence. */
 export interface Room {
   id: string; x: number; y: number; name: string; floor: FloorMaterial; wallColor: string;
   floorAngle?: number; floorScale?: number; floorImg?: string;
   wallTex?: WallMaterial;
+  /** Papel de parede a partir de uma foto; `wallSize` é a largura real da imagem em cm. */
+  wallImg?: string; wallSize?: number;
   /** Faixa inferior da parede com outra cor. */
   wainscot?: { h: number; color: string };
   baseboard?: { h: number; color: string };
   crown?: { h: number; color: string };
   ceiling?: string; noCeiling?: boolean;
+  soffit?: Soffit;
   /** Piso mais alto (ou mais baixo) que o do andar. */
   level?: number;
 }
 
 export interface Label { id: string; x: number; y: number; text: string; size: number; color: string; rot: number }
-export interface Note { id: string; x: number; y: number; text: string; done: boolean }
+export interface Note { id: string; x: number; y: number; text: string; done: boolean; img?: string }
 /** Cota: mede de a até b, desenhada a `off` cm da linha. */
 export interface Dim { id: string; a: Pt; b: Pt; off: number }
-export type LineKind = 'linha' | 'tracejada' | 'cerca' | 'guardaCorpo' | 'muro' | 'cercaViva' | 'canadense';
+export type LineKind = 'linha' | 'tracejada' | 'cerca' | 'guardaCorpo' | 'muro' | 'cercaViva' | 'canadense' | 'seta';
 export interface Line {
   id: string; pts: Pt[]; kind: LineKind; color: string; w: number; h: number;
   /** Só no poço canadense, em que `w` é o diâmetro do tubo e `h` a profundidade: número de tubos, ar de fora e média do ano em °C. */
@@ -101,10 +127,17 @@ export interface Line {
 }
 export type AreaKind = 'grama' | 'deck' | 'pedra' | 'cimento' | 'areia' | 'agua' | 'terra' | 'lote' | 'laje' | 'vao' | 'marca';
 /** Superfície livre: jardim, deck, piscina, lote, tablado ou abertura na laje. */
-export interface Area { id: string; pts: Pt[]; kind: AreaKind; name: string; h: number; slope?: number; color?: string }
+export interface Area { id: string; pts: Pt[]; kind: AreaKind; name: string; h: number; slope?: number; color?: string;
+  /** Terreno arredondado, como um morro. */
+  dome?: boolean;
+  /** Recuo obrigatório do lote, desenhado por dentro. */
+  setback?: number }
 
-export type RoofKind = 'plana' | 'uma' | 'duas' | 'quatro';
-export interface Roof { kind: RoofKind; pitch: number; over: number; color: string; turn: boolean }
+export type RoofKind = 'plana' | 'uma' | 'duas' | 'quatro' | 'mansarda';
+export type RoofExtraKind = 'janela' | 'lucarna' | 'chamine' | 'solar';
+/** Peça sobre o telhado. x/y é o ponto na planta; `d` corre pela inclinação e `h` é a altura. */
+export interface RoofExtra { id: string; kind: RoofExtraKind; x: number; y: number; w: number; d: number; h: number }
+export interface Roof { kind: RoofKind; pitch: number; over: number; color: string; turn: boolean; extras?: RoofExtra[]; /** Platibanda: mureta em volta do telhado. */ parapet?: number }
 /** Imagem de fundo para desenhar por cima. `scale` = cm por pixel. */
 export interface Backdrop { src: string; pw: number; ph: number; x: number; y: number; scale: number; rot: number; opacity: number; hidden?: boolean }
 
@@ -130,7 +163,9 @@ export interface Floor {
 
 export interface Cam { id: string; name: string; floorId: string; p: [number, number, number]; t: [number, number, number]; fov: number; walk?: boolean }
 export type SkyKind = 'auto' | 'claro' | 'estudio' | 'foto';
-export interface Sun { hour: number; month: number; north: number; lamps: boolean; sky: SkyKind; skyImg?: string; ground: 'grama' | 'areia' | 'cimento' | 'branco' }
+export interface Sun { hour: number; month: number; north: number; lamps: boolean; sky: SkyKind; skyImg?: string; ground: 'grama' | 'areia' | 'cimento' | 'branco';
+  /** Céu encoberto, de 0 a 1. */
+  clouds?: number }
 
 export type Layer = 'moveis' | 'cotas' | 'nomes' | 'areas' | 'grade' | 'eletrica' | 'textos' | 'externo' | 'notas' | 'norte';
 export interface Prefs {
@@ -146,6 +181,9 @@ export const PREFS: Prefs = { style: 'cores', off: [], units: 'm', wall: 15, sna
 export const SUN: Sun = { hour: 10, month: 12, north: 0, lamps: false, sky: 'auto', ground: 'grama' };
 export const ROOF: Roof = { kind: 'duas', pitch: 30, over: 50, color: '#a9573f', turn: false };
 
+export interface Task { id: string; text: string; done: boolean; due?: string; cost?: number }
+export interface Pin { id: string; img?: string; color?: string; text?: string }
+
 export interface Project {
   id: string; name: string; createdAt: number; updatedAt: number; floors: Floor[];
   prefs?: Partial<Prefs>;
@@ -155,6 +193,11 @@ export interface Project {
   prices?: Record<string, number>;
   folder?: string;
   client?: string;
+  tasks?: Task[];
+  /** Quadro de ideias: fotos, cores e textos. */
+  board?: Pin[];
+  /** Altura do piso do térreo acima do terreno. */
+  base?: number;
 }
 
 export type ExtraKind = 'label' | 'note' | 'dim' | 'line' | 'area';

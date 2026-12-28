@@ -1,11 +1,29 @@
 import { useState } from 'react';
+import type { Cobogo, Opening } from '../model/types';
 import { inFace, lerp, roomFaces, unit, wallLen } from '../model/geometry';
-import { nameOf, OPENINGS, partsOf } from '../model/catalog';
+import { nameOf, partsOf } from '../model/catalog';
+import { COBOGO_COLORS, cobogoGrid, cobogoPath, type XY } from '../model/cobogo';
+import { openingName, styleOf } from '../model/openings';
 import { turn } from '../model/arrange';
 import { partColor } from '../editor/ItemSymbol';
 import { useFloor } from '../store';
 import { Dialog, Segment } from './fields';
 import { meters } from './format';
+
+/** Pano de cobogó de frente, com o canto de baixo em (x, y). */
+function CobogoFront({ c, x, y, w, h }: { c: Cobogo; x: number; y: number; w: number; h: number }) {
+  const g = cobogoGrid(w, h, c), d = cobogoPath(c.model);
+  return <g fill={c.color ?? COBOGO_COLORS[0]} fillRule="evenodd">{Array.from({ length: g.nx * g.nz }, (_, k) => <path key={k} d={d} transform={`translate(${x + ((k % g.nx) + 0.5) * g.w} ${y - (Math.floor(k / g.nx) + 0.5) * g.h}) scale(${g.w} ${g.h})`} />)}</g>;
+}
+/** Porta ou janela do catálogo ampliado, desenhada fechada com as mesmas peças do 3D. */
+function StyledFront({ o, x, s, t }: { o: Opening; x: number; s: 1 | -1; t: number }) {
+  const style = styleOf(o)!, m = (o.flipHinge ? -1 : 1) * (s === 1 ? -1 : 1), color = o.color ?? style.color, side = s * (o.flipSide ? -1 : 1);
+  if (style.cobogo) return <><rect x={x - o.width / 2} y={-o.sill - o.height} width={o.width} height={o.height} fill="#dcecf2" /><CobogoFront c={{ model: style.cobogo, color }} x={x - o.width / 2} y={-o.sill} w={o.width} h={o.height} /></>;
+  const leaves = style.leaves(o.width, o.height, t), fill = (c: string) => (c === 'c' ? color : c), path = (l: XY[]) => `M${l.map(([a, z]) => `${a} ${-z}`).join('L')}Z`, shape = style.shape?.(o.width, o.height) ?? [[-o.width / 2, 0], [-o.width / 2, o.height], [o.width / 2, o.height], [o.width / 2, 0]] as XY[];
+  const all = leaves.flatMap((l) => [...(l.plates ?? []).map((p) => ({ y: p.y + p.d / 2 * side, el: <path d={path(p.pts) + (p.hole ? path(p.hole) : '')} fillRule="evenodd" fill={fill(p.c)} /> })),
+    ...(l.parts ?? []).map((p) => ({ y: p.y + p.d / 2 * side, el: <rect x={p.x - p.w / 2} y={-p.z - p.h} width={p.w} height={p.h} rx={p.s === 'esfera' ? p.w / 2 : 0} fill={fill(p.c)} /> }))]).sort((a, b) => (a.y - b.y) * side);
+  return <g transform={`translate(${x} ${-o.sill}) scale(${m} 1)`} stroke="#40505e" strokeWidth={0.6}><path d={path(shape)} fill="#fff" stroke="#1b2733" strokeWidth={2.5} />{all.map((k, i) => <g key={i}>{k.el}</g>)}</g>;
+}
 
 /** Vista de frente de uma parede, com aberturas e o que está encostado nela. */
 export function Elevation({ wall: id, onClose }: { wall: string; onClose: () => void }) {
@@ -27,12 +45,13 @@ export function Elevation({ wall: id, onClose }: { wall: string; onClose: () => 
     <Dialog title="Parede de frente" big onClose={onClose}>
       <Segment label="Lado" value={side} options={{ '1': roomAt(1)?.name ?? 'Fora', '-1': roomAt(-1)?.name ?? 'Fora' }} onChange={setSide} />
       <svg className="elevation" viewBox={`${-m} ${-H - m} ${L + 2 * m} ${H + 2 * m}`} role="img" aria-label="Desenho da parede de frente">
-        <path d={`M${X(0)} 0V${-h0}L${X(L)} ${-h1}V0Z`} fill={w.glass ? '#dcecf2' : base ?? room?.wallColor ?? floor.exteriorColor} stroke="#1b2733" strokeWidth={2} />
-        {room?.wainscot && !base && <rect x={0} y={-room.wainscot.h} width={L} height={room.wainscot.h} fill={room.wainscot.color} />}
-        {room?.baseboard && <rect x={0} y={-room.baseboard.h} width={L} height={room.baseboard.h} fill={room.baseboard.color} stroke="#8b98a3" strokeWidth={0.6} />}
+        <path d={`M${X(0)} 0V${-h0}L${X(L)} ${-h1}V0Z`} fill={w.glass || w.cobogo ? '#dcecf2' : base ?? room?.wallColor ?? floor.exteriorColor} stroke="#1b2733" strokeWidth={2} />
+        {w.cobogo && <CobogoFront c={w.cobogo} x={0} y={0} w={L} h={Math.min(h0, h1)} />}
+        {!w.cobogo && room?.wainscot && !base && <rect x={0} y={-room.wainscot.h} width={L} height={room.wainscot.h} fill={room.wainscot.color} />}
+        {!w.cobogo && room?.baseboard && <rect x={0} y={-room.baseboard.h} width={L} height={room.baseboard.h} fill={room.baseboard.color} stroke="#8b98a3" strokeWidth={0.6} />}
         {floor.openings.filter((o) => o.wallId === w.id).map((o) => { const c = X(o.t * L), glass = o.sill > 0 || o.kind === 'correr'; return <g key={o.id}>
-          <rect x={c - o.width / 2} y={-o.sill - o.height} width={o.width} height={o.height} fill={o.kind === 'vao' || o.kind === 'arco' ? '#fff' : glass ? '#cfe5ee' : o.color ?? '#b58a63'} stroke="#1b2733" strokeWidth={2.5} rx={o.kind === 'redonda' ? o.width / 2 : 0} />
-          {o.width > f * 3.2 && t(c, -o.sill - o.height / 2, meters(o.width))}{o.sill > 25 && t(c, -o.sill / 2 + 5, meters(o.sill))}<title>{OPENINGS[o.kind].name}</title></g>; })}
+          {styleOf(o) ? <StyledFront o={o} x={c} s={s} t={w.thickness} /> : <rect x={c - o.width / 2} y={-o.sill - o.height} width={o.width} height={o.height} fill={o.kind === 'vao' || o.kind === 'arco' ? '#fff' : glass ? '#cfe5ee' : o.color ?? '#b58a63'} stroke="#1b2733" strokeWidth={2.5} rx={o.kind === 'redonda' ? o.width / 2 : 0} />}
+          {o.width > f * 3.2 && t(c, -o.sill - o.height / 2, meters(o.width))}{o.sill > 25 && t(c, -o.sill / 2 + 5, meters(o.sill))}<title>{openingName(o)}</title></g>; })}
         {near.map(({ i, u }) => <g key={i.id} transform={`translate(${X(u)} ${-i.elev})`}>
           {partsOf(i).map((p) => {
             // Cada peça vista na direção da parede, já com o giro do móvel.

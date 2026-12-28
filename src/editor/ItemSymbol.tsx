@@ -36,7 +36,7 @@ export const ItemSymbol = memo(function ItemSymbol({ item, bare, mono }: { item:
           ? <rect key={i} transform={spin} x={p.x - p.w / 2} y={p.y - d / 2} width={p.w} height={d} rx={Math.min(3, p.w / 4, d / 4)} fill={fill} />
           : <ellipse key={i} transform={spin} cx={p.x} cy={p.y} rx={p.w / 2} ry={d / 2} fill={fill} />;
       })}
-      {(def.stairs || item.type === 'rampa') && !bare && item.type !== 'escadaCaracol' && <path d={`M${item.type === 'escada' || item.type === 'rampa' ? 0 : -item.w / 2 + 45} ${item.d / 2 - 12}V${-item.d / 2 + (item.type === 'escada' || item.type === 'rampa' ? 14 : 45)}m-9 12l9 -12l9 12`} fill="none" strokeWidth={2} />}
+      {(def.stairs || item.type === 'rampa') && !bare && !['escadaCaracol', 'escadaLeque', 'elevador'].includes(item.type) && <path d={`M${!['escadaL', 'escadaU'].includes(item.type) ? 0 : -item.w / 2 + 45} ${item.d / 2 - 12}V${-item.d / 2 + (!['escadaL', 'escadaU'].includes(item.type) ? 14 : 45)}m-9 12l9 -12l9 12`} fill="none" strokeWidth={2} />}
       {item.type === 'modelo' && <path d={`M${-item.w / 2} ${-item.d / 2}L${item.w / 2} ${item.d / 2}M${item.w / 2} ${-item.d / 2}L${-item.w / 2} ${item.d / 2}`} opacity={0.4} />}
     </g>
   );

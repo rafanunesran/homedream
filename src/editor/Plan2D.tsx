@@ -15,7 +15,7 @@ import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, 
 import { meters, sqm } from '../ui/format';
 import { ItemSymbol, soften } from './ItemSymbol';
 import { DrawBar } from './DrawBar';
-import { AreaPatterns, AreaShape, BackdropLayer, Compass, DimShape, dimEnds, hitArea, hitExtra, LabelShape, LineShape, newLine, NotePins } from './layers2D';
+import { AreaPatterns, WallHatch, wallLook, AreaShape, BackdropLayer, Compass, DimShape, dimEnds, hitArea, hitExtra, LabelShape, LineShape, newLine, NotePins, RoofMarks, SoffitMarks } from './layers2D';
 import { RED, THEMES, type Theme } from './theme';
 
 interface View { x: number; y: number; k: number }
@@ -130,8 +130,11 @@ export function Plan2D() {
   useEffect(() => { fitRef.current(); }, [size.w > 0, floor.id]);
   useEffect(() => {
     const again = () => fitRef.current();
+    // Leva a vista até um ponto; com `span`, ajusta o zoom para caber esse tamanho.
+    const go = (e: Event) => { const { x, y, span } = (e as CustomEvent<Pt & { span?: number }>).detail, el = svg.current; if (el) setView((o) => { const k = span ? Math.min(el.clientWidth, el.clientHeight) / (span * 1.15) : Math.max(o?.k ?? 1, 0.6); return { k, x: x - el.clientWidth / 2 / k, y: y - el.clientHeight / 2 / k }; }); };
     addEventListener('homedream:enquadrar', again);
-    return () => removeEventListener('homedream:enquadrar', again);
+    addEventListener('homedream:ir', go);
+    return () => { removeEventListener('homedream:enquadrar', again); removeEventListener('homedream:ir', go); };
   }, []);
   const pending = useRef<{ pts: Pt[]; floor: string }>({ pts: [], floor: '' });
   pending.current = { pts: trail, floor: floor.id };
@@ -600,6 +603,7 @@ export function Plan2D() {
           <pattern key={r.id} id={`piso-${r.id}`} width={t} height={t} patternUnits="userSpaceOnUse" patternTransform={`rotate(${r.floorAngle ?? 0})`}><image href={r.floorImg ?? floorUrl(r.floor)} width={t} height={t} opacity={0.62} preserveAspectRatio="none" /></pattern>
         ); })}
         <AreaPatterns areas={areaList} />
+        <WallHatch />
       </defs>
       {size.w > 0 && view && <>
         <g data-aux>
@@ -619,6 +623,7 @@ export function Plan2D() {
         {floor.backdrop && <g data-aux><BackdropLayer b={floor.backdrop} /></g>}
         {areaList.filter((a) => inHouse(a.kind)).map((a) => <AreaShape key={a.id} a={a} theme={theme} on={selArea === a} px={px(1)} names={!off('nomes')} />)}
         {below && holes(below).map((i) => <rect key={i.id} data-aux transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`} x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} fill={theme.paper} fillOpacity={0.8} stroke={theme.quiet} strokeWidth={1.5} strokeDasharray="8 6" />)}
+        <SoffitMarks faces={faces} theme={theme} />
         {items.map((i) => <ItemSymbol key={i.id} item={i} mono={theme.mono} />)}
         {items.filter((i) => i.label && !off('nomes')).map((i) => <text key={i.id} x={i.x} y={i.y + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={INK} stroke={theme.room} strokeWidth={3} paintOrder="stroke">{i.label}</text>)}
         {!off('externo') && floor.lines?.map((l) => <LineShape key={l.id} l={l} theme={theme} on={selLine === l} px={px(1)} />)}
@@ -626,8 +631,8 @@ export function Plan2D() {
           {shapes.map(({ w, s }) => {
             const on = selWall && (selWall.id === w.id || (w.arc && selWall.arc === w.arc)) ? { fill: BLUE, stroke: BLUE } : {};
             if (w.hidden) return <path key={w.id} data-aux d={`M${w.a.x} ${w.a.y}L${w.b.x} ${w.b.y}`} fill="none" stroke={theme.quiet} strokeWidth={3} strokeDasharray="10 8" {...on} />;
-            const look = w.cobogo ? { fill: theme.mono ? theme.room : soften(w.cobogo.color ?? COBOGO_COLORS[0], 0.5), strokeWidth: 1.6 } : w.glass ? { fill: theme.mono ? theme.room : '#cfe6ee', strokeWidth: 2 } : (w.height ?? 999) < floor.height - 60 ? { fill: theme.below, strokeWidth: 1.5 } : {};
-            return <g key={w.id}><polygon points={pts(s.poly)} {...look} {...on} />{w.cobogo && <CobogoMarks w={w} color={selWall?.id === w.id ? '#fff' : INK} />}</g>;
+            const look = w.state ? wallLook(w.state, theme) : w.cobogo ? { fill: theme.mono ? theme.room : soften(w.cobogo.color ?? COBOGO_COLORS[0], 0.5), strokeWidth: 1.6 } : w.glass ? { fill: theme.mono ? theme.room : '#cfe6ee', strokeWidth: 2 } : (w.height ?? 999) < floor.height - 60 ? { fill: theme.below, strokeWidth: 1.5 } : {};
+            return <g key={w.id}><polygon points={pts(s.poly)} {...look} {...on} />{w.cobogo && <CobogoMarks w={w} color={selWall?.id === w.id ? '#fff' : INK} />}{w.bearing && <path d={`M${w.a.x} ${w.a.y}L${w.b.x} ${w.b.y}`} stroke={theme.mono ? theme.paper : '#f2b632'} strokeWidth={3} strokeDasharray="14 10" fill="none" />}</g>;
           })}
         </g>
         {floor.openings.map((o) => { const w = floor.walls.find((k) => k.id === o.wallId); return w && <OpeningSymbol key={o.id} o={o} wall={w} on={selection?.id === o.id} theme={theme} />; })}
@@ -665,6 +670,7 @@ export function Plan2D() {
           <DimShape theme={theme} px={px(1)} d={{ id: '', a: { x: outer.x0, y: outer.y0 }, b: { x: outer.x1, y: outer.y0 }, off: -px(46) }} />
           <DimShape theme={theme} px={px(1)} d={{ id: '', a: { x: outer.x0, y: outer.y0 }, b: { x: outer.x0, y: outer.y1 }, off: px(46) }} />
         </g>}
+        {!off('externo') && <RoofMarks floor={floor} theme={theme} />}
         {!off('cotas') && floor.dims?.map((d) => <DimShape key={d.id} d={d} theme={theme} on={selDim === d} px={px(1)} />)}
         {!off('textos') && floor.labels?.map((l) => <LabelShape key={l.id} l={l} theme={theme} on={selection?.id === l.id} px={px(1)} />)}
         {!off('norte') && <g data-aux><Compass x={v.x + px(32)} y={v.y + size.h / v.k - px(34)} north={north} px={px(1)} theme={theme} /></g>}

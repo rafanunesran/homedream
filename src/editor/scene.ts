@@ -4,7 +4,7 @@ import type { Cam, Floor, Item, Project, Pt, Sun } from '../model/types';
 import { SUN } from '../model/types';
 import { inFace, roomFaces, snapItemToWall } from '../model/geometry';
 import { itemDef } from '../model/catalog';
-import { buildCeiling, buildFloors, buildItem, buildOutside, buildRoof, buildTopSlab, buildWalls, drop, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
+import { buildCeiling, buildFloors, ceilingLights, buildItem, buildOutside, buildRoof, buildTopSlab, buildWalls, drop, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
 import { LOOK, type Look } from './look';
 
 const LOW = 110;
@@ -12,7 +12,7 @@ const GROUND = { grama: '#a9bd94', areia: '#dccba4', cimento: '#bfc1bf', branco:
 
 interface Level { floor: Floor; y: number; key: string; root: THREE.Group; walls: THREE.Group; ceiling: THREE.Group; roof: THREE.Group; outside: THREE.Group; items: Map<string, { g: THREE.Group; i: Item }>; }
 
-export interface SceneEvents { onSelect(id: string | null, room: string | null): void; onMove(id: string, to: { x: number; y: number; rot?: number }): void; onMoveStart(): void; onMoveEnd(): void; onCenter(p: Pt): void }
+export interface SceneEvents { onSelect(id: string | null, room: string | null): void; onMove(id: string, to: { x: number; y: number; rot?: number }): void; onMoveStart(): void; onMoveEnd(): void; onCenter(p: Pt): void; onWalk(at: { x: number; y: number; yaw: number }): void }
 
 export class HouseScene {
   private renderer: THREE.WebGLRenderer;
@@ -30,6 +30,7 @@ export class HouseScene {
   private sunSet: Sun = SUN;
   private sunDir = new THREE.Vector3(0, 1, 0);
   private lit = false;
+  private base = 0;
   private busy = false;
   private skyImg: { src: string; t: THREE.Texture } | null = null;
   private levels: Level[] = [];
@@ -118,7 +119,9 @@ export class HouseScene {
     const top = project.floors.findIndex((f) => f.id === floorId);
     const shown = look.all ? project.floors : project.floors.slice(0, top + 1);
     for (const l of this.levels.filter((k) => !shown.some((f) => f.id === k.floor.id))) drop(l.root);
-    let y = -shown.filter((f) => f.sub).reduce((a, f) => a + f.height + SLAB, 0);
+    const base = project.base ?? 0, raised = base !== this.base;
+    this.base = base;
+    let y = base - shown.filter((f) => f.sub).reduce((a, f) => a + f.height + SLAB, 0);
     // No subsolo o terreno desce junto, senão ele taparia a vista.
     const under = !!project.floors[top].sub && !look.all;
     let shadows = relit;
@@ -128,23 +131,26 @@ export class HouseScene {
       const cut = mode === 'baixas' ? Math.min(LOW, floor.height) : 1e4, last = n === shown.length - 1;
       const holes = slabHoles(floor, below);
       const above = shown[n + 1], open = above ? slabHoles(above, floor) : [];
-      const key = `${JSON.stringify(open)}|${cut}|${n}|${mode}|${last}|${JSON.stringify(holes)}`;
+      const under = n > 0 ? SLAB : floor.sub ? 0 : base;
+      const key = `${under}|${JSON.stringify(open)}|${cut}|${n}|${mode}|${last}|${JSON.stringify(holes)}`;
       const l: Level = old ?? { floor, y, key: '', root: new THREE.Group(), walls: new THREE.Group(), ceiling: new THREE.Group(), roof: new THREE.Group(), outside: new THREE.Group(), items: new Map() };
       if (!old) this.scene.add(l.root);
       const p = l.floor, rooms = roomFaces(floor);
-      const rebuilt = !old || l.key !== key || p.walls !== floor.walls || p.openings !== floor.openings || p.rooms !== floor.rooms || p.exteriorColor !== floor.exteriorColor || p.height !== floor.height;
+      const rebuilt = !old || l.key !== key || p.walls !== floor.walls || p.openings !== floor.openings || p.rooms !== floor.rooms || p.exteriorColor !== floor.exteriorColor || p.height !== floor.height || (relit && floor.rooms.some((r) => r.soffit));
       if (rebuilt) {
         drop(l.walls); drop(l.ceiling);
         l.walls = buildWalls(floor, rooms, cut, mode);
-        l.walls.add(buildFloors(rooms, n > 0, holes));
+        l.walls.add(buildFloors(rooms, under, holes));
         if (above) l.walls.add(buildTopSlab(rooms, floor.height, open));
-        l.ceiling = buildCeiling(rooms, floor.height);
+        l.ceiling = buildCeiling(rooms, floor.height, open, lit);
         l.root.add(l.walls, l.ceiling);
         shadows = true;
       }
       if (rebuilt || p.roof !== floor.roof) { drop(l.roof); l.roof = last ? buildRoof(floor) : new THREE.Group(); l.root.add(l.roof); shadows = true; }
       if (!old || p.areas !== floor.areas || p.lines !== floor.lines) { drop(l.outside); l.outside = buildOutside(floor); l.root.add(l.outside); shadows = true; }
-      l.ceiling.visible = this.walking && last;
+      // As áreas externas do térreo ficam no terreno, mesmo com a casa elevada.
+      l.outside.position.y = n === 0 && !floor.sub ? -base * M : 0;
+      l.ceiling.visible = this.walking || !!look.cut;
       const roof = look.roof && mode === 'cheias' && look.flat !== 'topo';
       if (l.roof.visible !== roof) { l.roof.visible = roof; shadows = true; }
       const alive = new Set(floor.items.map((i) => i.id));
@@ -153,7 +159,7 @@ export class HouseScene {
         const k = l.items.get(i.id);
         if (k?.i === i && !relit) { if (rebuilt) placeItem(k.g, i, rooms); continue; }
         shadows = true;
-        const same = k && !relit && (['w', 'd', 'h', 'color', 'type', 'tint', 'flip', 'img', 'asset', 'off'] as const).every((c) => k.i[c] === i[c]);
+        const same = k && !relit && (['w', 'd', 'h', 'color', 'type', 'tint', 'flip', 'img', 'asset', 'off', 'mod', 'glow'] as const).every((c) => k.i[c] === i[c]);
         const g = same ? k.g : buildItem(i, lit);
         if (!same) { if (k) drop(k.g); l.root.add(g); }
         placeItem(g, i, rooms);
@@ -168,7 +174,7 @@ export class HouseScene {
     this.ground.material.color.set(GROUND[this.sunSet.ground]);
     this.selected = selected;
     this.setCut();
-    if (first || (wider && !this.walking)) this.home();
+    if (first || raised || (wider && !this.walking)) this.home();
     else if (switched && !this.walking) { const dy = this.level.y * M - this.orbit.target.y + 0.8; this.orbit.target.y += dy; this.camera.position.y += dy; this.orbit.update(); }
     this.orbit.enabled = !this.walking && !look.flat;
     this.aimSun(shadows);
@@ -191,8 +197,13 @@ export class HouseScene {
     if (!this.lit) return;
     const l = this.level, on = l.floor.items.filter((i) => itemDef(i.type).light && !i.off && !i.hidden).slice(0, 12);
     for (const i of on) {
-      const p = new THREE.PointLight('#ffd9a0', itemDef(i.type).tech ? 3 : 6, 9, 1.8);
+      const p = new THREE.PointLight(i.glow?.color ?? '#ffd9a0', (itemDef(i.type).tech ? 3 : 6) * (i.glow?.power ?? 1), 9, 1.8);
       p.position.set(i.x * M, (l.y + i.elev + (i.elev > 150 ? -8 : i.h + 6)) * M, i.y * M);
+      this.lamps.add(p);
+    }
+    for (const c of ceilingLights(roomFaces(l.floor), l.floor.height).slice(0, 12 - on.length)) {
+      const p = new THREE.PointLight(c.color, c.power, 8, 1.8);
+      p.position.set(c.x * M, (l.y + c.z) * M, c.y * M);
       this.lamps.add(p);
     }
   }
@@ -216,6 +227,9 @@ export class HouseScene {
     this.sun.color.set(night ? '#8fa8d8' : '#ffb066').lerp(new THREE.Color('#fff3df'), night ? 0 : k);
     this.sun.intensity = night ? 0.25 : 1 + 1.5 * k;
     this.hemi.intensity = night ? 0.28 : 0.9 + 1.0 * k;
+    const cloud = night ? 0 : this.sunSet.clouds ?? 0;
+    this.sun.intensity *= 1 - 0.85 * cloud;
+    this.hemi.intensity *= 1 + 0.25 * cloud;
     for (const l of [this.sun, this.dome]) {
       l.target.position.copy(c);
       l.position.copy(c).add(from.clone().multiplyScalar(r * 2.2));
@@ -224,7 +238,7 @@ export class HouseScene {
       s.updateProjectionMatrix();
     }
     const day = new THREE.Color('#f0c39a').lerp(new THREE.Color('#dfeaf1'), k), sky = this.sunSet.sky;
-    const color = sky === 'claro' ? new THREE.Color('#ffffff') : sky === 'estudio' ? new THREE.Color('#d9d8d3') : night ? new THREE.Color('#141c2b') : day;
+    const color = sky === 'claro' ? new THREE.Color('#ffffff') : sky === 'estudio' ? new THREE.Color('#d9d8d3') : night ? new THREE.Color('#141c2b') : day.lerp(new THREE.Color('#c3c9cd'), cloud);
     this.scene.fog = new THREE.Fog(color, 60, 190);
     if (sky === 'foto' && this.sunSet.skyImg) {
       if (this.skyImg?.src !== this.sunSet.skyImg) { const t = new THREE.TextureLoader().load(this.sunSet.skyImg, () => this.draw()); t.colorSpace = THREE.SRGBColorSpace; this.skyImg = { src: this.sunSet.skyImg, t }; }
@@ -281,8 +295,16 @@ export class HouseScene {
       this.orbit.update();
     }
     this.camera.updateProjectionMatrix();
-    this.levels.forEach((l, n) => { l.ceiling.visible = on && n === this.levels.length - 1; });
+    this.levels.forEach((l) => { l.ceiling.visible = on || !!this.look.cut; });
     this.mark();
+    this.draw();
+  }
+
+  /** Leva a pessoa a um ponto da planta, durante o passeio. */
+  jump(p: Pt) {
+    if (!this.walking) return;
+    this.target = null;
+    this.camera.position.set(p.x * M, (this.level.y + this.look.eye) * M, p.y * M);
     this.draw();
   }
 
@@ -386,7 +408,16 @@ export class HouseScene {
     const b = this.bounds();
     for (const l of this.levels) if (l.roof.visible && l.roof.children.length) b.union(new THREE.Box3().setFromObject(l.roof));
     const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
-    const dir = { topo: [0, 1, 0], frente: [0, 0, 1], fundos: [0, 0, -1], esquerda: [-1, 0, 0], direita: [1, 0, 0] }[f];
+    const dir = { iso: [0.7, 0.75, 0.9], topo: [0, 1, 0], frente: [0, 0, 1], fundos: [0, 0, -1], esquerda: [-1, 0, 0], direita: [1, 0, 0] }[f];
+    if (f === 'iso') {
+      const r = s.length() / 2 / Math.min(1, aspect);
+      Object.assign(this.ortho, { left: -r * aspect, right: r * aspect, top: r, bottom: -r });
+      this.ortho.up.set(0, 1, 0);
+      this.ortho.position.copy(c).add(new THREE.Vector3(...(dir as [number, number, number])).multiplyScalar(60));
+      this.ortho.lookAt(c);
+      this.ortho.updateProjectionMatrix();
+      return this.ortho;
+    }
     const w = f === 'topo' || f === 'frente' || f === 'fundos' ? s.x : s.z, h = f === 'topo' ? s.z : s.y;
     const half = Math.max(h / 2, w / 2 / aspect) * 1.16;
     Object.assign(this.ortho, { left: -half * aspect, right: half * aspect, top: half, bottom: -half });
@@ -420,6 +451,8 @@ export class HouseScene {
       if (this.walking) {
         more = this.step(this.last ? Math.min(0.05, (t - this.last) / 1000) : 0.016);
         this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+        const p = this.camera.position;
+        this.ev.onWalk({ x: Math.round(p.x / M), y: Math.round(p.z / M), yaw: this.yaw });
       }
       this.last = more ? t : 0;
       this.render();
@@ -529,7 +562,7 @@ export class HouseScene {
       if (this.walking) cube.position.copy(this.camera.position);
       else { const r = roomFaces(this.level.floor).sort((a, b) => b.face.area - a.face.area)[0]?.room; cube.position.set((r?.x ?? 0) * M, (this.level.y + this.look.eye) * M, (r?.y ?? 0) * M); }
       const tops = this.levels.map((l) => l.ceiling.visible);
-      this.levels.at(-1)!.ceiling.visible = true;
+      this.levels.forEach((l) => { l.ceiling.visible = true; });
       cube.update(this.renderer, this.scene);
       this.levels.forEach((l, i) => { l.ceiling.visible = tops[i]; });
       const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -576,7 +609,8 @@ export class HouseScene {
             this.camera.updateProjectionMatrix();
             // Por dentro da casa a câmera vê o forro; por fora ele atrapalharia.
             const top = this.levels.at(-1)!;
-            top.ceiling.visible = this.camera.position.y < (top.y + top.floor.height) * M;
+            const inside = this.camera.position.y < (top.y + top.floor.height) * M;
+            this.levels.forEach((l) => { l.ceiling.visible = inside; });
           } else { this.camera.position.copy(back.t).add(off.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), e * Math.PI * 2)); this.camera.lookAt(back.t); }
           this.render();
           progress(k);
@@ -605,6 +639,56 @@ export class HouseScene {
     if (kind === 'obj') { const { OBJExporter } = await import('three/addons/exporters/OBJExporter.js'); return new Blob([new OBJExporter().parse(root)], { type: 'text/plain' }); }
     const { STLExporter } = await import('three/addons/exporters/STLExporter.js');
     return new Blob([new STLExporter().parse(root, { binary: true }) as unknown as BlobPart], { type: 'model/stl' });
+  }
+
+  /**
+   * Casa no ambiente real, pela câmera de um celular com ARCore. Toque no chão para colocar.
+   * Pequena, cabe em cima da mesa; grande, dá para andar dentro.
+   */
+  async ar(size: 'maquete' | 'real', overlay: HTMLElement, onEnd: () => void) {
+    const xr = this.renderer.xr, session = await navigator.xr!.requestSession('immersive-ar', { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay'], domOverlay: { root: overlay } } as XRSessionInit);
+    cancelAnimationFrame(this.frame); this.frame = 0;
+    this.busy = true;
+    const b = this.bounds(), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), k = size === 'real' ? 1 : 0.6 / Math.max(s.x, s.z);
+    // A casa inteira vira filha de um grupo que é encolhido e levado ao ponto tocado.
+    const home = new THREE.Group(), place = new THREE.Group();
+    for (const l of this.levels) home.add(l.root);
+    home.position.set(-c.x, -this.level.y * M, -c.z);
+    place.add(home); place.scale.setScalar(k); place.visible = false;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.07, 0.09, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f2b632' }));
+    ring.visible = false; ring.matrixAutoUpdate = false;
+    this.scene.add(place, ring);
+    const back = this.scene.background, fog = this.scene.fog, shadow = this.sun.castShadow;
+    this.scene.background = null; this.scene.fog = null; this.ground.visible = false; this.outline.visible = false; this.sun.castShadow = false;
+    this.renderer.clippingPlanes = [];
+    let source: XRHitTestSource | null = null;
+    const finish = () => {
+      this.renderer.setAnimationLoop(null);
+      source?.cancel();
+      xr.enabled = false;
+      for (const l of this.levels) this.scene.add(l.root);
+      place.removeFromParent(); ring.removeFromParent(); ring.geometry.dispose();
+      this.scene.background = back; this.scene.fog = fog; this.ground.visible = true; this.sun.castShadow = shadow;
+      this.renderer.shadowMap.needsUpdate = true;
+      this.busy = false;
+      this.setCut(); this.mark(); this.resize();
+      onEnd();
+    };
+    session.addEventListener('end', finish);
+    session.addEventListener('select', () => { if (!ring.visible) return; place.position.setFromMatrixPosition(ring.matrix); place.visible = true; });
+    try {
+      xr.enabled = true;
+      xr.setReferenceSpaceType('local');
+      await xr.setSession(session);
+      source = (await session.requestHitTestSource!({ space: await session.requestReferenceSpace('viewer') })) ?? null;
+    } catch (e) { await session.end(); throw e; }
+    this.renderer.setAnimationLoop((_, frame) => {
+      const space = xr.getReferenceSpace(), hit = frame && source && space ? frame.getHitTestResults(source)[0]?.getPose(space) : null;
+      ring.visible = !!hit;
+      if (hit) ring.matrix.fromArray(hit.transform.matrix);
+      this.renderer.render(this.scene, this.camera);
+    });
+    return () => void session.end();
   }
 
   dispose() {

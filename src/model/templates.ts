@@ -35,7 +35,7 @@ export function sampleHouse(name: string): Project {
     f.openings.push({ ...newOpening(kind, w.id, onto(at, w.a, w.b).t), ...more });
   };
   open('porta', { x: 120, y: 700 }, { width: 90 });
-  open('porta', { x: 300, y: 320 }, { flipSide: true });
+  open('porta', { x: 300, y: 320 });
   open('porta', { x: 420, y: 320 }, { width: 70, flipSide: true });
   open('porta', { x: 606, y: 320 }, { flipSide: true, flipHinge: true });
   open('vao', { x: 650, y: 480 }, { width: 160 });
