@@ -196,7 +196,7 @@ export function Inspector() {
   const face = faces.find((f) => f.room.id === sel.id)?.face;
   const area = face?.area, inRoom = face ? itemsInRoom(floor, face).length : 0;
   const how = view !== '2d' ? '' : room ? 'Arraste uma parede para mudar o tamanho, ou o meio do cômodo para mudar de lugar.'
-    : wall ? 'Arraste a parede para mover, ou uma ponta para esticar.' : sel.type === 'area' || sel.type === 'line' ? 'Arraste um ponto para mudar a forma, ou o meio para mover.' : '';
+    : wall?.arc ? 'Para mudar a curva, abra “Altura e forma”.' : wall ? 'Arraste a parede para mover, ou uma ponta para esticar.' : sel.type === 'area' || sel.type === 'line' ? 'Arraste um ponto para mudar a forma, ou o meio para mover.' : '';
   const title = item ? nameOf(item) : wall ? (wall.arc ? 'Parede curva' : wall.hidden ? 'Divisória invisível' : 'Parede') : op ? OPENINGS[op.kind].name : room ? room.name : extra!;
   const many = sel.type === 'many';
 

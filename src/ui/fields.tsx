@@ -63,7 +63,7 @@ export function Slider({ label, value, min, max, step, text, onChange }: { label
 }
 
 export function Segment<T extends string>({ label, value, options, onChange }: { label: string; value: T | null; options: Record<T, string>; onChange: (v: T) => void }) {
-  return <div className="field wide"><span>{label}</span><div className="segment" role="group" aria-label={label}>{(Object.entries(options) as [T, string][]).map(([k, n]) => <button key={k} aria-pressed={k === value} onClick={() => onChange(k)}>{n}</button>)}</div></div>;
+  return <div className="field wide"><span>{label}</span><div className="segment" role="group" aria-label={label}>{(Object.entries(options) as [T, string][]).map(([k, n]) => <button type="button" key={k} aria-pressed={k === value} onClick={() => onChange(k)}>{n}</button>)}</div></div>;
 }
 
 /** Bloco que abre e fecha dentro dos painéis. */

@@ -206,9 +206,11 @@ export function Plan2D() {
   const selPts = selLine?.pts ?? selArea?.pts;
   const selDim = selection?.type === 'dim' ? floor.dims?.find((i) => i.id === selection.id) : undefined;
   const selWall = selection?.type === 'wall' ? floor.walls.find((w) => w.id === selection.id) : undefined;
+  /** Parede que dá para arrastar pela planta. A curva muda só pelos campos. */
+  const grip = selWall?.arc ? undefined : selWall;
   const selFace = selection?.type === 'room' ? faces.find((f) => f.room.id === selection.id)?.face : undefined;
   /** Lados que podem ser arrastados, com a alça no meio de cada um. */
-  const sides: Side[] = prefs.lockWalls ? [] : selFace ? roomSides(selFace).filter((s) => dist(s.a, s.b) * v.k > 34) : selWall ? [selWall] : [];
+  const sides: Side[] = prefs.lockWalls ? [] : selFace ? roomSides(selFace).filter((s) => dist(s.a, s.b) * v.k > 34) : grip ? [grip] : [];
   /** Medidas do cômodo escolhido, por fora e sem repetir lados iguais. */
   const measured = selFace ? sides.map((q) => {
     const d = unit(q.a, q.b), m = lerp(q.a, q.b, 0.5), k = px(Math.abs(d.x) > 0.7 ? 28 : 44);
@@ -314,12 +316,12 @@ export function Plan2D() {
     if (selItem && !still(selItem) && dist(p, sizeAt(selItem)) < px(touch ? 20 : 10)) { drag.current = { kind: 'size', id: selItem.id, fixed: corners(selItem)[0] }; beginGesture(); return; }
 
     if (selItem && !still(selItem) && dist(p, handleAt(selItem)) < px(touch ? 24 : 13)) { drag.current = { kind: 'turn', id: selItem.id }; beginGesture(); return; }
-    if (selWall && !prefs.lockWalls) for (const c of [selWall.a, selWall.b]) if (dist(p, c) < px(touch ? 22 : 11)) { drag.current = { kind: 'corner', at: { ...c } }; beginGesture(); return; }
+    if (grip && !prefs.lockWalls) for (const c of [grip.a, grip.b]) if (dist(p, c) < px(touch ? 22 : 11)) { drag.current = { kind: 'corner', at: { ...c } }; beginGesture(); return; }
     const hit = pick(p, touch);
     const tap = () => (hit?.type === 'item' ? pickItems([hit.id]) : select(hit));
-    const grip = sides.find((q) => dist(p, lerp(q.a, q.b, 0.5)) < px(touch ? 24 : 14))
+    const edge = sides.find((q) => dist(p, lerp(q.a, q.b, 0.5)) < px(touch ? 24 : 14))
       ?? (selFace && hit?.type !== 'opening' ? sides.find((q) => onto(p, q.a, q.b).d < THICK / 2 + px(touch ? 11 : 5)) : undefined);
-    if (grip) { drag.current = { kind: 'side', base: floor, side: grip, from: p, tap }; beginGesture(); return; }
+    if (edge) { drag.current = { kind: 'side', base: floor, side: edge, from: p, tap }; beginGesture(); return; }
     const chosen = hit && selection?.id === hit.id;
     if (hit && (hit.type === 'label' || hit.type === 'note' || hit.type === 'dim' || hit.type === 'line' || hit.type === 'area') && (chosen || !touch)) {
       drag.current = { kind: 'extra', type: hit.type, id: hit.id, from: p, base: floor, tap };
@@ -680,7 +682,7 @@ export function Plan2D() {
           })}
           {!blocked && measured.map((q, i) => <g key={i}>{label(q.at, meters(q.l), true)}</g>)}
           {blocked && selFace && label({ x: selFace.poly.reduce((s, p) => s + p.x, 0) / selFace.poly.length, y: selFace.poly.reduce((s, p) => s + p.y, 0) / selFace.poly.length }, 'Não cabe aqui', true)}
-          {selWall && [selWall.a, selWall.b].map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={px(9)} fill="#fff" stroke={BLUE} strokeWidth={px(3)} />)}
+          {grip && !prefs.lockWalls && [grip.a, grip.b].map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={px(9)} fill="#fff" stroke={BLUE} strokeWidth={px(3)} />)}
           {selItem && (() => {
             const h = handleAt(selItem);
             return <>

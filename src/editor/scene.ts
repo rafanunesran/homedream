@@ -110,6 +110,7 @@ export class HouseScene {
     const first = !this.levels.length;
     const switched = this.active !== floorId;
     this.active = floorId;
+    const wider = this.look.all !== look.all;
     this.look = look;
     this.sunSet = { ...SUN, ...project.sun };
     const night = sunAt(this.sunSet).alt < 0.03, lit = night || this.sunSet.lamps, relit = lit !== this.lit;
@@ -167,7 +168,7 @@ export class HouseScene {
     this.ground.material.color.set(GROUND[this.sunSet.ground]);
     this.selected = selected;
     this.setCut();
-    if (first) this.home();
+    if (first || (wider && !this.walking)) this.home();
     else if (switched && !this.walking) { const dy = this.level.y * M - this.orbit.target.y + 0.8; this.orbit.target.y += dy; this.camera.position.y += dy; this.orbit.update(); }
     this.orbit.enabled = !this.walking && !look.flat;
     this.aimSun(shadows);

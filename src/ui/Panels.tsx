@@ -60,7 +60,6 @@ function BackdropFields({ b }: { b?: Backdrop }) {
     <ImageButton label={b ? 'Trocar a imagem' : 'Escolher foto ou desenho da planta'} max={1600} limit={330_000} onPick={(i) => {
       editFloor((f) => { f.backdrop = { src: i.src, pw: i.w, ph: i.h, x: c.x, y: c.y, scale: b ? (b.scale * b.pw) / i.w : 1000 / i.w, rot: 0, opacity: 0.6 }; });
       setTool('escala');
-      flash('Agora marque na foto duas pontas de uma medida que você conhece.');
     }} />
     {!b && <p className="quiet wide">Coloque a foto, informe uma medida real e desenhe as paredes por cima.</p>}
     {b && <>

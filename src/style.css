@@ -135,7 +135,7 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .grid svg { width: 64px; height: 64px; } .grid p { grid-column: 1 / -1; } .catalog > p { padding: 0 14px 10px; }
 
 .tile { position: relative; display: grid; } .tile > button:first-child { height: 100%; }
-.tile .star { position: absolute; top: 0; right: 0; width: 34px; height: 34px; padding: 0; border: 0; background: none; color: #93a4b2; } .tile .star[aria-pressed=true] { color: var(--ipe); }
+.tile .star { position: absolute; top: 0; right: 0; width: 34px; height: 34px; padding: 0; border: 0; background: none; color: #93a4b2; } .tile .star svg { width: 16px; height: 16px; } .tile .star[aria-pressed=true] { color: var(--ipe); }
 
 .icons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; } .icons .btn.icon { width: 100%; }
 .pair, .tags { display: flex; flex-wrap: wrap; gap: 8px; } .pair .btn { flex: 1; }
