@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { FileUp, Fullscreen, LayoutList, Lightbulb, ListChecks, ScanEye, Smartphone, TriangleAlert, Utensils, ArrowDown, ArrowUp, BoxSelect, Camera as CameraIcon, Clapperboard, Download, FileJson, FlipHorizontal2, History, Image as ImageIcon, Images, Keyboard, Link as LinkIcon, MapPin, Move, Plus, Printer, Receipt, RotateCw, Ruler, Scaling, Sofa, Sparkles, Trash2, Type, UserRound, X, type LucideIcon } from 'lucide-react';
+import { FileUp, Fullscreen, LayoutList, Lightbulb, ListChecks, ScanEye, Smartphone, TriangleAlert, Utensils, ArrowDown, ArrowUp, BoxSelect, Camera as CameraIcon, Clapperboard, Download, FileJson, FlipHorizontal2, History, Image as ImageIcon, Images, Keyboard, Link as LinkIcon, MapPin, Move, Plus, Printer, Receipt, RotateCw, Ruler, Scaling, Sofa, Sparkles, Trash2, Type, UserRound, Weight, X, type LucideIcon } from 'lucide-react';
 import type { AreaKind, Backdrop, Layer, LineKind, Prefs, Roof, RoofExtra, RoofExtraKind, Sun } from '../model/types';
 import { ROOF, SUN, uid } from '../model/types';
 import { AREAS, LINES, ROOF_COLORS, WALL_COLORS } from '../model/catalog';
@@ -124,6 +124,7 @@ export function MorePanel() {
     <div className="toolgrid wide">
       <Tool icon={Utensils} onClick={() => ask('cozinha')}>Cozinha planejada</Tool>
       <Tool icon={TriangleAlert} onClick={() => ask('conferir')}>Conferir planta</Tool>
+      <Tool icon={Weight} onClick={() => ask('estrutura')}>Simular estrutura</Tool>
       <Tool icon={Receipt} onClick={() => ask('custos')}>Lista e custos</Tool>
       <Tool icon={LayoutList} onClick={() => ask('objetos')}>Lista de objetos</Tool>
       <Tool icon={ListChecks} onClick={() => ask('tarefas')}>Tarefas da obra</Tool>
