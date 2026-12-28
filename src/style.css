@@ -129,6 +129,8 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .floor-preview .pick { cursor: pointer; } .floor-preview .pick path { fill: transparent; } .floor-preview .pick:hover path { fill: rgb(44 104 76 / .08); }
 .floor-preview .pick text { font-weight: 600; fill: var(--ink); pointer-events: none; }
 .floor-preview .pick:focus-visible { outline: none; } .floor-preview .pick:focus-visible path { stroke: var(--mark); stroke-width: 10; }
+.floor-preview .roofed, .where .key .roofed { fill: #c9775c; background: #c9775c; } .floor-preview .open, .where .key .open { fill: #fff; background: #fff; } .floor-preview .upper, .where .key .upper { fill: #b9bdb0; background: #b9bdb0; }
+.where { overflow-y: auto; max-height: 46dvh; padding-bottom: 10px; } .where .floor-preview { width: calc(100% - 28px); margin: 0 14px 8px; } .where .key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; } .where .key span { display: flex; align-items: center; gap: 6px; } .where .key i { width: 14px; height: 14px; border: 1px solid var(--line); }
 .dialog:has(.floor-kinds) { max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; padding-bottom: 0; }
 .row.stick { position: sticky; bottom: 0; margin: 0 -20px; padding: 12px 20px 16px; background: var(--card); border-top: 1px solid var(--line); }
 .floor-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

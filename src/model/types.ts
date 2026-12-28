@@ -108,6 +108,8 @@ export interface Room {
   baseboard?: { h: number; color: string };
   crown?: { h: number; color: string };
   ceiling?: string; noCeiling?: boolean;
+  /** Escolha da pessoa sobre ter telhado em cima. Vazio quando o app decide. */
+  roof?: boolean;
   soffit?: Soffit;
   /** Piso mais alto (ou mais baixo) que o do andar. */
   level?: number;

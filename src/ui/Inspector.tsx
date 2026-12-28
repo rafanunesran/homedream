@@ -15,6 +15,7 @@ import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, hasLo
 import { ExtraFields, extraTitle } from './InspectExtras';
 import { Check, Color, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
 import { flash, show } from './dialog';
+import { RoofCheck } from './Roof';
 import { sqm } from './format';
 
 const FLOOR_NAMES = Object.fromEntries(Object.entries(FLOORS).map(([k, f]) => [k, f.name])) as Record<FloorMaterial, string>;
@@ -167,9 +168,10 @@ function RoomFields({ room, floor, face }: { room: Room; floor: Floor; face?: Fa
       <NumField label="Nível do piso" min={-60} max={150} value={room.level ?? 0} onChange={(v) => set({ level: v || undefined })} />
       <Color label="Cor do teto" value={room.ceiling ?? '#fbfaf7'} onChange={(ceiling) => set({ ceiling })} onClear={room.ceiling ? () => set({ ceiling: undefined }) : undefined} />
       <Check label="Sem teto (pátio ou pé-direito duplo)" value={!!room.noCeiling} onChange={(v) => set({ noCeiling: v || undefined })} />
+      <RoofCheck floorId={floor.id} room={room} />
     </Fold>
     <Look of="room" />
-    <button className="btn wide" onClick={() => editFloor((f) => { const { id: _i, x: _x, y: _y, name: _n, level: _l, noCeiling: _c, floorImg: _f, wallImg: _w, wallSize: _s, soffit: _o, ...rest } = room; for (const r of f.rooms) Object.assign(r, rest); })}>Usar este acabamento em todos os cômodos</button>
+    <button className="btn wide" onClick={() => editFloor((f) => { const { id: _i, x: _x, y: _y, name: _n, level: _l, noCeiling: _c, roof: _r, floorImg: _f, wallImg: _w, wallSize: _s, soffit: _o, ...rest } = room; for (const r of f.rooms) Object.assign(r, rest); })}>Usar este acabamento em todos os cômodos</button>
     <button className="btn wide" onClick={duplicateSelected}><Copy size={17} />Duplicar cômodo com os móveis</button>
   </>;
 }

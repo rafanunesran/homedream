@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, Copy, House, Palette, RotateCw, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, Grid2x2Check, House, Palette, RotateCw, Trash2, X } from 'lucide-react';
 import { ROOF_COLORS } from '../model/catalog';
 import { facing, fitsKind, overlapsRoof, PANEL, panelGrid, ROOF_EXTRAS, ROOF_KINDS, roofAt, roofTop } from '../model/roof';
-import { ROOF, type Roof, type RoofExtra, type RoofExtraKind } from '../model/types';
-import { closeRoof, closeSelected, duplicateSelected, editRoof, editRoofExtra, removeSelected, rotateSelected, select, useEditor } from '../store';
+import { roofArea } from '../model/roofArea';
+import { wallShape } from '../model/geometry';
+import { floorBounds } from '../editor/Plan2D';
+import { ROOF, type Pt, type Room, type Roof, type RoofExtra, type RoofExtraKind } from '../model/types';
+import { closeRoof, closeSelected, duplicateSelected, editRoof, editRoofExtra, removeSelected, roofRoom, rotateSelected, select, useEditor } from '../store';
 import { Check, NumField, Segment, Swatches } from './fields';
 import { flash } from './dialog';
 
@@ -39,26 +42,64 @@ function Bar({ title, children }: { title: string; children: ReactNode }) {
   return <div className="head"><b className="title">{title}</b>{children}</div>;
 }
 
+const loops = (l: Pt[][]) => l.map((p) => `M${p.map((q) => `${q.x} ${q.y}`).join('L')}Z`).join('');
+
+/** Planta de cada andar para ligar e desligar o telhado de cada cômodo. */
+function Where() {
+  const floors = useEditor((s) => s.project!.floors);
+  const list = useMemo(() => floors.map((floor, i) => ({ floor, ...roofArea(floor, floors.slice(i + 1)) })).filter((k) => k.rooms.length).reverse(), [floors]);
+  const [id, setId] = useState(''), at = list.find((k) => k.floor.id === id) ?? list[0];
+  if (!at) return <p className="quiet how">Nenhum andar tem cômodo fechado sem outro andar em cima.</p>;
+  const b = floorBounds({ ...at.floor, items: [] }), m = 30, size = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 24;
+  return <div className="where">
+    <p className="quiet how">Toque nos cômodos para pôr ou tirar o telhado.</p>
+    {list.length > 1 && <div className="chips" role="group" aria-label="Andar">{list.map(({ floor }) => <button key={floor.id} aria-pressed={floor === at.floor} onClick={() => setId(floor.id)}>{floor.name}</button>)}</div>}
+    <svg className="floor-preview" viewBox={`${b.x0 - m} ${b.y0 - m} ${b.x1 - b.x0 + 2 * m} ${b.y1 - b.y0 + 2 * m}`} role="group" aria-label={`Telhado em ${at.floor.name}`}>
+      {at.rooms.map(({ room, face, on }) => <path key={room.id} d={loops([face.poly, ...face.holes])} fillRule="evenodd" className={on ? 'roofed' : 'open'} />)}
+      <path d={at.above.flat().map((r) => `M${r.map((p) => p.join(' ')).join('L')}Z`).join('')} fillRule="evenodd" className="upper" />
+      {at.floor.walls.map((w) => <polygon key={w.id} points={wallShape(w, at.floor.walls).poly.map((q) => `${q.x},${q.y}`).join(' ')} className="under" />)}
+      {at.rooms.map(({ room, face, on, open }) => {
+        const flip = () => roofRoom(at.floor.id, room.id, !on), part = open < 0.97;
+        return <g key={room.id} role="checkbox" aria-checked={on} aria-label={room.name} tabIndex={0} className="pick" onClick={flip} onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } }}>
+          <path d={loops([face.poly, ...face.holes])} fillRule="evenodd" />
+          <text x={room.x} y={room.y} fontSize={size} textAnchor="middle">{room.name}</text>
+          <text x={room.x} y={room.y + size * 1.2} fontSize={size * 0.9} textAnchor="middle">{on ? '✓ com telhado' : 'sem telhado'}{part ? ' (parte)' : ''}</text>
+        </g>;
+      })}
+    </svg>
+    <p className="quiet how key"><span><i className="roofed" />Com telhado</span><span><i className="open" />Sem telhado</span>{at.above.length > 0 && <span><i className="upper" />Outro andar em cima</span>}</p>
+  </div>;
+}
+
+/** Ligar ou desligar o telhado pelo ajuste do cômodo. Some quando há outro andar em cima. */
+export function RoofCheck({ floorId, room }: { floorId: string; room: Room }) {
+  const floors = useEditor((s) => s.project!.floors), i = floors.findIndex((f) => f.id === floorId), kind = floors.at(-1)!.roof?.kind;
+  const at = useMemo(() => (kind && i >= 0 ? roofArea(floors[i], floors.slice(i + 1)).rooms.find((k) => k.room.id === room.id) : undefined), [floors, i, kind, room.id]);
+  return at ? <Check label="Telhado em cima" value={at.on} onChange={(v) => roofRoom(floorId, room.id, v)} /> : null;
+}
+
 /** Painel da vista do telhado: o que dá para colocar e como ele é. */
 export function RoofPanel() {
   const floor = useEditor((s) => s.project!.floors.at(-1)!), kind = useEditor((s) => s.roofKind);
-  const [style, setStyle] = useState(false), roof = floor.roof;
-  const empty = useMemo(() => !!roof && !roofTop(floor).length, [floor.walls, roof]);
+  const tab = useEditor((s) => s.roofTab), roof = floor.roof;
+  const empty = !!roof && !floor.rooms.length;
   const row = useRef<HTMLDivElement>(null);
   // Traz para a vista a peça que já veio escolhida do catálogo.
   useEffect(() => { row.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [kind]);
   const list = roof?.extras ?? [];
+  const open = (k: 'tipo' | 'onde') => { useEditor.setState({ roofKind: null, roofTab: tab === k ? 'pecas' : k }); };
   if (!roof || empty) return <section className="panel roofpanel" aria-label="Telhado">
     <Bar title={empty ? 'Telhado' : 'A casa está sem telhado'}><button className="btn icon" aria-label="Sair do telhado" onClick={closeRoof}><X size={18} /></button></Bar>
-    {empty ? <p className="quiet how">O telhado cobre os cômodos do último andar, e “{floor.name}” ainda não tem um cômodo fechado. Desenhe um e volte aqui.</p>
+    {empty ? <p className="quiet how">Os itens ficam no telhado do último andar, e “{floor.name}” ainda não tem um cômodo fechado. Desenhe um e volte aqui.</p>
       : <><p className="quiet how">Escolha um tipo para ver o telhado e colocar itens nele.</p>
         <div className="roofkinds">{(['duas', 'quatro', 'uma', 'plana', 'mansarda'] as const).map((k) => <button key={k} className="btn" onClick={() => editRoof({ kind: k, ...(k === 'plana' ? { color: '#cfc3ae' } : {}) })}>{KINDS[k]}</button>)}</div></>}
   </section>;
   return <section className="panel roofpanel" aria-label="Telhado">
-    <Bar title={style ? 'Tipo e cor' : 'Colocar no telhado'}>
-      <button className="btn" aria-pressed={style} onClick={() => setStyle(!style)}><Palette size={17} />Tipo e cor</button>
+    <Bar title={{ pecas: 'Colocar no telhado', tipo: 'Tipo e cor', onde: 'Onde tem telhado' }[tab]}>
+      <button className="btn" aria-label="Onde tem telhado" aria-pressed={tab === 'onde'} onClick={() => open('onde')}><Grid2x2Check size={17} />Onde</button>
+      <button className="btn" aria-label="Tipo e cor" aria-pressed={tab === 'tipo'} onClick={() => open('tipo')}><Palette size={17} />Tipo</button>
     </Bar>
-    {style ? <div className="fields"><RoofFields /></div> : <>
+    {tab === 'tipo' ? <div className="fields"><RoofFields /></div> : tab === 'onde' ? <Where /> : <>
       <div className="rooftiles" ref={row}>
         {ROOF_KINDS.filter((k) => fitsKind(roof, k)).map((k) => <button key={k} aria-pressed={kind === k} onClick={() => useEditor.setState({ roofKind: kind === k ? null : k, selection: null })}><Pic kind={k} />{ROOF_EXTRAS[k].name}</button>)}
       </div>
