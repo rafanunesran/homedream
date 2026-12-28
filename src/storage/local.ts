@@ -1,0 +1,39 @@
+import type { Project } from '../model/types';
+
+/** Um projeto guardado no aparelho. `dirty` = tem mudança que ainda não foi para a nuvem. */
+export interface Stored { project: Project; owner: string | null; dirty: boolean; synced: boolean }
+
+const PREFIX = 'homedream:p:';
+const memory = new Map<string, string>();
+
+// Em janelas privadas ou incorporadas o armazenamento pode estar bloqueado: usa a memória da página.
+function read(k: string) { try { return localStorage.getItem(k) ?? memory.get(k) ?? null; } catch { return memory.get(k) ?? null; } }
+function write(k: string, v: string) {
+  try { localStorage.setItem(k, v); memory.delete(k); return true; } catch { memory.set(k, v); return false; }
+}
+function keys() {
+  const out = new Set(memory.keys());
+  try { for (let i = 0; i < localStorage.length; i++) out.add(localStorage.key(i)!); } catch { /* bloqueado */ }
+  return [...out].filter((k) => k.startsWith(PREFIX));
+}
+
+export function loadLocal(id: string): Stored | null {
+  const raw = read(PREFIX + id);
+  if (!raw) return null;
+  try { return JSON.parse(raw) as Stored; } catch { return null; }
+}
+/** Devolve false quando o aparelho não conseguiu gravar de forma permanente. */
+export const saveLocal = (s: Stored) => write(PREFIX + s.project.id, JSON.stringify(s));
+export function removeLocal(id: string) {
+  memory.delete(PREFIX + id);
+  try { localStorage.removeItem(PREFIX + id); } catch { /* bloqueado */ }
+}
+/** Projetos visíveis para a conta atual: os dela e os que ainda não têm dono. */
+export function listLocal(user: string | null): Stored[] {
+  return keys().map((k) => loadLocal(k.slice(PREFIX.length)))
+    .filter((s): s is Stored => !!s?.project?.floors && (s.owner === null || s.owner === user))
+    .sort((a, b) => b.project.updatedAt - a.project.updatedAt);
+}
+
+export const flag = (name: string) => read('homedream:' + name) === '1';
+export const setFlag = (name: string) => { write('homedream:' + name, '1'); };
