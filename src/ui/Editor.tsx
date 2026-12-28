@@ -4,12 +4,13 @@ import { Plan2D, floorBounds } from '../editor/Plan2D';
 import { OPENINGS, WALL_COLORS } from '../model/catalog';
 import { useAccount } from '../storage/sync';
 import {
-  addFloor, closeProject, duplicateSelected, editFloor, editProject, redo, removeFloor, removeSelected, rotateSelected, select, setTool, undo, useEditor, useFloor,
+  closeProject, duplicateSelected, editFloor, editProject, redo, removeFloor, removeSelected, rotateSelected, select, setTool, showFloor, undo, useEditor, useFloor,
 } from '../store';
 import { AccountDialog, STATUS } from './Account';
 import { Catalog } from './Catalog';
 import { Dialog, NumField, Swatches } from './fields';
 import { download, exportProject, fileName, planImage } from './files';
+import { FloorSwitch, NewFloorDialog } from './Floors';
 import { Inspector } from './Inspector';
 
 const View3D = lazy(() => import('../editor/View3D'));
@@ -18,7 +19,7 @@ const HINT = {
   parede: 'Arraste para desenhar, ou toque em cada ponta',
 };
 
-function MenuPanel({ onAccount }: { onAccount: () => void }) {
+function MenuPanel({ onAccount, onNewFloor }: { onAccount: () => void; onNewFloor: () => void }) {
   const project = useEditor((s) => s.project!);
   const view = useEditor((s) => s.view);
   const floor = useFloor();
@@ -33,8 +34,8 @@ function MenuPanel({ onAccount }: { onAccount: () => void }) {
         <p className="quiet wide">{STATUS[status]}{problem ? `. ${problem}` : ''}</p>
         <h3>Andares</h3>
         <div className="floors wide">
-          {[...project.floors].reverse().map((f) => <button key={f.id} className="btn" aria-pressed={f.id === floor.id} onClick={() => useEditor.setState({ floorId: f.id, selection: null })}>{f.name}</button>)}
-          <button className="btn" onClick={addFloor}><Plus size={17} />Andar</button>
+          {[...project.floors].reverse().map((f) => <button key={f.id} className="btn" aria-pressed={f.id === floor.id} onClick={() => showFloor(f.id)}>{f.name}</button>)}
+          <button className="btn" onClick={onNewFloor}><Plus size={17} />Novo andar</button>
         </div>
         <label className="field"><span>Nome do andar</span><input value={floor.name} maxLength={30} onChange={(e) => editFloor((f) => { f.name = e.target.value; })} /></label>
         <NumField label="Pé-direito" unit="m" min={200} max={800} value={floor.height} onChange={(v) => editFloor((f) => { f.height = v; })} />
@@ -59,6 +60,7 @@ export function Editor() {
   const floor = useFloor();
   const name = useEditor((s) => s.project!.name);
   const [account, setAccount] = useState(false);
+  const [newFloor, setNewFloor] = useState(false);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -102,12 +104,13 @@ export function Editor() {
       </header>
       <div className="stage">
         {view === '2d' ? <Plan2D key="p" /> : <Suspense fallback={<div className="empty"><p>Abrindo o 3D</p></div>}><View3D /></Suspense>}
+        {!hint && <FloorSwitch onNew={() => setNewFloor(true)} />}
         {hint && <p className="tip">{hint}<button onClick={() => setTool('mover')}>Concluir</button></p>}
         {empty && <div className="starter"><p>A planta está vazia.</p><button className="btn main" onClick={() => setTool('comodo')}><Square size={18} />Desenhar um cômodo</button></div>}
         {view === '2d' && !panel && <button className="btn icon fit" aria-label="Enquadrar a planta" onClick={() => dispatchEvent(new Event('homedream:enquadrar'))}><Fullscreen size={19} /></button>}
       </div>
       {panel === 'catalogo' && <Catalog />}
-      {panel === 'menu' && <MenuPanel onAccount={() => setAccount(true)} />}
+      {panel === 'menu' && <MenuPanel onAccount={() => setAccount(true)} onNewFloor={() => setNewFloor(true)} />}
       {!panel && selection && <Inspector />}
       <nav className="tools" aria-label="Ferramentas">
         <button aria-pressed={view === '2d' && tool === 'mover' && panel !== 'catalogo'} onClick={() => { show(view); }}><MousePointer2 size={21} />Mover</button>
@@ -115,6 +118,7 @@ export function Editor() {
         <button aria-pressed={tool === 'parede'} onClick={() => { show('2d'); setTool('parede'); }}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 20V6h16" strokeWidth="4" /></svg>Parede</button>
         <button aria-pressed={panel === 'catalogo' || tool === 'abertura'} onClick={() => useEditor.setState({ panel: panel === 'catalogo' ? null : 'catalogo', selection: null, tool: 'mover' })}><Sofa size={21} />Itens</button>
       </nav>
+      {newFloor && <NewFloorDialog onClose={() => setNewFloor(false)} />}
       {account && <AccountDialog onClose={() => setAccount(false)} />}
     </div>
   );

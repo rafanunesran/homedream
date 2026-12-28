@@ -216,6 +216,22 @@ function buildFloors(rooms: Rooms, upper: boolean) {
   return g;
 }
 
+/** Laje em cima de um andar coberto por outro. Onde o de cima não chega, ela é o piso da varanda. */
+function buildRoofSlab(rooms: Rooms, h: number) {
+  const g = new THREE.Group();
+  for (const { face } of rooms) {
+    // Um pouco mais baixa que a laje do andar de cima, para as duas não brigarem pelo mesmo plano.
+    const geo = new THREE.ExtrudeGeometry(toShape(face), { depth: (SLAB - 0.4) * M, bevelEnabled: false });
+    geo.rotateX(Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat('#d9d5ca'));
+    m.position.y = (h + SLAB - 0.4) * M;
+    m.castShadow = m.receiveShadow = true;
+    m.userData.own = true;
+    g.add(m);
+  }
+  return g;
+}
+
 function buildCeiling(rooms: Rooms, h: number) {
   const g = new THREE.Group();
   for (const { face } of rooms) {
@@ -329,7 +345,8 @@ export class HouseScene {
     this.levels = shown.map((floor, n) => {
       const old = this.levels.find((l) => l.floor.id === floor.id);
       const cut = low && floor.id === floorId && !this.walking ? Math.min(LOW, floor.height) : floor.height;
-      const key = `${cut}|${n}`;
+      const covered = n < top;
+      const key = `${cut}|${n}|${covered}`;
       const l: Level = old ?? { floor, y, key: '', root: new THREE.Group(), walls: new THREE.Group(), ceiling: new THREE.Group(), items: new Map() };
       if (!old) this.scene.add(l.root);
       const p = l.floor;
@@ -338,6 +355,7 @@ export class HouseScene {
         const rooms = roomFaces(floor);
         l.walls = buildWalls(floor, rooms, cut);
         l.walls.add(buildFloors(rooms, n > 0));
+        if (covered) l.walls.add(buildRoofSlab(rooms, floor.height));
         l.ceiling = buildCeiling(rooms, floor.height);
         l.root.add(l.walls, l.ceiling);
         shadows = true;

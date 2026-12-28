@@ -25,6 +25,8 @@ npm run build    # confere tipos e gera dist/
 Um móvel novo é uma entrada em `src/model/catalog.ts`: as mesmas peças viram o símbolo da planta e o modelo 3D.
 Os cômodos não são desenhados à parte: o app acha os contornos fechados pelas paredes e guarda só nome, piso e cor.
 
+Um andar novo nasce das paredes do andar de baixo (`src/model/newFloor.ts`): contorno inteiro, só alguns cômodos, com recuo para varanda ou em branco. Móveis nunca são copiados.
+
 ## Firebase
 
 A configuração em `src/storage/cloud.ts` é pública. O acesso aos dados é controlado por `firestore.rules`, que precisa ser publicado no console em Firestore Database > Regras. O endereço do site precisa estar em Authentication > Configurações > Domínios autorizados.
