@@ -1,0 +1,130 @@
+/** Contas com móveis: distâncias, ajuste ao espaço, alinhar, distribuir e apoiar. */
+import type { Floor, Item, Pt } from './types';
+import { itemDef } from './catalog';
+import { inside, unit, wallShape } from './geometry';
+
+const rad = (deg: number) => (deg * Math.PI) / 180;
+export const turn = (p: Pt, deg: number): Pt => {
+  const c = Math.cos(rad(deg)), s = Math.sin(rad(deg));
+  return { x: p.x * c - p.y * s, y: p.x * s + p.y * c };
+};
+type Box = Pick<Item, 'x' | 'y' | 'w' | 'd' | 'rot'>;
+export const corners = (i: Box): Pt[] => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+  const p = turn({ x: (a * i.w) / 2, y: (b * i.d) / 2 }, i.rot);
+  return { x: i.x + p.x, y: i.y + p.y };
+});
+
+/** Retângulos girados se sobrepõem mais que `slack` cm? */
+export function overlap(a: Box, b: Box, slack = 0.5) {
+  const A = corners(a), B = corners(b);
+  for (const r of [a.rot, a.rot + 90, b.rot, b.rot + 90]) {
+    const u = turn({ x: 1, y: 0 }, r), on = (l: Pt[]) => l.map((p) => p.x * u.x + p.y * u.y);
+    const p = on(A), q = on(B);
+    if (Math.min(Math.max(...p), Math.max(...q)) - Math.max(Math.min(...p), Math.min(...q)) <= slack) return false;
+  }
+  return true;
+}
+
+const cross = (a: Pt, b: Pt) => a.x * b.y - a.y * b.x;
+function rayHit(o: Pt, d: Pt, poly: Pt[]) {
+  let best = Infinity;
+  poly.forEach((a, i) => {
+    const b = poly[(i + 1) % poly.length], s = { x: b.x - a.x, y: b.y - a.y }, k = cross(d, s);
+    if (Math.abs(k) < 1e-9) return;
+    const ao = { x: a.x - o.x, y: a.y - o.y }, t = cross(ao, s) / k, u = cross(ao, d) / k;
+    if (t > -0.5 && u >= 0 && u <= 1) best = Math.min(best, Math.max(0, t));
+  });
+  return best;
+}
+
+export type Face4 = 'esquerda' | 'direita' | 'fundo' | 'frente';
+const DIRS: Record<Face4, Pt> = { esquerda: { x: -1, y: 0 }, direita: { x: 1, y: 0 }, fundo: { x: 0, y: -1 }, frente: { x: 0, y: 1 } };
+
+/** Espaço livre de cada lado do móvel até a parede (ou, com `items`, até outro móvel na mesma altura). */
+export function clearance(floor: Floor, item: Item, items = false) {
+  const walls = floor.walls.filter((w) => !w.hidden).map((w) => wallShape(w, floor.walls).poly);
+  const others = !items ? [] : floor.items.filter((o) => o.id !== item.id && !o.hidden && !itemDef(o.type).under && o.elev < item.elev + item.h && o.elev + o.h > item.elev && !overlap(item, o)).map(corners);
+  const out = {} as Record<Face4, { d: number; from: Pt; to: Pt }>;
+  for (const [name, dir] of Object.entries(DIRS) as [Face4, Pt][]) {
+    const u = turn(dir, item.rot), side = { x: Math.abs(dir.y), y: Math.abs(dir.x) };
+    let best = Infinity;
+    for (const k of [0, -0.48, 0.48]) {
+      const l = turn({ x: (dir.x * item.w) / 2 + side.x * k * item.w, y: (dir.y * item.d) / 2 + side.y * k * item.d }, item.rot);
+      for (const poly of [...walls, ...others]) best = Math.min(best, rayHit({ x: item.x + l.x, y: item.y + l.y }, u, poly));
+    }
+    const l = turn({ x: (dir.x * item.w) / 2, y: (dir.y * item.d) / 2 }, item.rot), from = { x: item.x + l.x, y: item.y + l.y };
+    out[name] = { d: best, from, to: { x: from.x + u.x * best, y: from.y + u.y * best } };
+  }
+  return out;
+}
+
+/** Estica o móvel até ocupar o vão livre dos dois lados. Devolve falso se um dos lados não tem limite. */
+export function fitItem(floor: Floor, item: Item, axis: 'w' | 'd') {
+  const c = clearance(floor, item, true), [a, b] = axis === 'w' ? [c.esquerda.d, c.direita.d] : [c.fundo.d, c.frente.d];
+  if (!Number.isFinite(a + b) || item[axis] + a + b > 2000) return false;
+  const p = turn(axis === 'w' ? { x: (b - a) / 2, y: 0 } : { x: 0, y: (b - a) / 2 }, item.rot);
+  item[axis] = Math.round((item[axis] + a + b) * 10) / 10;
+  item.x += p.x; item.y += p.y;
+  return true;
+}
+
+/** Altura do topo do que está embaixo do móvel (0 = chão). */
+export function support(floor: Floor, item: Item) {
+  return Math.max(0, ...floor.items.filter((o) => o.id !== item.id && !itemDef(o.type).under && o.w * o.d >= item.w * item.d * 0.9 && inside(item, corners(o))).map((o) => o.elev + o.h).filter((h) => h < 200));
+}
+
+const extent = (i: Item) => { const c = corners(i), xs = c.map((p) => p.x), ys = c.map((p) => p.y); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; };
+export type Align = 'esquerda' | 'centroX' | 'direita' | 'topo' | 'centroY' | 'base';
+export function align(items: Item[], how: Align) {
+  const e = items.map(extent), x0 = Math.min(...e.map((k) => k.x0)), x1 = Math.max(...e.map((k) => k.x1)), y0 = Math.min(...e.map((k) => k.y0)), y1 = Math.max(...e.map((k) => k.y1));
+  items.forEach((i, n) => {
+    const k = e[n];
+    if (how === 'esquerda') i.x += x0 - k.x0;
+    if (how === 'direita') i.x += x1 - k.x1;
+    if (how === 'centroX') i.x += (x0 + x1 - k.x0 - k.x1) / 2;
+    if (how === 'topo') i.y += y0 - k.y0;
+    if (how === 'base') i.y += y1 - k.y1;
+    if (how === 'centroY') i.y += (y0 + y1 - k.y0 - k.y1) / 2;
+  });
+}
+/** Deixa o mesmo espaço entre os móveis, sem mexer nos das pontas. */
+export function distribute(items: Item[], axis: 'x' | 'y') {
+  if (items.length < 3) return;
+  const lo = axis === 'x' ? 'x0' : 'y0', hi = axis === 'x' ? 'x1' : 'y1';
+  const l = items.map((i) => ({ i, e: extent(i) })).sort((a, b) => a.e[lo] - b.e[lo]);
+  const free = l.at(-1)!.e[hi] - l[0].e[lo] - l.reduce((s, k) => s + k.e[hi] - k.e[lo], 0), gap = free / (l.length - 1);
+  let at = l[0].e[lo];
+  for (const { i, e } of l) { i[axis] += at - e[lo]; at += e[hi] - e[lo] + gap; }
+}
+
+/** Gira ou espelha o andar inteiro em torno do centro. */
+export function transformFloor(f: Floor, how: 'girar' | 'espelhar', c: Pt) {
+  const go = (p: Pt): Pt => (how === 'girar' ? { x: c.x - (p.y - c.y), y: c.y + (p.x - c.x) } : { x: 2 * c.x - p.x, y: p.y });
+  const at = <T extends Pt>(p: T) => Object.assign(p, go(p));
+  for (const w of f.walls) {
+    w.a = go(w.a); w.b = go(w.b);
+    if (how === 'espelhar') [w.colorA, w.colorB] = [w.colorB, w.colorA];
+  }
+  if (how === 'espelhar') for (const o of f.openings) { o.flipSide = !o.flipSide; }
+  for (const i of f.items) {
+    at(i);
+    if (how === 'girar') i.rot = (i.rot + 90) % 360; else { i.rot = (360 - i.rot) % 360; i.flip = !i.flip; }
+  }
+  f.rooms.forEach(at); f.labels?.forEach(at); f.notes?.forEach(at);
+  for (const k of [...(f.lines ?? []), ...(f.areas ?? [])]) k.pts = k.pts.map(go);
+  for (const d of f.dims ?? []) { d.a = go(d.a); d.b = go(d.b); if (how === 'espelhar') d.off = -d.off; }
+  if (f.roof && how === 'girar') f.roof.turn = !f.roof.turn;
+}
+
+/** Troca uma parede reta por trechos que formam um arco com a flecha dada (cm). Zero volta a ser reta. */
+export function arcPoints(a: Pt, b: Pt, sag: number, n = 16): Pt[] {
+  const L = Math.hypot(b.x - a.x, b.y - a.y), s = Math.max(-L / 2, Math.min(L / 2, sag));
+  if (Math.abs(s) < 1) return [a, b];
+  const d = unit(a, b), nrm = { x: -d.y, y: d.x }, r = (L * L / 4 + s * s) / (2 * Math.abs(s)), half = Math.asin(Math.min(1, L / 2 / r)), k = Math.sign(s);
+  return Array.from({ length: n + 1 }, (_, i) => {
+    if (i === 0) return { ...a };
+    if (i === n) return { ...b };
+    const t = -half + (2 * half * i) / n, u = L / 2 + r * Math.sin(t), v = (r * Math.cos(t) - r * Math.cos(half)) * k;
+    return { x: a.x + d.x * u + nrm.x * v, y: a.y + d.y * u + nrm.y * v };
+  });
+}

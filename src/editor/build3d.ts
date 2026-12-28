@@ -1,0 +1,490 @@
+/** Monta as malhas da casa: paredes, aberturas, pisos, telhado, áreas externas e móveis. */
+import * as THREE from 'three';
+import type { Area, Floor, FloorMaterial, Item, Line, Opening, Pt, Room, Sun, Wall, WallMaterial } from '../model/types';
+import { inFace, inside, onBody, project as onto, unit, wallLen, wallShape, type Face } from '../model/geometry';
+import { AREAS, itemDef, partsOf } from '../model/catalog';
+import { roofFaces } from '../model/roof';
+import { corners } from '../model/arrange';
+import { floorCanvas, TILE_CM, wallCanvas } from '../model/textures';
+import { getBlob } from '../storage/blobs';
+import { partColor } from './ItemSymbol';
+
+export const M = 0.01;
+export const SLAB = 15;
+export type Rooms = { room: Room; face: Face }[];
+export type WallMode = 'cheias' | 'baixas' | 'auto' | 'raiox';
+
+const tex = (cv: HTMLCanvasElement) => {
+  const map = new THREE.CanvasTexture(cv);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+};
+
+const mats = new Map<string, THREE.MeshStandardMaterial>();
+export function mat(color: string, kind: 'liso' | 'vidro' | 'luz' | 'raiox' | `t:${WallMaterial | 'telha'}` = 'liso') {
+  const k = color + kind;
+  let m = mats.get(k);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide });
+    if (kind === 'vidro') Object.assign(m, { transparent: true, opacity: 0.32, roughness: 0.08, depthWrite: false });
+    if (kind === 'raiox') Object.assign(m, { transparent: true, opacity: 0.16, depthWrite: false });
+    if (kind === 'luz') { m.emissive.set(color); m.emissiveIntensity = 1.6; }
+    if (kind.startsWith('t:')) m.map = tex(kind === 't:telha' ? tileCanvas() : wallCanvas(kind.slice(2) as WallMaterial));
+    mats.set(k, m);
+  }
+  return m;
+}
+/** Fiadas de telha em tons de cinza; a cor do telhado entra por multiplicação. */
+function tileCanvas() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 256;
+  const g = cv.getContext('2d')!;
+  for (let i = 0; i < 12; i++) {
+    const x = (i * 256) / 12, l = g.createLinearGradient(x, 0, x + 256 / 12, 0);
+    l.addColorStop(0, '#9a9a9a'); l.addColorStop(0.45, '#ffffff'); l.addColorStop(1, '#8a8a8a');
+    g.fillStyle = l; g.fillRect(x, 0, 256 / 12 + 1, 256);
+  }
+  g.fillStyle = 'rgba(0,0,0,.28)';
+  for (let j = 0; j < 6; j++) g.fillRect(0, (j * 256) / 6, 256, 5);
+  return cv;
+}
+const floorMats = new Map<string, THREE.MeshStandardMaterial>();
+function floorMat(id: FloorMaterial, r?: Room) {
+  const k = `${id}|${r?.floorAngle ?? 0}|${r?.floorScale ?? 1}|${r?.floorImg ?? ''}`;
+  let m = floorMats.get(k);
+  if (!m) {
+    const map = r?.floorImg ? new THREE.TextureLoader().load(r.floorImg, () => dispatchEvent(new Event('homedream:3d'))) : tex(floorCanvas(id));
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.repeat.setScalar(1 / (TILE_CM * M * (r?.floorScale ?? 1)));
+    map.rotation = ((r?.floorAngle ?? 0) * Math.PI) / 180;
+    m = new THREE.MeshStandardMaterial({ map, roughness: 0.75, side: THREE.DoubleSide });
+    floorMats.set(k, m);
+  }
+  return m;
+}
+
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 28);
+const BALL = new THREE.SphereGeometry(0.5, 20, 14);
+const CONE = new THREE.ConeGeometry(0.5, 1, 28);
+/** Cunha que sobe da frente (+z) para o fundo. */
+const WEDGE = (() => {
+  const s = new THREE.Shape([new THREE.Vector2(-0.5, -0.5), new THREE.Vector2(0.5, -0.5), new THREE.Vector2(0.5, 0.5)]);
+  return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(Math.PI / 2);
+})();
+const GEO = { caixa: BOX, cilindro: CYL, esfera: BALL, cone: CONE, rampa: WEDGE };
+const GLASS = '#bcdbe6';
+
+function part(g: THREE.Group, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
+  const k = new THREE.Mesh(geo, m);
+  k.position.set(x * M, (y + h / 2) * M, z * M);
+  k.scale.set(w * M, h * M, d * M);
+  k.castShadow = k.receiveShadow = !(m as THREE.MeshStandardMaterial).transparent;
+  g.add(k);
+  return k;
+}
+
+/* ---------- Móveis ---------- */
+
+const pictures = new Map<string, THREE.Texture>();
+function picture(src: string) {
+  let t = pictures.get(src);
+  if (!t) { t = new THREE.TextureLoader().load(src, () => dispatchEvent(new Event('homedream:3d'))); t.colorSpace = THREE.SRGBColorSpace; pictures.set(src, t); }
+  return t;
+}
+const models = new Map<string, Promise<THREE.Object3D | null>>();
+function model(id: string) {
+  let p = models.get(id);
+  if (!p) {
+    p = (async () => {
+      const file = await getBlob('modelos', id);
+      if (!file) return null;
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+      return (await new GLTFLoader().parseAsync(file.data, '')).scene;
+    })().catch(() => null);
+    models.set(id, p);
+  }
+  return p;
+}
+
+export function buildItem(i: Item, lit: boolean) {
+  const g = new THREE.Group(), def = itemDef(i.type);
+  g.userData.item = i.id;
+  if (i.asset) {
+    void model(i.asset).then((src) => {
+      if (!src) return;
+      g.clear();
+      const o = src.clone(true), b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+      const box = new THREE.Group();
+      o.position.sub(new THREE.Vector3(c.x, b.min.y, c.z));
+      o.traverse((k) => { k.castShadow = k.receiveShadow = true; });
+      box.add(o);
+      box.scale.set((i.w * M) / (s.x || 1), (i.h * M) / (s.y || 1), (i.d * M) / (s.z || 1));
+      g.add(box);
+      dispatchEvent(new Event('homedream:3d'));
+    });
+  }
+  const glow = !!def.light && lit && !i.off;
+  for (const p of partsOf(i)) {
+    const c = partColor(i, p.c), shade = glow && (p.c === 'c' || p.c === '#f7f2e2');
+    const k = part(g, GEO[p.s], mat(c, shade ? 'luz' : p.c === GLASS && p.h > 40 ? 'vidro' : 'liso'), p.x, p.z, p.y, p.w, p.h, p.d);
+    if (p.r) k.rotation.y = (-p.r * Math.PI) / 180;
+    if (shade) k.castShadow = false;
+  }
+  if (i.img && i.type === 'quadro') {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry((i.w - 6) * M, (i.h - 6) * M), new THREE.MeshStandardMaterial({ map: picture(i.img), roughness: 0.7 }));
+    m.position.set(0, (i.h / 2) * M, (i.d * 0.5 + 0.8) * M);
+    m.userData.own = true;
+    g.add(m);
+  }
+  return g;
+}
+export function placeItem(g: THREE.Object3D, i: Item, rooms: Rooms) {
+  const level = rooms.find((r) => r.room.level && inFace(i, r.face))?.room.level ?? 0;
+  g.position.set(i.x * M, (i.elev + level) * M, i.y * M);
+  g.rotation.set(((i.tilt ?? 0) * Math.PI) / 180, (-i.rot * Math.PI) / 180, 0, 'YXZ');
+  g.visible = !i.hidden;
+}
+
+/* ---------- Paredes ---------- */
+
+/** Junta faces por material, para a casa inteira virar poucas malhas. */
+class Quads {
+  map = new Map<string, { pos: number[]; uv: number[]; m: THREE.Material }>();
+  poly(m: THREE.Material, p: number[][], uv?: number[][]) {
+    let l = this.map.get(m.uuid);
+    if (!l) this.map.set(m.uuid, (l = { pos: [], uv: [], m }));
+    for (let i = 1; i < p.length - 1; i++) for (const k of [0, i, i + 1]) {
+      l.pos.push(p[k][0] * M, p[k][1] * M, p[k][2] * M);
+      l.uv.push((uv?.[k][0] ?? 0) / TILE_CM, (uv?.[k][1] ?? 0) / TILE_CM);
+    }
+  }
+  /** Trecho vertical de a até b, com topo que pode ter alturas diferentes em cada ponta. */
+  quad(m: THREE.Material, a: Pt, b: Pt, z0: number, za: number, zb = za, u0 = 0, u1 = 0) {
+    this.poly(m, [[a.x, z0, a.y], [b.x, z0, b.y], [b.x, zb, b.y], [a.x, za, a.y]], [[u0, z0], [u1, z0], [u1, zb], [u0, za]]);
+  }
+  into(g: THREE.Group) {
+    for (const { pos, uv, m } of this.map.values()) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.computeVertexNormals();
+      const k = new THREE.Mesh(geo, m);
+      k.castShadow = k.receiveShadow = !m.transparent;
+      k.userData.own = true;
+      g.add(k);
+    }
+  }
+}
+
+const TRIM = '#f7f6f2', CUT = '#59646e';
+
+function buildOpening(o: Opening, w: Wall, top: number, faceA: string, faceB: string) {
+  const g = new THREE.Group();
+  const W = o.width, H = Math.min(o.height, top - o.sill), t = w.thickness, f = 5;
+  const frame = mat(TRIM);
+  const box = (x: number, y: number, z: number, a: number, h: number, d: number, m: THREE.Material = frame) => h > 0 && part(g, BOX, m, x, y, z, a, h, d);
+  if (H <= 0) return g;
+  if ((o.kind === 'arco' || o.kind === 'redonda') && o.sill + o.height <= top) {
+    // Preenche os cantos do vão retangular para sobrar só a curva.
+    const s = new THREE.Shape([new THREE.Vector2(-W / 2, 0), new THREE.Vector2(W / 2, 0), new THREE.Vector2(W / 2, H), new THREE.Vector2(-W / 2, H)].map((p) => p.multiplyScalar(M)));
+    const hole = new THREE.Path(), r = Math.min(W / 2, H) * M;
+    if (o.kind === 'redonda') hole.absellipse(0, (H / 2) * M, (W / 2 - 0.5) * M, (H / 2 - 0.5) * M, 0, Math.PI * 2, true, 0);
+    else { hole.moveTo((-W / 2 + 0.2) * M, 0.002); hole.lineTo((-W / 2 + 0.2) * M, H * M - r); hole.absellipse(0, H * M - r, r - 0.002, r - 0.002, Math.PI, 0, true, 0); hole.lineTo((W / 2 - 0.2) * M, 0.002); hole.closePath(); }
+    s.holes.push(hole);
+    for (const [k, color] of [[1, faceA], [-1, faceB]] as const) {
+      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: (t / 2) * M, bevelEnabled: false, curveSegments: 24 }), mat(color));
+      if (k < 0) m.position.z = (-t / 2) * M;
+      m.castShadow = m.receiveShadow = m.userData.own = true;
+      g.add(m);
+    }
+    if (o.kind === 'redonda') { const k = part(g, CYL, mat(GLASS, 'vidro'), 0, H / 2 - 0.5, 0, W, 1, H); k.rotation.x = Math.PI / 2; }
+    return g;
+  }
+  if (o.kind !== 'vao' && o.kind !== 'arco') {
+    box(-W / 2 + f / 2, 0, 0, f, H, t + 3); box(W / 2 - f / 2, 0, 0, f, H, t + 3);
+    if (o.sill + o.height <= top) box(0, H - f, 0, W, f, t + 3);
+  }
+  const side = o.flipSide ? 1 : -1, wide = o.open ?? 0.8, wood = mat(o.color ?? '#b58a63');
+  const door = (hinge: number, width: number) => {
+    // A folha gira em torno do batente, conforme a abertura escolhida.
+    const p = new THREE.Group();
+    const s = Math.sign(-hinge) || 1;
+    const leaf = new THREE.Group();
+    part(leaf, BOX, wood, (s * width) / 2, 0, 0, width, H - f, 4);
+    if (H > 105) for (const k of [-1, 1]) part(leaf, BOX, mat('#8d9499'), s * (width - 8), 98, k * 4, 12, 2.5, 3);
+    p.add(leaf);
+    p.position.set(hinge * M, 0, side * (t / 2) * M);
+    p.rotation.y = -s * side * wide * (Math.PI / 2);
+    g.add(p);
+  };
+  const h = o.flipHinge ? 1 : -1;
+  if (o.kind === 'porta') door(h * (W / 2 - f), W - 2 * f);
+  if (o.kind === 'portaDupla') { door(W / 2 - f, W / 2 - f); door(-W / 2 + f, W / 2 - f); }
+  if (o.kind === 'garagem') { const up = (o.open ?? 0) * (H - f), n = 5; for (let k = 0; k < n; k++) { const y = up + (k * (H - f)) / n; if (y + (H - f) / n <= H + 1) box(0, y, 0, W - 2 * f, (H - f) / n - 1.5, 4, mat(o.color ?? '#cfd3d4')); } }
+  if (o.kind === 'celeiro') { box(-h * wide * W * -1, 0, side * (t / 2 + 4), W + 6, H, 4, wood); box((h * W) / 2, H + 2, side * (t / 2 + 4), W * 2 + 10, 4, 2, mat('#33383d')); }
+  if (o.kind === 'sanfonada') { const n = 8, pw = ((W - 2 * f) * (1 - wide * 0.8)) / n; for (let k = 0; k < n; k++) { const l = box(h * (W / 2 - f - pw * (k + 0.5)), 0, 0, (W - 2 * f) / n, H - f, 1.6, mat(o.color ?? '#e6e3dc')); if (l) l.rotation.y = (k % 2 ? 1 : -1) * Math.acos(Math.min(1, pw / ((W - 2 * f) / n))); } }
+  if (['correr', 'janela', 'basculante', 'fixa', 'veneziana'].includes(o.kind)) {
+    const n = o.kind === 'basculante' || o.kind === 'fixa' ? 1 : 2, pw = (W - 2 * f) / n, rim = o.color ? mat(o.color) : frame;
+    for (let k = 0; k < n; k++) {
+      const slide = o.kind === 'correr' && k === 0 ? pw * (o.open ?? 0) : 0;
+      const x = -W / 2 + f + pw * (k + 0.5) + slide, z = n > 1 ? (k ? 2 : -2) : 0;
+      if (o.kind === 'veneziana') for (let q = 0; q < Math.floor((H - 2 * f) / 7); q++) { const l = box(x, f + 1 + q * 7, z, pw - 6, 1.2, 5, rim); if (l) l.rotation.x = 0.6; }
+      else box(x, f, z, pw, H - 2 * f, 1, mat(GLASS, 'vidro'));
+      box(x - pw / 2 + 1.5, f, z, 3, H - 2 * f, 3, rim); box(x + pw / 2 - 1.5, f, z, 3, H - 2 * f, 3, rim);
+      box(x, f, z, pw, 3, 3, rim);
+    }
+    if (o.sill > 20) box(0, -3, 0, W + 6, 3, t + 8);
+  }
+  return g;
+}
+
+/**
+ * Paredes do andar. Em "auto" cada parede fica num grupo próprio, para esconder as que tapam a vista;
+ * nos outros modos todas viram poucas malhas.
+ */
+export function buildWalls(floor: Floor, rooms: Rooms, cut: number, mode: WallMode) {
+  const g = new THREE.Group();
+  const all = new Quads();
+  for (const w of floor.walls) {
+    const L = wallLen(w);
+    if (L < 1 || w.hidden) continue;
+    const own = mode === 'auto', q = own ? new Quads() : all, box = own ? new THREE.Group() : g;
+    const s = wallShape(w, floor.walls), d = unit(w.a, w.b), n = { x: -d.y, y: d.x }, half = w.thickness / 2;
+    const ha = w.height ?? floor.height, hb = w.heightB ?? ha;
+    const top = (u: number) => Math.min(cut, ha + (hb - ha) * Math.max(0, Math.min(1, u / L)));
+    const high = Math.max(top(0), top(L)), skin = (c: string, t?: WallMaterial) => (mode === 'raiox' ? mat(c, 'raiox') : w.glass ? mat(GLASS, 'vidro') : t ? mat(c, `t:${t}`) : mat(c));
+    const along = (p: Pt) => (p.x - w.a.x) * d.x + (p.y - w.a.y) * d.y;
+    const ends = { 1: [along(s.aL), along(s.bL)], [-1]: [along(s.aR), along(s.bR)] } as Record<number, number[]>;
+    const at = (u: number, side: 1 | -1, out = 0): Pt => {
+      const [e0, e1] = ends[side];
+      const k = u <= 0 ? e0 : u >= L ? e1 : Math.max(e0, Math.min(e1, u));
+      return { x: w.a.x + d.x * k + n.x * (half + out) * side, y: w.a.y + d.y * k + n.y * (half + out) * side };
+    };
+    const ops = floor.openings.filter((o) => o.wallId === w.id).map((o) => ({ s0: o.t * L - o.width / 2, s1: o.t * L + o.width / 2, z0: o.sill, z1: o.sill + o.height }));
+    const cuts = new Set([0, L]);
+    for (const o of ops) { cuts.add(Math.max(0, o.s0)); cuts.add(Math.min(L, o.s1)); }
+    for (const o of floor.walls) if (o !== w) for (const p of [o.a, o.b]) if (onBody(p, w)) cuts.add(onto(p, w.a, w.b).t * L);
+    const list = [...cuts].sort((a, b) => a - b);
+    const roomAt = (u: number, side: 1 | -1) => { const p = { x: w.a.x + d.x * u + n.x * (half + 2) * side, y: w.a.y + d.y * u + n.y * (half + 2) * side }; return rooms.find((r) => inFace(p, r.face))?.room; };
+    const outer: Pt[] = [];
+    for (let i = 1; i < list.length; i++) {
+      const u0 = list[i - 1], u1 = list[i];
+      if (u1 - u0 < 0.05) continue;
+      const mid = (u0 + u1) / 2, t0 = top(u0), t1 = top(u1);
+      let solid: [number, number][] = [[0, Infinity]];
+      for (const o of ops) if (mid > o.s0 && mid < o.s1) solid = solid.flatMap(([a, b]) => [[a, Math.min(b, o.z0)], [Math.max(a, o.z1), b]] as [number, number][]).filter(([a, b]) => b - a > 0.1);
+      solid = solid.filter(([a]) => a < high - 0.1);
+      for (const side of [1, -1] as const) {
+        const room = roomAt(mid, side), own = side === 1 ? w.colorA : w.colorB, a = at(u0, side), b = at(u1, side);
+        if (!room && !outer.length) outer.push({ x: n.x * side, y: n.y * side });
+        const wains = !own && room?.wainscot;
+        const bands: [number, number, THREE.Material][] = wains ? [[0, wains.h, skin(wains.color)], [wains.h, Infinity, skin(room!.wallColor, room!.wallTex)]] : [[0, Infinity, skin(own ?? room?.wallColor ?? floor.exteriorColor, own ? undefined : room?.wallTex)]];
+        for (const [z0, z1] of solid) {
+          for (const [b0, b1, m] of bands) {
+            const lo = Math.max(z0, b0), hi = Math.min(z1, b1), ta = Math.min(hi, t0), tb = Math.min(hi, t1);
+            if (Math.max(ta, tb) > lo) q.quad(m, a, b, lo, Math.max(lo, ta), Math.max(lo, tb), u0, u1);
+          }
+          const strip = (z: number, h: number, color: string) => {
+            const o0 = at(u0, side, 1.4), o1 = at(u1, side, 1.4);
+            q.quad(mat(color), o0, o1, z, z + h);
+            for (const k of [z, z + h]) q.poly(mat(color), [[a.x, k, a.y], [b.x, k, b.y], [o1.x, k, o1.y], [o0.x, k, o0.y]]);
+          };
+          if (mode !== 'raiox' && !w.glass && room?.baseboard && z0 === 0) strip(0, Math.min(room.baseboard.h, z1, high), room.baseboard.color);
+          if (mode !== 'raiox' && !w.glass && room?.crown && z1 === Infinity && Math.min(t0, t1) >= floor.height) strip(floor.height - room.crown.h, room.crown.h, room.crown.color);
+        }
+      }
+      const a1 = at(u0, 1), b1 = at(u1, 1), a2 = at(u0, -1), b2 = at(u1, -1);
+      const flat = (za: number, zb: number, c: string) => q.poly(w.glass ? mat(GLASS) : skin(c), [[a1.x, za, a1.y], [b1.x, zb, b1.y], [b2.x, zb, b2.y], [a2.x, za, a2.y]]);
+      for (const [z0, z1] of solid) {
+        if (z1 >= high) flat(t0, t1, CUT); else flat(Math.min(z1, t0), Math.min(z1, t1), TRIM);
+        if (z0 > 0) flat(z0, z0, TRIM);
+      }
+    }
+    // Pontas livres e laterais dos vãos.
+    const ext = skin(floor.exteriorColor), cap = skin(CUT), T0 = top(0), T1 = top(L);
+    q.quad(ext, s.aL, w.a, 0, T0); q.quad(ext, w.a, s.aR, 0, T0);
+    q.quad(ext, s.bL, w.b, 0, T1); q.quad(ext, w.b, s.bR, 0, T1);
+    q.poly(cap, [[s.aL.x, T0, s.aL.y], [w.a.x, T0, w.a.y], [s.aR.x, T0, s.aR.y]]);
+    q.poly(cap, [[s.bL.x, T1, s.bL.y], [w.b.x, T1, w.b.y], [s.bR.x, T1, s.bR.y]]);
+    for (const o of ops) for (const u of [o.s0, o.s1]) if (o.z0 < top(u)) q.quad(skin(TRIM), at(u, 1), at(u, -1), o.z0, Math.min(o.z1, top(u)));
+    for (const o of floor.openings) {
+      if (o.wallId !== w.id || o.sill >= top(o.t * L)) continue;
+      const color = (side: 1 | -1) => (side === 1 ? w.colorA : w.colorB) ?? roomAt(o.t * L, side)?.wallColor ?? floor.exteriorColor;
+      const k = buildOpening(o, w, top(o.t * L), color(1), color(-1));
+      k.position.set((w.a.x + (w.b.x - w.a.x) * o.t) * M, o.sill * M, (w.a.y + (w.b.y - w.a.y) * o.t) * M);
+      k.rotation.y = -Math.atan2(d.y, d.x);
+      box.add(k);
+    }
+    if (own) {
+      q.into(box);
+      if (outer.length) box.userData.out = { n: outer[0], c: { x: ((w.a.x + w.b.x) / 2) * M, y: ((w.a.y + w.b.y) / 2) * M } };
+      g.add(box);
+    }
+  }
+  all.into(g);
+  return g;
+}
+
+/* ---------- Pisos, forros e lajes ---------- */
+
+const v2 = (l: Pt[]) => l.map((p) => new THREE.Vector2(p.x * M, p.y * M));
+/** Encolhe a abertura até caber no cômodo; sem isso o recorte da laje sairia torto. */
+function fitHole(f: Face, l: Pt[]): Pt[] | null {
+  const c = { x: l.reduce((a, p) => a + p.x, 0) / l.length, y: l.reduce((a, p) => a + p.y, 0) / l.length };
+  if (!inFace(c, f)) return null;
+  for (let k = 1; k > 0.5; k -= 0.02) {
+    const r = l.map((p) => ({ x: c.x + (p.x - c.x) * k, y: c.y + (p.y - c.y) * k }));
+    if (r.every((p) => inside(p, f.poly) && f.poly.every((a, i) => onto(p, a, f.poly[(i + 1) % f.poly.length]).d > 1))) return r;
+  }
+  return null;
+}
+const toShape = (f: Face, holes: Pt[][] = []) => {
+  const s = new THREE.Shape(v2(f.poly));
+  s.holes.push(...[...f.holes, ...holes.map((h) => fitHole(f, h)).filter((h): h is Pt[] => !!h)].map((h) => new THREE.Path(v2(h))));
+  return s;
+};
+/** Aberturas na laje: as desenhadas à mão e as das escadas do andar de baixo. */
+export const slabHoles = (floor: Floor, below?: Floor) => [
+  ...(floor.areas ?? []).filter((a) => a.kind === 'vao').map((a) => a.pts),
+  ...(below?.items ?? []).filter((i) => itemDef(i.type).stairs && !i.hidden).map((i) => corners(i)),
+];
+
+export function buildFloors(rooms: Rooms, upper: boolean, holes: Pt[][]) {
+  const g = new THREE.Group();
+  for (const { room, face } of rooms) {
+    const shape = toShape(face, holes);
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(Math.PI / 2);
+    const m = new THREE.Mesh(geo, floorMat(room.floor, room));
+    m.position.y = 0.012 + (room.level ?? 0) * M;
+    m.receiveShadow = true;
+    m.userData = { own: true, ground: true, room: room.id };
+    g.add(m);
+    const depth = (upper ? SLAB : 0) + Math.max(0, room.level ?? 0);
+    if (depth) {
+      const slab = new THREE.ExtrudeGeometry(shape, { depth: depth * M, bevelEnabled: false });
+      slab.rotateX(Math.PI / 2);
+      const k = new THREE.Mesh(slab, mat('#e4e1d9'));
+      k.position.y = (room.level ?? 0) * M;
+      k.castShadow = k.receiveShadow = true;
+      k.userData.own = true;
+      g.add(k);
+    }
+  }
+  return g;
+}
+
+export function buildCeiling(rooms: Rooms, h: number) {
+  const g = new THREE.Group();
+  for (const { room, face } of rooms) {
+    if (room.noCeiling) continue;
+    const geo = new THREE.ShapeGeometry(toShape(face));
+    geo.rotateX(Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat(room.ceiling ?? '#fbfaf7'));
+    m.position.y = h * M - 0.005;
+    m.userData.own = true;
+    g.add(m);
+  }
+  return g;
+}
+
+export function buildRoof(floor: Floor) {
+  const g = new THREE.Group();
+  if (!floor.roof) return g;
+  const { top, gable } = roofFaces(floor, floor.roof), q = new Quads();
+  const slab = mat(floor.roof.color, floor.roof.kind === 'plana' ? 'liso' : 't:telha');
+  for (const f of top) {
+    // A telha corre da cumeeira para o beiral: u ao longo do beiral, v pela inclinação.
+    const [a, b] = f, L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, u = [(b[0] - a[0]) / L, (b[2] - a[2]) / L];
+    const uv = f.map((p) => { const dx = p[0] - a[0], dz = p[2] - a[2], along = dx * u[0] + dz * u[1]; return [along, Math.hypot(-dx * u[1] + dz * u[0], p[1] - a[1])]; });
+    q.poly(slab, f, uv);
+    if (floor.roof.kind !== 'plana') q.poly(mat('#e9e2d4'), f.map((p) => [p[0], p[1] - 6, p[2]]));
+  }
+  for (const f of gable) q.poly(mat(floor.exteriorColor), f);
+  q.into(g);
+  g.position.y = floor.height * M;
+  return g;
+}
+
+/* ---------- Área externa ---------- */
+
+function buildArea(a: Area) {
+  const g = new THREE.Group(), def = AREAS[a.kind] ?? AREAS.marca, color = a.color ?? def.color;
+  if (a.kind === 'vao' || a.pts.length < 3) return g;
+  if (a.kind === 'lote') {
+    a.pts.forEach((p, i) => { const r = a.pts[(i + 1) % a.pts.length], L = Math.hypot(r.x - p.x, r.y - p.y); const m = part(g, BOX, mat(color), (p.x + r.x) / 2, 0, (p.y + r.y) / 2, L, 2, 6); m.rotation.y = -Math.atan2(r.y - p.y, r.x - p.x); });
+    return g;
+  }
+  const pool = a.kind === 'agua', h = Math.max(0.5, a.h), d = unit(a.pts[0], a.pts[1]);
+  const run = a.pts.map((p) => (p.x - a.pts[0].x) * d.x + (p.y - a.pts[0].y) * d.y), lo = Math.min(...run), span = Math.max(...run) - lo || 1;
+  const lift = (geo: THREE.BufferGeometry, base: number) => {
+    // Inclinação: sobe `slope` cm ao longo do primeiro lado, sem mexer no que está no chão.
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > base) p.setY(i, p.getY(i) + (((p.getX(i) / M - a.pts[0].x) * d.x + (p.getZ(i) / M - a.pts[0].y) * d.y - lo) / span) * (a.slope ?? 0) * M);
+    p.needsUpdate = true;
+    geo.computeVertexNormals();
+  };
+  const shape = new THREE.Shape(v2(a.pts));
+  const top = new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2).translate(0, h * M, 0);
+  if (a.slope) lift(top, -1);
+  const surface = pool ? new THREE.MeshStandardMaterial({ color, roughness: 0.12, metalness: 0.1, side: THREE.DoubleSide }) : a.kind === 'marca' ? mat(color, 'raiox') : def.floor && !a.color ? floorMat(def.floor) : mat(color);
+  const m = new THREE.Mesh(top, surface);
+  m.receiveShadow = true;
+  m.userData = { own: true, ground: true };
+  g.add(m);
+  if (a.kind !== 'marca') {
+    const body = new THREE.ExtrudeGeometry(shape, { depth: h * M, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, (h - 0.3) * M, 0);
+    if (a.slope) lift(body, (h - 0.5) * M);
+    const k = new THREE.Mesh(body, mat(pool ? '#d9d5cb' : color));
+    k.castShadow = k.receiveShadow = k.userData.own = true;
+    g.add(k);
+    if (pool) a.pts.forEach((p, i) => { const r = a.pts[(i + 1) % a.pts.length], L = Math.hypot(r.x - p.x, r.y - p.y); const e = part(g, BOX, mat('#e6e3dc'), (p.x + r.x) / 2, 0, (p.y + r.y) / 2, L + 30, h + 3, 30); e.rotation.y = -Math.atan2(r.y - p.y, r.x - p.x); });
+  }
+  return g;
+}
+
+function buildLine(l: Line) {
+  const g = new THREE.Group();
+  if (l.kind === 'linha' || l.kind === 'tracejada') return g;
+  l.pts.slice(1).forEach((b, i) => {
+    const a = l.pts[i], L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 1) return;
+    const s = new THREE.Group(), m = mat(l.color);
+    if (l.kind === 'muro' || l.kind === 'cercaViva') part(s, BOX, m, 0, 0, 0, L + l.w * 0.98, l.h, l.w);
+    else {
+      const every = l.kind === 'cerca' ? 180 : 110, n = Math.max(1, Math.round(L / every));
+      for (let k = 0; k <= n; k++) part(s, BOX, m, -L / 2 + (L / n) * k, 0, 0, l.w, l.h, l.w);
+      if (l.kind === 'cerca') { for (const z of [0.25, 0.75]) part(s, BOX, m, 0, l.h * z, 0, L, 8, 3); const c = Math.max(1, Math.round(L / 16)); for (let k = 0; k < c; k++) part(s, BOX, m, -L / 2 + (L / c) * (k + 0.5), 4, 2.5, 9, l.h - 8, 2); }
+      else { part(s, BOX, m, 0, l.h - 5, 0, L, 5, l.w + 1); part(s, BOX, mat(GLASS, 'vidro'), 0, 8, 0, L - l.w, l.h - 16, 1); }
+    }
+    s.position.set(((a.x + b.x) / 2) * M, 0, ((a.y + b.y) / 2) * M);
+    s.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x);
+    g.add(s);
+  });
+  return g;
+}
+export function buildOutside(floor: Floor) {
+  const g = new THREE.Group();
+  for (const a of floor.areas ?? []) g.add(buildArea(a));
+  for (const l of floor.lines ?? []) g.add(buildLine(l));
+  return g;
+}
+
+/* ---------- Sol ---------- */
+
+/** Direção do sol e altura dele em radianos, para a latitude de São Paulo. O norte da planta vem em graus a partir do alto da tela. */
+export function sunAt(s: Pick<Sun, 'hour' | 'month' | 'north'>, lat = -23.5) {
+  const rad = Math.PI / 180, day = (s.month - 1) * 30.4 + 21, dec = 23.45 * rad * Math.sin(rad * (360 / 365) * (284 + day)), H = (s.hour - 12) * 15 * rad, f = lat * rad;
+  const alt = Math.asin(Math.sin(f) * Math.sin(dec) + Math.cos(f) * Math.cos(dec) * Math.cos(H));
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(f) - Math.tan(dec) * Math.cos(f)) + Math.PI + s.north * rad;
+  return { alt, dir: new THREE.Vector3(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt)) };
+}
+
+export function drop(o: THREE.Object3D) {
+  o.traverse((k) => { if (k.userData.own) (k as THREE.Mesh).geometry.dispose(); });
+  o.removeFromParent();
+}

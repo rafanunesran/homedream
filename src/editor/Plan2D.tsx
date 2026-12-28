@@ -1,18 +1,21 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Floor, Item, Opening, Pt, Wall } from '../model/types';
+import type { Floor, Item, Opening, Pt, Selection, Wall } from '../model/types';
+import { SUN, uid } from '../model/types';
 import {
   addWall, clampOpening, dist, inside, lerp, movePoints, nearestWall, onBody, project as onto, roomFaces, same, snapItemToWall, snapPoint, unit, wallLen, wallShape, type Snap,
 } from '../model/geometry';
 import { dragSide, moveRoom, roomSides, snapMove, type Side } from '../model/edit';
-import { itemDef } from '../model/catalog';
+import { AREAS, itemDef } from '../model/catalog';
 import { newOpening } from '../model/templates';
 import { floorUrl, TILE_CM } from '../model/textures';
-import { beginGesture, currentFloor, editFloor, editFrom, endGesture, select, setTool, useEditor, useFloor } from '../store';
+import { clearance, corners } from '../model/arrange';
+import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, pickItems, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
 import { meters, sqm } from '../ui/format';
 import { ItemSymbol } from './ItemSymbol';
+import { DrawBar } from './DrawBar';
+import { AreaPatterns, AreaShape, BackdropLayer, Compass, DimShape, dimEnds, hitArea, hitExtra, LabelShape, LineShape, newLine, NotePins } from './layers2D';
+import { RED, THEMES, type Theme } from './theme';
 
-const INK = '#1b2733', BLUE = '#1f4fbf', RED = '#b3372f', PAPER = '#f1f4f6';
-const THICK = 15;
 interface View { x: number; y: number; k: number }
 const pts = (p: Pt[]) => p.map((q) => `${q.x},${q.y}`).join(' ');
 const pathOf = (loops: Pt[][]) => loops.map((l) => `M${l.map((p) => `${p.x} ${p.y}`).join('L')}Z`).join('');
@@ -25,30 +28,44 @@ type Drag =
   | { kind: 'side'; base: Floor; side: Side; from: Pt; tap: () => void; done?: () => void }
   | { kind: 'room'; base: Floor; id: string; from: Pt; fits: boolean; tap: () => void }
   | { kind: 'opening'; id: string }
+  | { kind: 'items'; from: Pt; orig: Map<string, Pt> }
+  | { kind: 'size'; id: string; fixed: Pt }
+  | { kind: 'extra'; type: 'label' | 'note' | 'dim' | 'line' | 'area'; id: string; from: Pt; base: Floor; tap: () => void }
+  | { kind: 'vertex'; type: 'line' | 'area'; id: string; i: number }
+  | { kind: 'dimEnd'; id: string; e: 'a' | 'b' }
+  | { kind: 'box'; from: Pt; add: boolean }
+  | { kind: 'fundo'; from: Pt; x: number; y: number }
   | { kind: 'draw' };
 
+/** Escadas que abrem a laje do andar de cima. */
+export const holes = (f: Floor) => f.items.filter((i) => itemDef(i.type).stairs && !i.hidden);
+/** Ferramentas que desenham arrastando ou tocando em dois pontos. */
+const DRAWS: string[] = ['comodo', 'parede', 'cota', 'trena', 'escala', 'linha', 'area'];
+
 export function floorBounds(floor: Floor) {
-  const p = [...floor.walls.flatMap((w) => [w.a, w.b]), ...floor.items.flatMap((i) => [{ x: i.x - i.w / 2, y: i.y - i.d / 2 }, { x: i.x + i.w / 2, y: i.y + i.d / 2 }])];
+  const p = [...floor.walls.flatMap((w) => [w.a, w.b]), ...(floor.areas ?? []).flatMap((a) => a.pts), ...(floor.lines ?? []).flatMap((a) => a.pts), ...(floor.dims ?? []).flatMap((d) => { const e = dimEnds(d); return [e.p, e.q]; }), ...floor.items.flatMap((i) => [{ x: i.x - i.w / 2, y: i.y - i.d / 2 }, { x: i.x + i.w / 2, y: i.y + i.d / 2 }])];
   if (!p.length) return { x0: -100, y0: -100, x1: 700, y1: 600 };
   return { x0: Math.min(...p.map((q) => q.x)), y0: Math.min(...p.map((q) => q.y)), x1: Math.max(...p.map((q) => q.x)), y1: Math.max(...p.map((q) => q.y)) };
 }
 
-function OpeningSymbol({ o, wall, on }: { o: Opening; wall: Wall; on: boolean }) {
+function OpeningSymbol({ o, wall, on, theme }: { o: Opening; wall: Wall; on: boolean; theme: Theme }) {
   const c = lerp(wall.a, wall.b, o.t), d = unit(wall.a, wall.b);
   const deg = (Math.atan2(d.y, d.x) * 180) / Math.PI;
-  const w = o.width, h = wall.thickness / 2, col = on ? BLUE : INK;
+  const w = o.width, h = wall.thickness / 2, col = on ? theme.blue : theme.ink;
   const leaf = (len: number) => <><path d={`M0 0V${-len}`} strokeWidth={4} /><path d={`M0 ${-len}A${len} ${len} 0 0 1 ${len} 0`} strokeWidth={1.2} /></>;
   return (
     <g transform={`translate(${c.x} ${c.y}) rotate(${deg})`} fill="none" stroke={col}>
-      <rect x={-w / 2} y={-h - 0.6} width={w} height={2 * h + 1.2} fill={on ? '#dbe5fa' : '#fff'} stroke="none" />
+      <rect x={-w / 2} y={-h - 0.6} width={w} height={2 * h + 1.2} fill={on && !theme.mono ? '#dbe5fa' : theme.room} stroke="none" />
       <path d={`M${-w / 2} ${-h}V${h}M${w / 2} ${-h}V${h}`} strokeWidth={2} />
       <g transform={`scale(${o.flipHinge ? -1 : 1} ${o.flipSide ? -1 : 1})`}>
         {o.kind === 'porta' && <g transform={`translate(${-w / 2} ${-h})`}>{leaf(w)}</g>}
         {o.kind === 'portaDupla' && <><g transform={`translate(${-w / 2} ${-h})`}>{leaf(w / 2)}</g><g transform={`translate(${w / 2} ${-h}) scale(-1 1)`}>{leaf(w / 2)}</g></>}
+        {o.kind === 'celeiro' && <path d={`M${-w / 2} ${-h - 5}H${w / 2}M${-w * 1.4} ${-h - 5}H${-w / 2}`} strokeWidth={3} />}
+        {o.kind === 'sanfonada' && <path d={`M${-w / 2} 0${Array.from({ length: 8 }, (_, i) => `L${-w / 2 + (w / 8) * (i + 1)} ${i % 2 ? 0 : -h - 4}`).join('')}`} strokeWidth={2} />}
         {o.kind === 'correr' && <path d={`M${-w / 2} ${-h * 0.35}H${w * 0.05}M${-w * 0.05} ${h * 0.35}H${w / 2}`} strokeWidth={3} />}
         {o.kind === 'garagem' && <path d={`M${-w / 2} 0H${w / 2}`} strokeWidth={3} strokeDasharray="14 7" />}
-        {o.kind === 'vao' && <path d={`M${-w / 2} ${-h}H${w / 2}M${-w / 2} ${h}H${w / 2}`} strokeWidth={1} strokeDasharray="6 5" />}
-        {(o.kind === 'janela' || o.kind === 'basculante') && <path d={`M${-w / 2} ${-h}H${w / 2}M${-w / 2} 0H${w / 2}M${-w / 2} ${h}H${w / 2}`} strokeWidth={1.6} />}
+        {(o.kind === 'vao' || o.kind === 'arco') && <path d={`M${-w / 2} ${-h}H${w / 2}M${-w / 2} ${h}H${w / 2}`} strokeWidth={1} strokeDasharray="6 5" />}
+        {['janela', 'basculante', 'fixa', 'redonda', 'veneziana'].includes(o.kind) && <path d={`M${-w / 2} ${-h}H${w / 2}M${-w / 2} 0H${w / 2}M${-w / 2} ${h}H${w / 2}`} strokeWidth={1.6} />}
       </g>
     </g>
   );
@@ -63,7 +80,11 @@ function inItem(p: Pt, i: Item, pad: number) {
 export function Plan2D() {
   const floor = useFloor();
   const below = useEditor((s) => { const i = s.project!.floors.findIndex((f) => f.id === currentFloor(s).id); return i > 0 ? s.project!.floors[i - 1] : null; });
-  const { tool, selection, openingKind } = useEditor();
+  const { tool, selection, openingKind, lineKind, areaKind, ghostWall } = useEditor();
+  const prefs = usePrefs(), theme = THEMES[prefs.style], THICK = ghostWall ? 5 : prefs.wall;
+  const { ink: INK, blue: BLUE, paper: PAPER } = theme;
+  const off = (l: string) => (prefs.off as string[]).includes(l);
+  const north = useEditor((s) => s.project!.sun?.north ?? SUN.north);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<View | null>(null);
@@ -71,6 +92,10 @@ export function Plan2D() {
   const [guides, setGuides] = useState<[Pt, Pt][]>([]);
   const [blocked, setBlocked] = useState(false);
   const [hover, setHover] = useState<Pt | null>(null);
+  /** Pontos já marcados da linha ou área em andamento. */
+  const [trail, setTrail] = useState<Pt[]>([]);
+  const [box, setBox] = useState<[Pt, Pt] | null>(null);
+  const [tape, setTape] = useState<[Pt, Pt] | null>(null);
   const touches = useRef(new Map<number, Pt>());
   const drag = useRef<Drag | null>(null);
   const moved = useRef(false);
@@ -99,15 +124,28 @@ export function Plan2D() {
     addEventListener('homedream:enquadrar', again);
     return () => removeEventListener('homedream:enquadrar', again);
   }, []);
-  useEffect(() => { setDraft({ from: null, at: null }); setHover(null); }, [tool, floor.id]);
+  const pending = useRef<{ pts: Pt[]; floor: string }>({ pts: [], floor: '' });
+  pending.current = { pts: trail, floor: floor.id };
+  /** Transforma os pontos marcados em linha ou área. */
+  const commit = (pts: Pt[], as: string) => {
+    if (as === 'linha' && pts.length > 1) addExtra('lines', { id: uid(), ...newLine(pts, useEditor.getState().lineKind) });
+    if (as === 'area' && pts.length > 2) { const k = useEditor.getState().areaKind; addExtra('areas', { id: uid(), kind: k, pts, name: k === 'vao' ? '' : AREAS[k].name, h: AREAS[k].h }); }
+  };
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  useEffect(() => {
+    setDraft({ from: null, at: null }); setHover(null); setTrail([]); setBox(null); setTape(null);
+    // Trocar de ferramenta no meio guarda o que já foi desenhado.
+    return () => { const p = pending.current; if (useEditor.getState().project && p.floor === currentFloor(useEditor.getState()).id) { pending.current = { pts: [], floor: '' }; commitRef.current(p.pts, tool); } };
+  }, [tool, floor.id]);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (draft.from) setDraft({ from: null, at: null }); else { setTool('mover'); }
+      if (draft.from || trail.length) { setDraft({ from: null, at: null }); setTrail([]); pending.current.pts = []; } else { setTape(null); setTool('mover'); }
     };
     addEventListener('keydown', esc);
     return () => removeEventListener('keydown', esc);
-  }, [draft.from]);
+  }, [draft.from, trail]);
 
   const faces = useMemo(() => roomFaces(floor), [floor.walls, floor.rooms]);
   // Ao abrir um painel a área muda de tamanho: mantém no meio o que estava no meio.
@@ -155,17 +193,22 @@ export function Plan2D() {
   }, []);
 
   const shapes = useMemo(() => floor.walls.map((w) => ({ w, s: wallShape(w, floor.walls) })), [floor.walls]);
-  const items = useMemo(() => [...floor.items].sort((a, b) => Number(!!itemDef(b.type).under) - Number(!!itemDef(a.type).under) || (a.elev + a.h) - (b.elev + b.h)), [floor.items]);
+  const items = useMemo(() => floor.items.filter((i) => !i.hidden && !off(itemDef(i.type).tech ? 'eletrica' : 'moveis')).sort((a, b) => Number(!!itemDef(b.type).under) - Number(!!itemDef(a.type).under) || (a.elev + a.h) - (b.elev + b.h)), [floor.items, prefs.off]);
 
   const local = (e: { clientX: number; clientY: number }): Pt => { const r = svg.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const world = (s: Pt): Pt => ({ x: v.x + s.x / v.k, y: v.y + s.y / v.k });
   const px = (n: number) => n / v.k;
 
   const selItem = selection?.type === 'item' ? floor.items.find((i) => i.id === selection.id) : undefined;
+  const many = selection?.type === 'many' ? floor.items.filter((i) => selection.ids.includes(i.id)) : [];
+  const selLine = selection?.type === 'line' ? floor.lines?.find((i) => i.id === selection.id) : undefined;
+  const selArea = selection?.type === 'area' ? floor.areas?.find((i) => i.id === selection.id) : undefined;
+  const selPts = selLine?.pts ?? selArea?.pts;
+  const selDim = selection?.type === 'dim' ? floor.dims?.find((i) => i.id === selection.id) : undefined;
   const selWall = selection?.type === 'wall' ? floor.walls.find((w) => w.id === selection.id) : undefined;
   const selFace = selection?.type === 'room' ? faces.find((f) => f.room.id === selection.id)?.face : undefined;
   /** Lados que podem ser arrastados, com a alça no meio de cada um. */
-  const sides: Side[] = selFace ? roomSides(selFace).filter((s) => dist(s.a, s.b) * v.k > 34) : selWall ? [selWall] : [];
+  const sides: Side[] = prefs.lockWalls ? [] : selFace ? roomSides(selFace).filter((s) => dist(s.a, s.b) * v.k > 34) : selWall ? [selWall] : [];
   /** Medidas do cômodo escolhido, por fora e sem repetir lados iguais. */
   const measured = selFace ? sides.map((q) => {
     const d = unit(q.a, q.b), m = lerp(q.a, q.b, 0.5), k = px(Math.abs(d.x) > 0.7 ? 28 : 44);
@@ -180,8 +223,13 @@ export function Plan2D() {
     return { x: i.x - Math.sin(r) * l, y: i.y + Math.cos(r) * l };
   };
 
-  function pick(p: Pt, touch: boolean) {
+  /** Canto da frente do móvel, usado para mudar o tamanho. */
+  const sizeAt = (i: Item): Pt => corners(i)[2];
+
+  function pick(p: Pt, touch: boolean): Selection {
     const pad = px(touch ? 14 : 7);
+    const extra = hitExtra(floor, p, pad, off);
+    if (extra) return extra;
     // Um toque em cima da parede vale para ela, mesmo com um móvel encostado.
     const onWall = nearestWall(p, floor.walls, px(4));
     const it = [...items].reverse().find((i) => inItem(p, i, onWall ? 0 : pad));
@@ -194,14 +242,20 @@ export function Plan2D() {
     const wl = nearestWall(p, floor.walls, pad * 0.8);
     if (wl) return { type: 'wall' as const, id: wl.wall.id };
     if (it) return { type: 'item' as const, id: it.id };
+    const rim = off('externo') ? null : hitArea(floor, p, pad, true);
+    if (rim) return rim;
     const path = svg.current!.querySelectorAll<SVGPathElement>('[data-room]');
     for (const el of path) if (el.isPointInFill(new DOMPoint(p.x, p.y))) return { type: 'room' as const, id: el.dataset.room! };
-    return null;
+    return off('externo') ? null : hitArea(floor, p, pad, false);
   }
 
   const snapDraw = (p: Pt, from: Pt | null, touch: boolean) => {
-    const axisFrom = tool === 'parede' ? from : null;
-    return snapPoint(p, floor.walls, px(touch ? 18 : 11), axisFrom);
+    const axisFrom = tool === 'comodo' ? null : from, tol = prefs.snap ? px(touch ? 18 : 11) : 0.01;
+    // Os pontos já marcados e as outras áreas também servem de encaixe.
+    const more = [...trail, ...(floor.areas ?? []).flatMap((a) => a.pts), ...(floor.lines ?? []).flatMap((a) => a.pts)].filter((q) => !from || !same(q, from));
+    const hit = more.find((q) => dist(q, p) < tol);
+    if (hit && tool !== 'comodo' && tool !== 'parede') return { p: { ...hit }, kind: 'quina', guides: [] } as Snap;
+    return snapPoint(p, floor.walls, tol, axisFrom);
   };
 
   function down(e: React.PointerEvent) {
@@ -226,48 +280,86 @@ export function Plan2D() {
     const pan = (tap: () => void) => { drag.current = { kind: 'pan', view: v, tap }; };
     if (e.button === 1 || e.button === 2) return pan(() => {});
 
-    if (tool === 'comodo' || tool === 'parede') {
+    if (DRAWS.includes(tool)) {
       const at = snapDraw(p, draft.from, touch);
       drag.current = { kind: 'draw' };
       setDraft((d) => ({ from: d.from ?? at.p, at }));
       return;
     }
     if (tool === 'abertura') return pan(() => placeOpening(p));
+    if (tool === 'texto') return pan(() => addExtra('labels', { id: uid(), x: p.x, y: p.y, text: 'Texto', size: 22, color: '#1b2733', rot: 0 }));
+    if (tool === 'nota') return pan(() => addExtra('notes', { id: uid(), x: p.x, y: p.y, text: '', done: false }));
+    if (tool === 'fundo') { if (floor.backdrop) { drag.current = { kind: 'fundo', from: p, x: floor.backdrop.x, y: floor.backdrop.y }; beginGesture(); } return; }
+    if (tool === 'varios' || (e.shiftKey && !touch)) { drag.current = { kind: 'box', from: p, add: e.shiftKey || touch }; return; }
 
-    if (selItem && dist(p, handleAt(selItem)) < px(touch ? 24 : 13)) { drag.current = { kind: 'turn', id: selItem.id }; beginGesture(); return; }
-    if (selWall) for (const c of [selWall.a, selWall.b]) if (dist(p, c) < px(touch ? 22 : 11)) { drag.current = { kind: 'corner', at: { ...c } }; beginGesture(); return; }
+    if (selPts && selection) {
+      const near = px(touch ? 20 : 10), i = selPts.findIndex((q) => dist(q, p) < near), type = selection.type as 'line' | 'area';
+      if (i >= 0) { drag.current = { kind: 'vertex', type, id: selection.id, i }; beginGesture(); return; }
+      const k = selPts.findIndex((q, n) => (selArea || n < selPts.length - 1) && dist(p, lerp(q, selPts[(n + 1) % selPts.length], 0.5)) < near);
+      if (k >= 0) {
+        beginGesture();
+        editFloor((f) => { (type === 'line' ? f.lines! : f.areas!).find((q) => q.id === selection.id)!.pts.splice(k + 1, 0, p); });
+        drag.current = { kind: 'vertex', type, id: selection.id, i: k + 1 };
+        return;
+      }
+    }
+    if (selDim) for (const k of ['a', 'b'] as const) if (dist(selDim[k], p) < px(touch ? 20 : 10)) { drag.current = { kind: 'dimEnd', id: selDim.id, e: k }; beginGesture(); return; }
+    if (many.length && many.some((i) => inItem(p, i, px(touch ? 14 : 5)))) {
+      const free = many.filter((i) => !i.locked && !prefs.lockItems);
+      drag.current = { kind: 'items', from: p, orig: new Map(free.map((i) => [i.id, { x: i.x, y: i.y }])) };
+      beginGesture();
+      return;
+    }
+    const still = (i?: Item) => !!i?.locked || prefs.lockItems;
+    if (selItem && !still(selItem) && dist(p, sizeAt(selItem)) < px(touch ? 20 : 10)) { drag.current = { kind: 'size', id: selItem.id, fixed: corners(selItem)[0] }; beginGesture(); return; }
+
+    if (selItem && !still(selItem) && dist(p, handleAt(selItem)) < px(touch ? 24 : 13)) { drag.current = { kind: 'turn', id: selItem.id }; beginGesture(); return; }
+    if (selWall && !prefs.lockWalls) for (const c of [selWall.a, selWall.b]) if (dist(p, c) < px(touch ? 22 : 11)) { drag.current = { kind: 'corner', at: { ...c } }; beginGesture(); return; }
     const hit = pick(p, touch);
-    const tap = () => select(hit);
+    const tap = () => (hit?.type === 'item' ? pickItems([hit.id]) : select(hit));
     const grip = sides.find((q) => dist(p, lerp(q.a, q.b, 0.5)) < px(touch ? 24 : 14))
       ?? (selFace && hit?.type !== 'opening' ? sides.find((q) => onto(p, q.a, q.b).d < THICK / 2 + px(touch ? 11 : 5)) : undefined);
     if (grip) { drag.current = { kind: 'side', base: floor, side: grip, from: p, tap }; beginGesture(); return; }
     const chosen = hit && selection?.id === hit.id;
+    if (hit && (hit.type === 'label' || hit.type === 'note' || hit.type === 'dim' || hit.type === 'line' || hit.type === 'area') && (chosen || !touch)) {
+      drag.current = { kind: 'extra', type: hit.type, id: hit.id, from: p, base: floor, tap };
+      beginGesture();
+      return;
+    }
     if (selItem && inItem(p, selItem, px(touch ? 22 : 8)) || (hit?.type === 'item' && !touch)) {
       const it = selItem && inItem(p, selItem, px(touch ? 22 : 8)) ? selItem : floor.items.find((i) => i.id === hit!.id)!;
+      if (still(it)) return pan(() => pickItems([it.id]));
+      if (it.group) {
+        pickItems([it.id]);
+        const ids = selectedItems();
+        drag.current = { kind: 'items', from: p, orig: new Map(floor.items.filter((i) => ids.includes(i.id) && !i.locked).map((i) => [i.id, { x: i.x, y: i.y }])) };
+        beginGesture();
+        return;
+      }
       drag.current = { kind: 'item', id: it.id, off: { x: it.x - p.x, y: it.y - p.y } };
       select({ type: 'item', id: it.id });
       beginGesture();
       return;
     }
-    if (hit?.type === 'opening' && (chosen || !touch)) { select(hit); drag.current = { kind: 'opening', id: hit.id }; beginGesture(); return; }
-    if (hit?.type === 'wall' && (chosen || !touch)) {
+    if (hit?.type === 'opening' && (chosen || !touch) && !prefs.lockWalls) { select(hit); drag.current = { kind: 'opening', id: hit.id }; beginGesture(); return; }
+    if (hit?.type === 'wall' && (chosen || !touch) && !prefs.lockWalls) {
       // Só escolhe ao soltar: o painel que se abre não pode cobrir a parede durante o arraste.
       drag.current = { kind: 'side', base: floor, side: floor.walls.find((k) => k.id === hit.id)!, from: p, tap, done: tap };
       beginGesture();
       return;
     }
-    if (selFace && selection && hit?.type !== 'wall' && hit?.type !== 'opening' && inside(p, selFace.poly)) {
+    if (selFace && !prefs.lockWalls && selection && hit?.type !== 'wall' && hit?.type !== 'opening' && inside(p, selFace.poly)) {
       drag.current = { kind: 'room', base: floor, id: selection.id, from: p, fits: true, tap };
       beginGesture();
       return;
     }
-    pan(() => select(hit));
+    pan(tap);
   }
 
   function move(e: React.PointerEvent) {
     const s = local(e), p = world(s), touch = e.pointerType !== 'mouse';
     if (!touches.current.has(e.pointerId)) {
-      if (!touch && (tool === 'parede' || tool === 'comodo')) setDraft((d) => ({ ...d, at: snapDraw(p, d.from, false) }));
+      if (!touch && DRAWS.includes(tool)) setDraft((d) => ({ ...d, at: snapDraw(p, d.from, false) }));
       if (!touch && tool === 'abertura') setHover(p);
       return;
     }
@@ -290,8 +382,53 @@ export function Plan2D() {
       if (!it) return;
       const to = { x: p.x + g.off.x, y: p.y + g.off.y };
       const wall = itemDef(it.type).wall && !e.altKey ? snapItemToWall(to, it.d, f.walls) : null;
-      if (wall) { it.x = wall.x; it.y = wall.y; it.rot = wall.rot; } else { it.x = Math.round(to.x); it.y = Math.round(to.y); }
+      const lines: [Pt, Pt][] = [];
+      if (wall && prefs.snap) { it.x = wall.x; it.y = wall.y; it.rot = wall.rot; } else {
+        it.x = Math.round(to.x); it.y = Math.round(to.y);
+        // Alinha o centro ou as bordas com os outros móveis.
+        if (prefs.snap && !e.altKey) for (const c of ['x', 'y'] as const) {
+          const mine = corners(it).map((q) => q[c]), own = [it[c], Math.min(...mine), Math.max(...mine)];
+          let best = tol * 0.5, by = 0, o2: Pt | null = null, at = 0;
+          for (const o of f.items) if (o.id !== it.id && !o.hidden && Math.hypot(o.x - it.x, o.y - it.y) < 700) {
+            const l = corners(o).map((q) => q[c]);
+            for (const w of [o[c], Math.min(...l), Math.max(...l)]) for (const m of own) if (Math.abs(w - m) < best) { best = Math.abs(w - m); by = w - m; o2 = { x: o.x, y: o.y }; at = w; }
+          }
+          if (o2) { it[c] += by; lines.push(c === 'x' ? [{ x: at, y: o2.y }, { x: at, y: it.y }] : [{ x: o2.x, y: at }, { x: it.x, y: at }]); }
+        }
+      }
+      setGuides(lines);
     });
+    if (g.kind === 'items') {
+      const by = { x: Math.round(p.x - g.from.x), y: Math.round(p.y - g.from.y) };
+      editFloor((f) => { for (const i of f.items) { const o = g.orig.get(i.id); if (o) { i.x = o.x + by.x; i.y = o.y + by.y; } } });
+    }
+    if (g.kind === 'size') editFloor((f) => {
+      const it = f.items.find((i) => i.id === g.id);
+      if (!it) return;
+      const r = (it.rot * Math.PI) / 180, c = Math.cos(r), n = Math.sin(r), dx = p.x - g.fixed.x, dy = p.y - g.fixed.y;
+      it.w = Math.max(5, Math.round(dx * c + dy * n));
+      it.d = itemDef(it.type).round ? it.w : Math.max(3, Math.round(dy * c - dx * n));
+      it.x = g.fixed.x + (it.w / 2) * c - (it.d / 2) * n;
+      it.y = g.fixed.y + (it.w / 2) * n + (it.d / 2) * c;
+    });
+    if (g.kind === 'vertex' || g.kind === 'dimEnd') {
+      const at = snapDraw(p, null, touch).p;
+      editFloor((f) => {
+        if (g.kind === 'dimEnd') { const d = f.dims?.find((k) => k.id === g.id); if (d && dist(at, d[g.e === 'a' ? 'b' : 'a']) > 5) d[g.e] = at; return; }
+        const l = (g.type === 'line' ? f.lines : f.areas)?.find((k) => k.id === g.id);
+        if (l) l.pts[g.i] = at;
+      });
+    }
+    if (g.kind === 'extra') {
+      const by = { x: Math.round(p.x - g.from.x), y: Math.round(p.y - g.from.y) }, go = (q: Pt) => ({ x: q.x + by.x, y: q.y + by.y });
+      editFloor((f) => {
+        if (g.type === 'label' || g.type === 'note') { const l = g.type === 'label' ? 'labels' : 'notes'; Object.assign(f[l]!.find((k) => k.id === g.id)!, go(g.base[l]!.find((k) => k.id === g.id)!)); }
+        else if (g.type === 'dim') { const d = f.dims!.find((k) => k.id === g.id)!, o = g.base.dims!.find((k) => k.id === g.id)!, u = unit(o.a, o.b); d.off = Math.round(o.off + (p.x - g.from.x) * -u.y + (p.y - g.from.y) * u.x); }
+        else { const l = g.type === 'line' ? 'lines' : 'areas'; f[l]!.find((k) => k.id === g.id)!.pts = g.base[l]!.find((k) => k.id === g.id)!.pts.map(go); }
+      });
+    }
+    if (g.kind === 'box') setBox([g.from, p]);
+    if (g.kind === 'fundo') editFloor((f) => { if (f.backdrop) { f.backdrop.x = g.x + p.x - g.from.x; f.backdrop.y = g.y + p.y - g.from.y; } });
     if (g.kind === 'turn') editFloor((f) => {
       const it = f.items.find((i) => i.id === g.id);
       if (!it) return;
@@ -354,7 +491,19 @@ export function Plan2D() {
     setGuides([]);
     if (e.type === 'pointercancel') { endGesture(true); setBlocked(false); setDraft({ from: null, at: null }); return; }
     if (g?.kind === 'pan' && !moved.current) g.tap();
-    if ((g?.kind === 'side' || g?.kind === 'room') && !moved.current) g.tap();
+    if ((g?.kind === 'side' || g?.kind === 'room' || g?.kind === 'extra') && !moved.current) g.tap();
+    if (g?.kind === 'extra' && moved.current) select({ type: g.type, id: g.id });
+    // Tocar num móvel já escolhido fica só com o grupo dele.
+    if (g?.kind === 'items' && !moved.current && many.length) { const it = many.find((i) => inItem(g.from, i, 0)); if (it) pickItems([it.id]); }
+    if (g?.kind === 'box') {
+      if (!moved.current) { const hit = pick(g.from, e.pointerType !== 'mouse'); if (hit?.type === 'item') toggleItem(hit.id); }
+      else {
+        const q = world(local(e)), x0 = Math.min(g.from.x, q.x), x1 = Math.max(g.from.x, q.x), y0 = Math.min(g.from.y, q.y), y1 = Math.max(g.from.y, q.y);
+        const ids = items.filter((i) => i.x > x0 && i.x < x1 && i.y > y0 && i.y < y1).map((i) => i.id);
+        pickItems(g.add ? [...selectedItems(), ...ids] : ids);
+      }
+      setBox(null);
+    }
     if (g?.kind === 'side' && moved.current) g.done?.();
     setBlocked(false);
     if (g?.kind === 'room' && !g.fits) { endGesture(true); return; }
@@ -364,18 +513,34 @@ export function Plan2D() {
 
   function finishDraw(touch: boolean) {
     const { from, at } = draft;
+    if ((tool === 'linha' || tool === 'area') && at) {
+      if (tool === 'area' && !trail.length && from && moved.current && Math.abs(from.x - at.p.x) > 20 && Math.abs(from.y - at.p.y) > 20) {
+        // Arrastar na diagonal faz logo um retângulo.
+        commit([from, { x: at.p.x, y: from.y }, at.p, { x: from.x, y: at.p.y }], 'area');
+        return;
+      }
+      const done = (l: Pt[]) => { setTrail([]); pending.current.pts = []; commit(l, tool); };
+      const first = trail[0], last = trail.at(-1);
+      if (trail.length > 2 && same(at.p, first)) { done(tool === 'linha' ? [...trail, first] : trail); return; }
+      if (last && dist(last, at.p) < 5) { if (tool === 'linha' && trail.length > 1) done(trail); return; }
+      setTrail([...(trail.length || !from || dist(from, at.p) < 5 ? trail : [from]), at.p]);
+      setDraft({ from: at.p, at: touch ? null : at });
+      return;
+    }
     if (!from || !at || dist(from, at.p) < 10) { setDraft({ from: from ?? null, at: touch ? null : at }); return; }
+    if (tool === 'cota') { addExtra('dims', { id: uid(), a: from, b: at.p, off: Math.round(px(26)) }); return; }
+    if (tool === 'trena' || tool === 'escala') { setTape([from, at.p]); setDraft({ from: null, at: null }); return; }
     if (tool === 'comodo') {
       const a = from, c = at.p;
       if (Math.abs(a.x - c.x) < 40 || Math.abs(a.y - c.y) < 40) { if (moved.current) setDraft({ from: null, at: null }); return; }
       const q = [a, { x: c.x, y: a.y }, c, { x: a.x, y: c.y }];
-      editFloor((f) => q.forEach((p, i) => addWall(f, p, q[(i + 1) % 4], THICK)), true);
+      editFloor((f) => q.forEach((p, i) => addWall(f, p, q[(i + 1) % 4], prefs.wall)), true);
       setDraft({ from: null, at: null });
       setTool('mover');
       return;
     }
     const closes = floor.walls.some((w) => same(w.a, at.p) || same(w.b, at.p) || onBody(at.p, w));
-    editFloor((f) => { addWall(f, from, at.p, THICK); }, true);
+    editFloor((f) => { addWall(f, from, at.p, THICK, ghostWall ? { hidden: true } : {}); }, true);
     setDraft({ from: closes ? null : at.p, at: null });
   }
 
@@ -398,52 +563,73 @@ export function Plan2D() {
     return <g transform={`translate(${at.x} ${at.y})`}><rect x={-w / 2} y={-px(10)} width={w} height={px(20)} rx={px(5)} fill={on ? BLUE : '#fff'} opacity={on ? 1 : 0.92} /><text textAnchor="middle" y={px(4.3)} fontSize={fs} fontWeight={600} fill={on ? '#fff' : INK}>{text}</text></g>;
   };
 
-  return (
+  const tie = selItem ? Object.values(clearance(floor, selItem)).filter((c) => c.d > 3 && c.d < 900 && c.d * v.k > 26) : [];
+  const areaList = off('externo') ? [] : floor.areas ?? [];
+  const inHouse = (k: string) => k === 'laje' || k === 'vao' || k === 'marca';
+  const outer = !off('cotas') && floor.walls.length > 2 ? floorBounds({ ...floor, items: [], areas: [], lines: [], dims: [] }) : null;
+
+  return (<>
     <svg ref={svg} className={`plan tool-${tool}`} role="application" aria-label="Planta do andar" data-plan
       viewBox={size.w ? `${v.x} ${v.y} ${size.w / v.k} ${size.h / v.k}` : undefined}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()}
       fontFamily="'Archivo Variable', Arial, sans-serif">
       <defs>
-        <pattern id="g1" width={step} height={step} patternUnits="userSpaceOnUse"><path d={`M${step} 0H0V${step}`} fill="none" stroke="#dce3e8" strokeWidth={px(1)} /></pattern>
-        <pattern id="g5" width={step * 5} height={step * 5} patternUnits="userSpaceOnUse"><path d={`M${step * 5} 0H0V${step * 5}`} fill="none" stroke="#c5d0d8" strokeWidth={px(1)} /></pattern>
+        <pattern id="g1" width={step} height={step} patternUnits="userSpaceOnUse"><path d={`M${step} 0H0V${step}`} fill="none" stroke={theme.grid} strokeWidth={px(1)} /></pattern>
+        <pattern id="g5" width={step * 5} height={step * 5} patternUnits="userSpaceOnUse"><path d={`M${step * 5} 0H0V${step * 5}`} fill="none" stroke={theme.grid5} strokeWidth={px(1)} /></pattern>
         {[...new Set(faces.map((f) => f.room.floor))].map((m) => (
           <pattern key={m} id={`piso-${m}`} width={TILE_CM} height={TILE_CM} patternUnits="userSpaceOnUse"><image href={floorUrl(m)} width={TILE_CM} height={TILE_CM} opacity={0.62} /></pattern>
         ))}
+        {faces.filter(({ room: r }) => r.floorAngle || r.floorScale || r.floorImg).map(({ room: r }) => { const t = TILE_CM * (r.floorScale ?? 1); return (
+          <pattern key={r.id} id={`piso-${r.id}`} width={t} height={t} patternUnits="userSpaceOnUse" patternTransform={`rotate(${r.floorAngle ?? 0})`}><image href={r.floorImg ?? floorUrl(r.floor)} width={t} height={t} opacity={0.62} preserveAspectRatio="none" /></pattern>
+        ); })}
+        <AreaPatterns areas={areaList} />
       </defs>
       {size.w > 0 && view && <>
         <g data-aux>
           <rect x={v.x} y={v.y} width={size.w / v.k} height={size.h / v.k} fill={PAPER} />
-          <rect x={v.x} y={v.y} width={size.w / v.k} height={size.h / v.k} fill="url(#g1)" />
-          <rect x={v.x} y={v.y} width={size.w / v.k} height={size.h / v.k} fill="url(#g5)" />
-          {below?.walls.map((w) => <polygon key={w.id} points={pts(wallShape(w, below.walls).poly)} fill="#c9d3da" />)}
+          {!off('grade') && <><rect x={v.x} y={v.y} width={size.w / v.k} height={size.h / v.k} fill="url(#g1)" />
+          <rect x={v.x} y={v.y} width={size.w / v.k} height={size.h / v.k} fill="url(#g5)" /></>}
+          {below?.walls.map((w) => <polygon key={w.id} points={pts(wallShape(w, below.walls).poly)} fill={theme.below} />)}
         </g>
+        {areaList.filter((a) => !inHouse(a.kind)).map((a) => <AreaShape key={a.id} a={a} theme={theme} on={selArea === a} px={px(1)} names={!off('nomes')} />)}
         {faces.map(({ room, face }) => (
           <g key={room.id}>
-            <path d={pathOf([face.poly, ...face.holes])} fillRule="evenodd" fill="#fff" data-room={room.id} />
-            <path d={pathOf([face.poly, ...face.holes])} fillRule="evenodd" fill={`url(#piso-${room.floor})`} />
+            <path d={pathOf([face.poly, ...face.holes])} fillRule="evenodd" fill={theme.room} data-room={room.id} />
+            <path d={pathOf([face.poly, ...face.holes])} fillRule="evenodd" fill={theme.mono ? 'none' : room.floorAngle || room.floorScale || room.floorImg ? `url(#piso-${room.id})` : `url(#piso-${room.floor})`} />
             {selection?.id === room.id && <path data-aux d={pathOf([face.poly, ...face.holes])} fillRule="evenodd" fill={blocked ? RED : BLUE} opacity={blocked ? 0.35 : 0.16} />}
           </g>
         ))}
-        {items.map((i) => <ItemSymbol key={i.id} item={i} />)}
+        {floor.backdrop && <g data-aux><BackdropLayer b={floor.backdrop} /></g>}
+        {areaList.filter((a) => inHouse(a.kind)).map((a) => <AreaShape key={a.id} a={a} theme={theme} on={selArea === a} px={px(1)} names={!off('nomes')} />)}
+        {below && holes(below).map((i) => <rect key={i.id} data-aux transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`} x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} fill={theme.paper} fillOpacity={0.8} stroke={theme.quiet} strokeWidth={1.5} strokeDasharray="8 6" />)}
+        {items.map((i) => <ItemSymbol key={i.id} item={i} mono={theme.mono} />)}
+        {items.filter((i) => i.label && !off('nomes')).map((i) => <text key={i.id} x={i.x} y={i.y + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={INK} stroke={theme.room} strokeWidth={3} paintOrder="stroke">{i.label}</text>)}
+        {!off('externo') && floor.lines?.map((l) => <LineShape key={l.id} l={l} theme={theme} on={selLine === l} px={px(1)} />)}
         <g fill={INK} stroke={INK} strokeWidth={0.6} strokeLinejoin="round">
-          {shapes.map(({ w, s }) => <polygon key={w.id} points={pts(s.poly)} {...(selWall?.id === w.id ? { fill: BLUE, stroke: BLUE } : {})} />)}
+          {shapes.map(({ w, s }) => {
+            const on = selWall && (selWall.id === w.id || (w.arc && selWall.arc === w.arc)) ? { fill: BLUE, stroke: BLUE } : {};
+            if (w.hidden) return <path key={w.id} data-aux d={`M${w.a.x} ${w.a.y}L${w.b.x} ${w.b.y}`} fill="none" stroke={theme.quiet} strokeWidth={3} strokeDasharray="10 8" {...on} />;
+            const look = w.glass ? { fill: theme.mono ? theme.room : '#cfe6ee', strokeWidth: 2 } : (w.height ?? 999) < floor.height - 60 ? { fill: theme.below, strokeWidth: 1.5 } : {};
+            return <polygon key={w.id} points={pts(s.poly)} {...look} {...on} />;
+          })}
         </g>
-        {floor.openings.map((o) => { const w = floor.walls.find((k) => k.id === o.wallId); return w && <OpeningSymbol key={o.id} o={o} wall={w} on={selection?.id === o.id} />; })}
-        {ghost && <g opacity={0.6} data-aux><OpeningSymbol on o={{ ...newOpening(openingKind, ghost.wall.id, ghost.t), id: 'g' }} wall={ghost.wall} /></g>}
+        {floor.openings.map((o) => { const w = floor.walls.find((k) => k.id === o.wallId); return w && <OpeningSymbol key={o.id} o={o} wall={w} on={selection?.id === o.id} theme={theme} />; })}
+        {ghost && <g opacity={0.6} data-aux><OpeningSymbol on theme={theme} o={{ ...newOpening(openingKind, ghost.wall.id, ghost.t), id: 'g' }} wall={ghost.wall} /></g>}
         {faces.map(({ room, face }) => {
           const xs = face.poly.map((p) => p.x);
           const room4 = (Math.max(...xs) - Math.min(...xs)) * v.k;
           const f = Math.min(fs * 1.08, px(room4 / Math.max(6, room.name.length * 0.62)));
-          return room4 > 46 && (
-            <g key={room.id} textAnchor="middle" pointerEvents="none" stroke="#fff" strokeWidth={f * 0.28} strokeLinejoin="round" paintOrder="stroke">
-              <text x={room.x} y={room.y} fontSize={f} fontWeight={650} fill={INK}>{room.name}</text>
-              <text x={room.x} y={room.y + f * 1.25} fontSize={f * 0.92} fill="#465564">{sqm(face.area)}</text>
+          return room4 > 46 && !(off('nomes') && off('areas')) && (
+            <g key={room.id} textAnchor="middle" pointerEvents="none" stroke={theme.room} strokeWidth={f * 0.28} strokeLinejoin="round" paintOrder="stroke">
+              <text x={room.x} y={room.y} fontSize={f} fontWeight={650} fill={INK}>{off('nomes') ? '' : room.name}</text>
+              <text x={room.x} y={room.y + f * 1.25} fontSize={f * 0.92} fill={theme.quiet}>{off('areas') ? '' : sqm(face.area)}</text>
             </g>
           );
         })}
         <g data-dims>
-          {!selFace && shapes.map(({ w }) => {
+          {!selFace && !off('cotas') && shapes.map(({ w }) => {
             const l = wallLen(w);
+            if (w.hidden || (w.arc && l < 60)) return null;
             if (l * v.k < 54) return null;
             // A medida fica do lado de fora do cômodo, quando há um lado de fora.
             const d = unit(w.a, w.b), m = lerp(w.a, w.b, 0.5), o = w.thickness / 2 + px(selWall?.id === w.id ? 26 : 13);
@@ -453,10 +639,34 @@ export function Plan2D() {
             const at = free ?? sides[0];
             let deg = (Math.atan2(d.y, d.x) * 180) / Math.PI;
             if (deg > 90.1 || deg <= -89.9) deg += 180;
-            return <text key={w.id} transform={`translate(${at.x} ${at.y}) rotate(${deg})`} textAnchor="middle" y={px(4)} fontSize={fs * 0.95} fontWeight={selWall?.id === w.id ? 700 : 500} fill={selWall?.id === w.id ? BLUE : '#465564'} stroke={PAPER} strokeWidth={px(3.5)} paintOrder="stroke">{meters(l)}</text>;
+            return <text key={w.id} transform={`translate(${at.x} ${at.y}) rotate(${deg})`} textAnchor="middle" y={px(4)} fontSize={fs * 0.95} fontWeight={selWall?.id === w.id ? 700 : 500} fill={selWall?.id === w.id ? BLUE : theme.quiet} stroke={PAPER} strokeWidth={px(3.5)} paintOrder="stroke">{meters(l)}</text>;
           })}
         </g>
+        {outer && !selFace && <g data-dims>
+          <DimShape theme={theme} px={px(1)} d={{ id: '', a: { x: outer.x0, y: outer.y0 }, b: { x: outer.x1, y: outer.y0 }, off: -px(46) }} />
+          <DimShape theme={theme} px={px(1)} d={{ id: '', a: { x: outer.x0, y: outer.y0 }, b: { x: outer.x0, y: outer.y1 }, off: px(46) }} />
+        </g>}
+        {!off('cotas') && floor.dims?.map((d) => <DimShape key={d.id} d={d} theme={theme} on={selDim === d} px={px(1)} />)}
+        {!off('textos') && floor.labels?.map((l) => <LabelShape key={l.id} l={l} theme={theme} on={selection?.id === l.id} px={px(1)} />)}
+        {!off('norte') && <g data-aux><Compass x={v.x + px(32)} y={v.y + size.h / v.k - px(34)} north={north} px={px(1)} theme={theme} /></g>}
+        {!off('notas') && <NotePins floor={floor} sel={selection} px={px(1)} />}
         <g data-aux>
+          {tie.map((c, i) => <DimShape key={i} theme={theme} color="#d98a00" px={px(1)} d={{ id: '', a: c.from, b: c.to, off: 0 }} />)}
+          {many.map((i) => <g key={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`}><rect x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} fill={BLUE} fillOpacity={0.14} stroke={BLUE} strokeWidth={px(2)} /></g>)}
+          {selItem && !selItem.locked && !prefs.lockItems && (() => { const c = sizeAt(selItem); return <rect x={c.x - px(7)} y={c.y - px(7)} width={px(14)} height={px(14)} rx={px(3)} fill="#fff" stroke={BLUE} strokeWidth={px(2.5)} />; })()}
+          {selPts?.map((q, i) => { const n = selPts[(i + 1) % selPts.length], m = lerp(q, n, 0.5); return <g key={i}><circle cx={q.x} cy={q.y} r={px(8)} fill="#fff" stroke={BLUE} strokeWidth={px(2.5)} />{(selArea || i < selPts.length - 1) && dist(q, n) * v.k > 44 && <circle cx={m.x} cy={m.y} r={px(5)} fill={BLUE} stroke="#fff" strokeWidth={px(1.5)} />}</g>; })}
+          {selDim && [selDim.a, selDim.b].map((q, i) => <circle key={i} cx={q.x} cy={q.y} r={px(7)} fill="#fff" stroke={BLUE} strokeWidth={px(2.5)} />)}
+          {box && <rect x={Math.min(box[0].x, box[1].x)} y={Math.min(box[0].y, box[1].y)} width={Math.abs(box[0].x - box[1].x)} height={Math.abs(box[0].y - box[1].y)} fill={BLUE} fillOpacity={0.1} stroke={BLUE} strokeWidth={px(1.5)} strokeDasharray={`${px(6)} ${px(4)}`} />}
+          {tape && <DimShape theme={theme} on px={px(1.25)} d={{ id: '', a: tape[0], b: tape[1], off: 0 }} />}
+          {(tool === 'cota' || tool === 'trena' || tool === 'escala') && draft.from && draft.at && dist(draft.from, draft.at.p) > 5 && <DimShape theme={theme} on px={px(1.25)} d={{ id: '', a: draft.from, b: draft.at.p, off: 0 }} />}
+          {(tool === 'linha' || tool === 'area') && (trail.length > 0 || draft.from) && (() => {
+            const first = trail.length ? trail : [draft.from!], live = draft.at ? [...first, draft.at.p] : first;
+            const rect = tool === 'area' && !trail.length && draft.at && Math.abs(draft.from!.x - draft.at.p.x) > 20 && Math.abs(draft.from!.y - draft.at.p.y) > 20;
+            const l = rect ? [live[0], { x: live[1].x, y: live[0].y }, live[1], { x: live[0].x, y: live[1].y }] : live;
+            return <>{l.length > 1 && (tool === 'area' && l.length > 2 ? <AreaShape a={{ id: '', kind: areaKind, pts: l, name: AREAS[areaKind].name, h: 0 }} theme={theme} on px={px(1)} /> : <LineShape l={{ id: '', ...newLine(l, tool === 'area' ? 'tracejada' : lineKind) }} theme={theme} on px={px(1)} />)}
+              {draft.from && draft.at && !rect && dist(draft.from, draft.at.p) > 10 && label({ x: draft.at.p.x, y: draft.at.p.y - px(46) }, meters(dist(draft.from, draft.at.p)), true)}
+              {trail.map((q, i) => <circle key={i} cx={q.x} cy={q.y} r={px(i ? 5 : 8)} fill={i ? BLUE : '#f2b632'} stroke={BLUE} strokeWidth={px(2)} />)}</>;
+          })()}
           {sides.map((q, i) => {
             const d = unit(q.a, q.b), m = lerp(q.a, q.b, 0.5);
             const deg = (Math.atan2(d.y, d.x) * 180) / Math.PI;
@@ -496,5 +706,10 @@ export function Plan2D() {
         </g>
       </>}
     </svg>
-  );
+    <DrawBar key={tool} draft={draft.from} trail={trail} tape={tape}
+      onWall={(to) => { editFloor((f) => { addWall(f, draft.from!, to, THICK, ghostWall ? { hidden: true } : {}); }, true); setDraft({ from: to, at: null }); }}
+      onPoint={(to) => { setTrail([...trail, to]); setDraft({ from: to, at: null }); }}
+      onFinish={() => { const l = trail; setTrail([]); pending.current.pts = []; commit(l, tool); }}
+      onScale={(cm) => { if (!tape) return; const k = cm / dist(...tape), c = tape[0]; editFloor((f) => { const b = f.backdrop; if (b) { b.x = c.x + (b.x - c.x) * k; b.y = c.y + (b.y - c.y) * k; b.scale *= k; } }); setTool('mover'); }} />
+  </>);
 }

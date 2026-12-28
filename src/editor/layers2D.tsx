@@ -1,0 +1,112 @@
+/** Camadas da planta que não são parede nem móvel: áreas livres, linhas, cotas, textos, notas e fundo. */
+import type { Area, Backdrop, Dim, Floor, Label, Line, LineKind, Pt, Selection } from '../model/types';
+import { AREAS, LINES } from '../model/catalog';
+import { dist, inside, lerp, project as onto, signedArea, unit } from '../model/geometry';
+import { floorUrl } from '../model/textures';
+import { meters, sqm } from '../ui/format';
+import { soften } from './ItemSymbol';
+import { RED, type Theme } from './theme';
+
+const pathD = (l: Pt[], close = false) => `M${l.map((p) => `${p.x} ${p.y}`).join('L')}${close ? 'Z' : ''}`;
+export const centerOf = (l: Pt[]): Pt => ({ x: l.reduce((a, p) => a + p.x, 0) / l.length, y: l.reduce((a, p) => a + p.y, 0) / l.length });
+
+export function BackdropLayer({ b }: { b: Backdrop }) {
+  if (b.hidden || !b.src.startsWith('data:image/')) return null;
+  return <image href={b.src} width={b.pw} height={b.ph} opacity={b.opacity} transform={`translate(${b.x} ${b.y}) rotate(${b.rot}) scale(${b.scale}) translate(${-b.pw / 2} ${-b.ph / 2})`} />;
+}
+
+export function AreaShape({ a, theme, on, px, names = true }: { a: Area; theme: Theme; on?: boolean; px: number; names?: boolean }) {
+  const def = AREAS[a.kind] ?? AREAS.marca, color = a.color ?? def.color, d = pathD(a.pts, true), c = centerOf(a.pts);
+  const line = a.kind === 'lote' || a.kind === 'vao' || a.kind === 'marca';
+  const fill = theme.mono ? 'none' : a.kind === 'lote' ? 'none' : a.kind === 'vao' ? '#fff' : a.kind === 'marca' ? color : def.floor && !a.color ? `url(#area-${def.floor})` : soften(color, 0.25);
+  return (
+    <g>
+      <path d={d} fill={fill} fillOpacity={a.kind === 'marca' ? 0.35 : 1} stroke={theme.mono?.stroke ?? (line ? color === '#ffffff' ? theme.ink : color : '#6d7b70')} strokeWidth={a.kind === 'lote' ? 5 : 2} strokeDasharray={line ? '22 12' : undefined} />
+      {a.kind === 'vao' && a.pts.length > 3 && <path d={`M${a.pts[0].x} ${a.pts[0].y}L${a.pts[2].x} ${a.pts[2].y}M${a.pts[1].x} ${a.pts[1].y}L${a.pts[3].x} ${a.pts[3].y}`} stroke={theme.quiet} strokeWidth={1} strokeDasharray="8 6" />}
+      {on && <path data-aux d={d} fill={theme.blue} fillOpacity={0.14} stroke={theme.blue} strokeWidth={2 * px} />}
+      {names && a.name && <text x={c.x} y={a.kind === 'lote' ? Math.min(...a.pts.map((p) => p.y)) + 16 * px : c.y} textAnchor="middle" fontSize={11.5 * px} fontWeight={600} fill={theme.ink} stroke={theme.room} strokeWidth={3 * px} paintOrder="stroke">{a.name} · {sqm(Math.abs(signedArea(a.pts)))}</text>}
+    </g>
+  );
+}
+
+export function LineShape({ l, theme, on, px }: { l: Line; theme: Theme; on?: boolean; px: number }) {
+  const color = theme.mono?.stroke ?? l.color, d = pathD(l.pts), solid = l.kind === 'muro' || l.kind === 'cercaViva';
+  return (
+    <g fill="none" strokeLinejoin={l.kind === 'cercaViva' ? 'round' : 'miter'} strokeLinecap={l.kind === 'cercaViva' ? 'round' : 'butt'}>
+      {on && <path data-aux d={d} stroke={theme.blue} strokeWidth={l.w + 8 * px} opacity={0.35} />}
+      <path d={d} stroke={color} strokeWidth={solid ? l.w : l.kind === 'linha' || l.kind === 'tracejada' ? l.w : 2.5} strokeDasharray={l.kind === 'tracejada' ? '14 9' : undefined} />
+      {(l.kind === 'cerca' || l.kind === 'guardaCorpo') && <path d={d} stroke={color} strokeWidth={9} strokeDasharray={l.kind === 'cerca' ? '3 27' : '4 86'} />}
+    </g>
+  );
+}
+
+export const dimEnds = (d: Dim) => {
+  const u = unit(d.a, d.b), n = { x: -u.y, y: u.x };
+  return { u, n, p: { x: d.a.x + n.x * d.off, y: d.a.y + n.y * d.off }, q: { x: d.b.x + n.x * d.off, y: d.b.y + n.y * d.off } };
+};
+export function DimShape({ d, theme, on, px, color }: { d: Dim; theme: Theme; on?: boolean; px: number; color?: string }) {
+  const { u, p, q } = dimEnds(d), col = on ? theme.blue : color ?? theme.quiet, m = lerp(p, q, 0.5);
+  let deg = (Math.atan2(u.y, u.x) * 180) / Math.PI;
+  if (deg > 90.1 || deg <= -89.9) deg += 180;
+  const tick = 5 * px;
+  return (
+    <g stroke={col} strokeWidth={1.3 * px} fill="none">
+      <path d={`M${d.a.x} ${d.a.y}L${p.x} ${p.y}M${d.b.x} ${d.b.y}L${q.x} ${q.y}`} opacity={0.5} />
+      <path d={`M${p.x} ${p.y}L${q.x} ${q.y}M${p.x - (u.x - u.y) * tick} ${p.y - (u.y + u.x) * tick}L${p.x + (u.x - u.y) * tick} ${p.y + (u.y + u.x) * tick}M${q.x - (u.x - u.y) * tick} ${q.y - (u.y + u.x) * tick}L${q.x + (u.x - u.y) * tick} ${q.y + (u.y + u.x) * tick}`} />
+      <text transform={`translate(${m.x} ${m.y}) rotate(${deg})`} y={-4 * px} textAnchor="middle" fontSize={12 * px} fontWeight={600} fill={col} stroke={theme.paper} strokeWidth={3.5 * px} paintOrder="stroke">{meters(dist(d.a, d.b))}</text>
+    </g>
+  );
+}
+
+export function LabelShape({ l, theme, on, px }: { l: Label; theme: Theme; on?: boolean; px: number }) {
+  const rows = (l.text || 'Texto').split('\n'), w = Math.max(...rows.map((r) => r.length)) * l.size * 0.56 + 12;
+  return (
+    <g transform={`translate(${l.x} ${l.y}) rotate(${l.rot})`}>
+      {on && <rect data-aux x={-w / 2} y={-l.size} width={w} height={rows.length * l.size * 1.2 + l.size * 0.4} fill={theme.blue} fillOpacity={0.12} stroke={theme.blue} strokeWidth={1.5 * px} />}
+      {rows.map((r, i) => <text key={i} textAnchor="middle" y={i * l.size * 1.2} fontSize={l.size} fontWeight={600} fill={theme.mono ? theme.ink : l.color}>{r}</text>)}
+    </g>
+  );
+}
+
+/** Notas são lembretes: não saem nas imagens nem na impressão. */
+export function NotePins({ floor, sel, px }: { floor: Floor; sel: Selection; px: number }) {
+  return <g data-aux>{floor.notes?.map((n, i) => (
+    <g key={n.id} transform={`translate(${n.x} ${n.y}) scale(${px})`} opacity={n.done ? 0.55 : 1}>
+      <path d="M0 0L-7 -10A13 13 0 1 1 7 -10Z" fill={n.done ? '#4f7f4a' : '#f2b632'} stroke={sel?.id === n.id ? RED : '#1b2733'} strokeWidth={sel?.id === n.id ? 3 : 1.4} />
+      <text y={-16} textAnchor="middle" fontSize={13} fontWeight={700} fill={n.done ? '#fff' : '#1b2733'}>{n.done ? '✓' : i + 1}</text>
+    </g>))}</g>;
+}
+
+export function Compass({ x, y, north, px, theme }: { x: number; y: number; north: number; px: number; theme: Theme }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${px}) rotate(${north})`}>
+      <circle r={17} fill={theme.paper} stroke={theme.ink} strokeWidth={1.4} />
+      <path d="M0 -13L5 6L0 2L-5 6Z" fill={theme.ink} /><text y={-20} textAnchor="middle" fontSize={11} fontWeight={700} fill={theme.ink}>N</text>
+    </g>
+  );
+}
+
+export function AreaPatterns({ areas }: { areas: Area[] }) {
+  return <>{[...new Set(areas.map((a) => AREAS[a.kind]?.floor).filter((f) => !!f))].map((f) => (
+    <pattern key={f} id={`area-${f}`} width={240} height={240} patternUnits="userSpaceOnUse"><image href={floorUrl(f!)} width={240} height={240} opacity={0.75} /></pattern>
+  ))}</>;
+}
+
+export const newLine = (pts: Pt[], kind: LineKind): Omit<Line, 'id'> => ({ pts, kind, color: LINES[kind].color, w: LINES[kind].w, h: LINES[kind].h });
+
+/** O que está sob o toque, entre as camadas extras. Áreas só pela borda quando `edge`. */
+export function hitExtra(f: Floor, p: Pt, pad: number, off: (l: string) => boolean): Selection {
+  const n = !off('notas') && f.notes?.find((k) => Math.hypot(k.x - p.x, k.y - pad * 1.3 - p.y) < pad * 1.6);
+  if (n) return { type: 'note', id: n.id };
+  const l = !off('textos') && f.labels?.find((k) => Math.abs(k.x - p.x) < Math.max(pad, (k.text.length * k.size) / 3.6) && Math.abs(k.y - k.size * 0.3 - p.y) < Math.max(pad, k.size));
+  if (l) return { type: 'label', id: l.id };
+  const d = !off('cotas') && f.dims?.find((k) => { const e = dimEnds(k); return onto(p, e.p, e.q).d < pad; });
+  if (d) return { type: 'dim', id: d.id };
+  if (off('externo')) return null;
+  const s = f.lines?.find((k) => k.pts.slice(1).some((b, i) => onto(p, k.pts[i], b).d < pad + k.w / 2));
+  return s ? { type: 'line', id: s.id } : null;
+}
+export function hitArea(f: Floor, p: Pt, pad: number, edge: boolean): Selection {
+  const a = [...(f.areas ?? [])].reverse().find((k) => k.pts.some((q, i) => onto(p, q, k.pts[(i + 1) % k.pts.length]).d < pad) || (!edge && k.kind !== 'lote' && inside(p, k.pts)));
+  return a ? { type: 'area', id: a.id } : null;
+}

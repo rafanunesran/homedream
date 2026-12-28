@@ -1,13 +1,16 @@
 import { create } from 'zustand';
 import { produce } from 'immer';
-import type { Floor, OpeningKind, Project, Selection } from './model/types';
-import { uid } from './model/types';
-import { syncRooms } from './model/geometry';
-import { editCopy, removeRoom } from './model/edit';
+import type { Area, AreaKind, Dim, Floor, Item, Label, Line, LineKind, Note, OpeningKind, Prefs, Project, Pt, Room, Selection, Wall, Opening } from './model/types';
+import { PREFS, uid } from './model/types';
+import { addWall, lerp, project as onto, roomFaces, syncRooms } from './model/geometry';
+import { itemDef } from './model/catalog';
+import { turn } from './model/arrange';
+import { setUnits } from './ui/format';
+import { editCopy, itemsInRoom, removeRoom } from './model/edit';
 import { newFloor, newItem } from './model/templates';
 
-export type Tool = 'mover' | 'comodo' | 'parede' | 'abertura';
-export type Panel = 'catalogo' | 'menu' | null;
+export type Tool = 'mover' | 'comodo' | 'parede' | 'abertura' | 'cota' | 'trena' | 'texto' | 'nota' | 'linha' | 'area' | 'varios' | 'escala' | 'fundo';
+export type Panel = 'catalogo' | 'menu' | 'mais' | 'exibir' | 'cena' | null;
 
 interface EditorState {
   project: Project | null;
@@ -15,6 +18,12 @@ interface EditorState {
   view: '2d' | '3d';
   tool: Tool;
   openingKind: OpeningKind;
+  lineKind: LineKind;
+  areaKind: AreaKind;
+  /** A próxima parede desenhada é uma divisória invisível. */
+  ghostWall: boolean;
+  /** Móvel que será trocado pelo próximo escolhido no catálogo. */
+  replacing: string | null;
   selection: Selection;
   panel: Panel;
   past: Project[];
@@ -25,7 +34,7 @@ interface EditorState {
 }
 
 export const useEditor = create<EditorState>(() => ({
-  project: null, floorId: '', view: '2d', tool: 'mover', openingKind: 'porta', selection: null, panel: null,
+  project: null, floorId: '', view: '2d', tool: 'mover', openingKind: 'porta', lineKind: 'cerca', areaKind: 'grama', ghostWall: false, replacing: null, selection: null, panel: null,
   past: [], future: [], gesture: null, center: { x: 0, y: 0 },
 }));
 
@@ -36,7 +45,24 @@ const LIMIT = 80;
 export const currentFloor = (s: EditorState): Floor => s.project!.floors.find((f) => f.id === s.floorId) ?? s.project!.floors[0];
 export const useFloor = () => useEditor(currentFloor);
 
+export const prefsOf = (p: Project | null): Prefs => ({ ...PREFS, ...p?.prefs });
+let lastPrefs: Project['prefs'] | null = null, lastFull = PREFS;
+/** Preferências do projeto, com o mesmo objeto enquanto nada muda. */
+export const usePrefs = () => useEditor((s) => {
+  if (s.project?.prefs !== lastPrefs) { lastPrefs = s.project?.prefs; lastFull = prefsOf(s.project); }
+  return lastPrefs === undefined ? PREFS : lastFull;
+});
+useEditor.subscribe((s, old) => { if (s.project?.prefs !== old.project?.prefs) setUnits(prefsOf(s.project).units); });
+
+/** Muda algo que não deve entrar no desfazer, como preferências de tela, luz e câmeras. */
+export function editQuiet(fn: (p: Project) => void) {
+  const { project } = get();
+  if (project) set({ project: { ...produce(project, (d) => { fn(d); }), updatedAt: Date.now() } });
+}
+export const setPrefs = (v: Partial<Prefs>) => editQuiet((p) => { p.prefs = { ...p.prefs, ...v }; });
+
 export function openProject(project: Project) {
+  setUnits(prefsOf(project).units);
   set({ project, floorId: project.floors[0].id, view: '2d', tool: 'mover', selection: null, panel: null, past: [], future: [], gesture: null });
 }
 export const closeProject = () => set({ project: null, selection: null, panel: null, past: [], future: [], gesture: null });
@@ -79,7 +105,8 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
   const s = get();
   const target = s[from].at(-1);
   if (!target || !s.project || s.gesture) return;
-  const project = { ...target, updatedAt: Date.now() };
+  const { prefs, sun, cams, prices, folder, client } = s.project;
+  const project = { ...target, prefs, sun, cams, prices, folder, client, updatedAt: Date.now() };
   set({
     [from]: s[from].slice(0, -1), [to]: [...s[to], s.project], project, selection: null,
     floorId: project.floors.some((f) => f.id === s.floorId) ? s.floorId : project.floors[0].id,
@@ -89,25 +116,70 @@ export const undo = () => travel('past', 'future');
 export const redo = () => travel('future', 'past');
 
 export const select = (selection: Selection) => set({ selection });
-export const setTool = (tool: Tool) => set({ tool, selection: null, panel: null });
+export const setTool = (tool: Tool) => set({ tool, selection: null, panel: null, replacing: null });
 
-export function addItem(type: string) {
-  const { center } = get();
-  const it = newItem(type, Math.round(center.x), Math.round(center.y));
+export function addItem(type: string, more: Partial<Item> = {}) {
+  const { center, replacing } = get();
+  if (replacing) {
+    const c = newItem(type, 0, 0);
+    editFloor((f) => {
+      const i = f.items.find((k) => k.id === replacing);
+      if (!i) return;
+      // O fundo continua encostado no mesmo lugar.
+      const by = turn({ x: 0, y: (c.d - i.d) / 2 }, i.rot);
+      Object.assign(i, c, { id: i.id, x: i.x + by.x, y: i.y + by.y, rot: i.rot, group: i.group, tint: undefined, img: undefined, asset: undefined, label: undefined }, more);
+    });
+    set({ selection: { type: 'item', id: replacing }, replacing: null, tool: 'mover', panel: null });
+    return;
+  }
+  const it = { ...newItem(type, Math.round(center.x), Math.round(center.y)), ...more };
   editFloor((f) => { f.items.push(it); });
   set({ selection: { type: 'item', id: it.id }, tool: 'mover', panel: null });
+}
+
+type Extras = { labels: Label; notes: Note; dims: Dim; lines: Line; areas: Area };
+export function addExtra<K extends keyof Extras>(key: K, value: Extras[K], pick = true) {
+  editFloor((f) => { ((f[key] ??= []) as Extras[K][]).push(value); });
+  const type = ({ labels: 'label', notes: 'note', dims: 'dim', lines: 'line', areas: 'area' } as const)[key];
+  if (pick) set({ tool: 'mover', selection: { type, id: value.id }, panel: null });
+}
+
+/** Móveis escolhidos: um só, vários ou o grupo do qual fazem parte. */
+export function selectedItems(s = get()): string[] {
+  const k = s.selection;
+  if (k?.type === 'many') return k.ids;
+  return k?.type === 'item' ? [k.id] : [];
+}
+/** Escolhe móveis, sempre levando o grupo inteiro. */
+export function pickItems(ids: string[]) {
+  const f = currentFloor(get()), groups = new Set(f.items.filter((i) => ids.includes(i.id) && i.group).map((i) => i.group));
+  const all = f.items.filter((i) => ids.includes(i.id) || (i.group && groups.has(i.group))).map((i) => i.id);
+  select(!all.length ? null : all.length === 1 ? { type: 'item', id: all[0] } : { type: 'many', id: 'many', ids: all });
+}
+export function toggleItem(id: string) {
+  const now = selectedItems();
+  const g = currentFloor(get()).items.find((i) => i.id === id)?.group;
+  const mates = currentFloor(get()).items.filter((i) => i.id === id || (g && i.group === g)).map((i) => i.id);
+  pickItems(now.includes(id) ? now.filter((k) => !mates.includes(k)) : [...now, ...mates]);
 }
 
 export function removeSelected() {
   const s = get().selection;
   if (!s) return;
-  if (s.type === 'room') return removeRoomNow(s.id, false);
+  if (s.type === 'room') { removeRoomNow(s.id, false); return; }
   editFloor((f) => {
-    if (s.type === 'item') f.items = f.items.filter((i) => i.id !== s.id);
+    if (s.type === 'item' || s.type === 'many') { const ids = new Set(selectedItems()); f.items = f.items.filter((i) => !ids.has(i.id)); }
     if (s.type === 'opening') f.openings = f.openings.filter((o) => o.id !== s.id);
+    if (s.type === 'label') f.labels = f.labels?.filter((o) => o.id !== s.id);
+    if (s.type === 'note') f.notes = f.notes?.filter((o) => o.id !== s.id);
+    if (s.type === 'dim') f.dims = f.dims?.filter((o) => o.id !== s.id);
+    if (s.type === 'line') f.lines = f.lines?.filter((o) => o.id !== s.id);
+    if (s.type === 'area') f.areas = f.areas?.filter((o) => o.id !== s.id);
     if (s.type === 'wall') {
-      f.walls = f.walls.filter((w) => w.id !== s.id);
-      f.openings = f.openings.filter((o) => o.wallId !== s.id);
+      const arc = f.walls.find((w) => w.id === s.id)?.arc;
+      const gone = new Set(f.walls.filter((w) => w.id === s.id || (arc && w.arc === arc)).map((w) => w.id));
+      f.walls = f.walls.filter((w) => !gone.has(w.id));
+      f.openings = f.openings.filter((o) => !gone.has(o.wallId));
     }
   }, s.type === 'wall');
   select(null);
@@ -118,28 +190,160 @@ export function removeRoomNow(id: string, withItems: boolean) {
   select(null);
 }
 
+/* ---------- Copiar e colar (vale entre andares e projetos) ---------- */
+
+interface Clip { items: Item[]; walls: Wall[]; openings: Opening[]; room?: Room; areas: Area[] }
+let clip: Clip | null = null;
+export const hasClip = () => !!clip;
+
+export function copySelected() {
+  const s = get().selection, f = get().project && currentFloor(get());
+  if (!s || !f) return false;
+  if (s.type === 'item' || s.type === 'many') clip = { items: f.items.filter((i) => selectedItems().includes(i.id)), walls: [], openings: [], areas: [] };
+  else if (s.type === 'area') clip = { items: [], walls: [], openings: [], areas: f.areas!.filter((a) => a.id === s.id) };
+  else if (s.type === 'room') {
+    const hit = roomFaces(f).find((k) => k.room.id === s.id);
+    if (!hit) return false;
+    const { poly } = hit.face, near = (p: Pt) => poly.some((a, i) => onto(p, a, poly[(i + 1) % poly.length]).d < 1);
+    const walls: Wall[] = [];
+    poly.forEach((a, i) => {
+      const b = poly[(i + 1) % poly.length], w = f.walls.find((k) => onto(lerp(a, b, 0.5), k.a, k.b).d < 1);
+      const { hidden, glass, height } = w ?? {};
+      walls.push({ id: uid(), a: { ...a }, b: { ...b }, thickness: w?.thickness ?? 15, hidden, glass, height });
+    });
+    const openings = f.openings.flatMap((o) => {
+      const w = f.walls.find((k) => k.id === o.wallId)!, c = lerp(w.a, w.b, o.t);
+      if (!near(c)) return [];
+      const to = walls.find((k) => onto(c, k.a, k.b).d < 1);
+      if (!to) return [];
+      const turned = (w.b.x - w.a.x) * (to.b.x - to.a.x) + (w.b.y - w.a.y) * (to.b.y - to.a.y) < 0;
+      return [{ ...o, wallId: to.id, t: onto(c, to.a, to.b).t, ...(turned ? { flipSide: !o.flipSide, flipHinge: !o.flipHinge } : {}) }];
+    });
+    clip = { items: itemsInRoom(f, hit.face), walls, openings, room: hit.room, areas: [] };
+  } else return false;
+  return true;
+}
+
+export function paste() {
+  if (!clip) return;
+  const c = structuredClone(clip), s = get();
+  const pts = [...c.items, ...c.walls.flatMap((w) => [w.a, w.b]), ...c.areas.flatMap((a) => a.pts)];
+  const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x)), y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
+  const f0 = currentFloor(s);
+  let by = { x: Math.round(s.center.x - (x0 + x1) / 2), y: Math.round(s.center.y - (y0 + y1) / 2) };
+  // Um cômodo copiado entra ao lado da casa, para não cortar os que já existem.
+  if (c.walls.length && f0.walls.length) by = { x: Math.round(Math.max(...f0.walls.flatMap((w) => [w.a.x, w.b.x])) + 100 - x0), y: 0 };
+  else if (Math.abs(by.x) + Math.abs(by.y) < 20) by = { x: 30, y: 30 };
+  const go = (p: Pt) => ({ x: p.x + by.x, y: p.y + by.y }), groups = new Map<string, string>();
+  const ids: string[] = [];
+  let room = '';
+  editFloor((f) => {
+    for (const i of c.items) {
+      const g = i.group && (groups.get(i.group) ?? groups.set(i.group, uid()).get(i.group)!);
+      const n = { ...i, ...go(i), id: uid(), group: g || undefined };
+      f.items.push(n); ids.push(n.id);
+    }
+    for (const a of c.areas) (f.areas ??= []).push({ ...a, id: uid(), pts: a.pts.map(go) });
+    if (!c.walls.length) return;
+    const old = new Set(f.rooms.map((r) => r.id));
+    for (const w of c.walls) {
+      const [id] = addWall(f, go(w.a), go(w.b), w.thickness, { hidden: w.hidden, glass: w.glass, height: w.height });
+      for (const o of c.openings) if (o.wallId === w.id && id) f.openings.push({ ...o, id: uid(), wallId: id });
+    }
+    syncRooms(f);
+    const r = f.rooms.find((k) => !old.has(k.id));
+    if (r && c.room) { Object.assign(r, { ...c.room, id: r.id, x: r.x, y: r.y, name: `${c.room.name} (cópia)` }); room = r.id; }
+  });
+  set({ tool: 'mover', panel: null });
+  if (room) select({ type: 'room', id: room }); else if (ids.length) pickItems(ids);
+}
+
 export function duplicateSelected() {
-  const s = get().selection;
-  if (s?.type !== 'item') return;
-  const src = currentFloor(get()).items.find((i) => i.id === s.id);
-  if (!src) return;
-  const copy = { ...src, id: uid(), x: src.x + 30, y: src.y + 30 };
-  editFloor((f) => { f.items.push(copy); });
-  select({ type: 'item', id: copy.id });
+  const old = clip, s = get();
+  if (!copySelected()) return;
+  if (s.selection?.type === 'room') { paste(); clip = old; return; }
+  const c = clip!;
+  clip = old;
+  const groups = new Map<string, string>(), ids: string[] = [];
+  editFloor((f) => {
+    for (const i of c.items) {
+      const n = { ...i, id: uid(), x: i.x + 30, y: i.y + 30, group: i.group && (groups.get(i.group) ?? groups.set(i.group, uid()).get(i.group)!) };
+      f.items.push(n); ids.push(n.id);
+    }
+    for (const a of c.areas) { const n = { ...a, id: uid(), pts: a.pts.map((p) => ({ x: p.x + 40, y: p.y + 40 })) }; f.areas!.push(n); }
+  });
+  if (ids.length) pickItems(ids); else select({ type: 'area', id: currentFloor(get()).areas!.at(-1)!.id });
 }
 
 export function rotateSelected(deg: number) {
+  const ids = selectedItems();
+  if (!ids.length) return;
+  editFloor((f) => {
+    const l = f.items.filter((k) => ids.includes(k.id));
+    const c = { x: l.reduce((a, i) => a + i.x, 0) / l.length, y: l.reduce((a, i) => a + i.y, 0) / l.length };
+    for (const i of l) {
+      const p = turn({ x: i.x - c.x, y: i.y - c.y }, deg);
+      i.x = c.x + p.x; i.y = c.y + p.y; i.rot = (i.rot + deg + 360) % 360;
+    }
+  });
+}
+export const editItems = (fn: (i: Item) => void) => { const ids = selectedItems(); editFloor((f) => f.items.filter((i) => ids.includes(i.id)).forEach(fn)); };
+
+let look: { of: string; item?: Pick<Item, 'color' | 'tint'>; room?: Partial<Room> } | null = null;
+export const hasLook = (of: 'item' | 'room') => look?.of === of;
+/** Copia só a aparência do que está escolhido, para colar em outro. */
+export function copyLook() {
+  const s = get().selection, f = currentFloor(get());
+  if (s?.type === 'item') { const i = f.items.find((k) => k.id === s.id)!; look = { of: 'item', item: { color: i.color, tint: i.tint } }; }
+  if (s?.type === 'room') { const { id: _i, x: _x, y: _y, name: _n, level: _l, noCeiling: _c, ...rest } = f.rooms.find((k) => k.id === s.id)!; look = { of: 'room', room: rest }; }
+}
+export function pasteLook() {
   const s = get().selection;
-  if (s?.type !== 'item') return;
-  editFloor((f) => { const i = f.items.find((k) => k.id === s.id); if (i) i.rot = (i.rot + deg + 360) % 360; });
+  if (look?.item && (s?.type === 'item' || s?.type === 'many')) editItems((i) => Object.assign(i, look!.item));
+  if (look?.room && s?.type === 'room') editFloor((f) => { Object.assign(f.rooms.find((k) => k.id === s.id)!, look!.room); });
+}
+
+/* ---------- Andares ---------- */
+
+const goTo = (id: string) => set({ floorId: id, selection: null });
+export function addBasement() {
+  const f = newFloor('Subsolo');
+  f.sub = true;
+  editProject((d) => { d.floors.unshift(f); });
+  goTo(f.id);
+}
+/** Copia o andar para cima dele, com ou sem os móveis. */
+export function copyFloor(id: string, withItems: boolean) {
+  const src = get().project!.floors.find((f) => f.id === id)!, f = structuredClone(src), ids = new Map<string, string>();
+  f.id = uid(); f.name = `${src.name} (cópia)`; f.sub = undefined; f.backdrop = undefined;
+  for (const w of f.walls) { const n = uid(); ids.set(w.id, n); w.id = n; }
+  for (const o of f.openings) { o.id = uid(); o.wallId = ids.get(o.wallId)!; }
+  f.items = f.items.filter((i) => withItems && !itemDef(i.type).stairs);
+  for (const l of [f.items, f.rooms, f.labels ?? [], f.notes ?? [], f.dims ?? [], f.lines ?? [], f.areas ?? []]) for (const k of l) k.id = uid();
+  f.areas = f.areas?.filter((a) => a.kind === 'vao' || a.kind === 'laje' || a.kind === 'marca');
+  editProject((d) => {
+    const at = d.floors.findIndex((k) => k.id === id);
+    delete d.floors[at].roof;
+    d.floors.splice(src.sub ? d.floors.filter((k) => k.sub).length : at + 1, 0, f);
+  });
+  goTo(f.id);
+}
+export function moveFloor(id: string, by: 1 | -1) {
+  editProject((d) => {
+    const i = d.floors.findIndex((f) => f.id === id), j = i + by;
+    if (!d.floors[j] || !!d.floors[j].sub !== !!d.floors[i].sub) return;
+    [d.floors[i], d.floors[j]] = [d.floors[j], d.floors[i]];
+  });
 }
 
 export function addFloor() {
   const p = get().project!;
   const base = p.floors.at(-1)!;
-  const f = newFloor(`${p.floors.length}º andar`);
+  const f = newFloor(`${p.floors.filter((k) => !k.sub).length}º andar`);
   f.exteriorColor = base.exteriorColor;
-  editProject((d) => { d.floors.push(f); });
+  // O telhado sobe junto com o último andar.
+  f.roof = base.roof;
+  editProject((d) => { delete d.floors.at(-1)!.roof; d.floors.push(f); });
   set({ floorId: f.id, selection: null });
 }
 

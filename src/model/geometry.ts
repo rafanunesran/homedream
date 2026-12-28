@@ -255,7 +255,7 @@ export function clampOpening(o: Opening, wall: Wall) {
 }
 
 /** Cria a parede ab, pulando os trechos que já têm parede. Devolve os ids criados. */
-export function addWall(floor: Floor, a: Pt, b: Pt, thickness: number): string[] {
+export function addWall(floor: Floor, a: Pt, b: Pt, thickness: number, look: Partial<Wall> = {}): string[] {
   const len = dist(a, b);
   if (len < 5) return [];
   const d = unit(a, b);
@@ -270,7 +270,7 @@ export function addWall(floor: Floor, a: Pt, b: Pt, thickness: number): string[]
   }
   return free.map(([f0, f1]) => {
     const at = (s: number) => (s === 0 ? { ...a } : s === len ? { ...b } : { x: a.x + d.x * s, y: a.y + d.y * s });
-    const w = { id: uid(), a: at(f0), b: at(f1), thickness };
+    const w: Wall = { ...look, id: uid(), a: at(f0), b: at(f1), thickness };
     floor.walls.push(w);
     return w.id;
   });
