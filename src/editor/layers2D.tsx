@@ -20,7 +20,7 @@ export const centerOf = (l: Pt[]): Pt => ({ x: l.reduce((a, p) => a + p.x, 0) / 
 
 export function BackdropLayer({ b }: { b: Backdrop }) {
   if (b.hidden || !b.src.startsWith('data:image/')) return null;
-  return <image href={b.src} width={b.pw} height={b.ph} opacity={b.opacity} transform={`translate(${b.x} ${b.y}) rotate(${b.rot}) scale(${b.scale}) translate(${-b.pw / 2} ${-b.ph / 2})`} />;
+  return <image href={b.src} width={b.pw} height={b.ph} opacity={b.opacity} transform={`translate(${b.x} ${b.y}) rotate(${b.rot}) scale(${b.flip ? -b.scale : b.scale} ${b.scale}) translate(${-b.pw / 2} ${-b.ph / 2})`} />;
 }
 
 /** Trama das paredes novas em uma reforma. */

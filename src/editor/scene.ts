@@ -90,6 +90,8 @@ export class HouseScene {
     });
     on(window, 'keyup', (e) => { this.keys.delete(e.key.toLowerCase()); });
     on(window, 'homedream:3d' as keyof HTMLElementEventMap, () => { this.renderer.shadowMap.needsUpdate = true; this.draw(); });
+    // O celular pode tomar a memória do 3D com o app em segundo plano; na volta, desenha de novo.
+    on(canvas, 'webglcontextrestored' as keyof HTMLElementEventMap, () => { this.renderer.shadowMap.needsUpdate = true; this.draw(); });
     on(window, 'blur', () => { this.keys.clear(); });
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(canvas.parentElement!);
@@ -312,8 +314,10 @@ export class HouseScene {
 
   private cast(e: PointerEvent, objs: THREE.Object3D[]) {
     const r = this.canvas.getBoundingClientRect();
-    this.ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
-    return this.ray.intersectObjects(objs, true);
+    this.ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.eye(this.camera.aspect));
+    // O raio também acerta o que está escondido (forro, telhado) ou cortado; isso não conta como toque.
+    const seen = (o: THREE.Object3D | null): boolean => !o || (o.visible && seen(o.parent));
+    return this.ray.intersectObjects(objs, true).filter((h) => seen(h.object) && this.renderer.clippingPlanes.every((k) => k.distanceToPoint(h.point) >= 0));
   }
   private onFloor(e: PointerEvent, h: number): Pt | null {
     this.cast(e, []);
@@ -483,6 +487,7 @@ export class HouseScene {
     } else { this.orbit.target.copy(t); this.orbit.update(); }
     this.draw();
   }
+  get fov() { return this.camera.fov; }
   setFov(v: number) { this.camera.fov = v; this.camera.updateProjectionMatrix(); this.draw(); }
 
   private async offscreen<T>(w: number, h: number, fn: () => Promise<T>): Promise<T> {

@@ -45,7 +45,7 @@ function ShotView() {
   const can = !!navigator.canShare?.({ files: [new File([shot.blob], file, { type: shot.blob.type })] });
   return (
     <Dialog title={shot.name} big onClose={close}>
-      <div className="shot"><Media s={shot} big /></div>
+      <div className="shot"><Media key={shot.id} s={shot} big /></div>
       <p className="quiet">{kept ? 'Guardada na galeria deste aparelho.' : 'Não coube na galeria deste aparelho. Baixe para não perder.'}{shot.name === 'Foto 360°' ? ' Abra em um visualizador de fotos 360° para olhar em volta.' : ''}</p>
       <div className="row wrap">
         <button className="btn" onClick={async () => { await dropBlob('fotos', shot.id).catch(() => undefined); close(); }}><Trash2 size={17} />Excluir</button>

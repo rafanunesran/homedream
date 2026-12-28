@@ -5,6 +5,7 @@ import { shoot } from '../ui/shots';
 import { MiniMap } from './MiniMap';
 import { setLook, stage, useLook } from './look';
 import { HouseScene } from './scene';
+import { settle } from '../ui/settle';
 
 export default function View3D() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -35,10 +36,19 @@ export default function View3D() {
         onWalk: (me) => setLook({ me }),
       });
     } catch { setFailed(true); return; }
-    return () => { endGesture(); stage.scene?.dispose(); stage.scene = null; setLook({ walking: false, me: null, go: null, job: null }); };
+    const el = canvas.current!;
+    el.addEventListener('pointerdown', settle, { capture: true });
+    return () => { el.removeEventListener('pointerdown', settle, { capture: true }); endGesture(); stage.scene?.dispose(); stage.scene = null; setLook({ walking: false, me: null, go: null, job: null }); };
   }, []);
 
-  useEffect(() => { stage.scene?.walk(walking); if (!walking) setLook({ me: null }); }, [walking]);
+  const walked = useRef(walking);
+  useEffect(() => {
+    stage.scene?.walk(walking);
+    if (!walking) setLook({ me: null });
+    // Entrar e sair do passeio troca a lente; o controle de zoom acompanha.
+    if (walked.current !== walking && !useLook.getState().go && stage.scene) setLook({ fov: stage.scene.fov });
+    walked.current = walking;
+  }, [walking]);
   useEffect(() => { stage.scene?.update(project, floorId, selection?.type === 'item' ? selection.id : null, shown); }, [project, floorId, selection, shown, walking]);
   useEffect(() => { stage.scene?.setFov(fov); }, [fov]);
   useEffect(() => { if (go) { stage.scene?.goCam(go); setLook({ go: null }); } }, [go]);

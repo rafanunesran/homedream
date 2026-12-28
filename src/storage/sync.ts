@@ -102,6 +102,8 @@ export function saveProject(p: Project) {
 export async function deleteProject(id: string) {
   const s = loadLocal(id);
   const user = me();
+  // Sem internet o Firestore ficaria esperando para sempre.
+  if (s?.synced && user && !navigator.onLine) throw new Error('sem internet');
   if (s?.synced && user) await (await cloud()).deleteCloudProject(user, id);
   removeLocal(id);
   refresh();

@@ -139,7 +139,7 @@ export type RoofExtraKind = 'janela' | 'lucarna' | 'chamine' | 'solar';
 export interface RoofExtra { id: string; kind: RoofExtraKind; x: number; y: number; w: number; d: number; h: number }
 export interface Roof { kind: RoofKind; pitch: number; over: number; color: string; turn: boolean; extras?: RoofExtra[]; /** Platibanda: mureta em volta do telhado. */ parapet?: number }
 /** Imagem de fundo para desenhar por cima. `scale` = cm por pixel. */
-export interface Backdrop { src: string; pw: number; ph: number; x: number; y: number; scale: number; rot: number; opacity: number; hidden?: boolean }
+export interface Backdrop { src: string; pw: number; ph: number; x: number; y: number; scale: number; rot: number; opacity: number; hidden?: boolean; /** Espelhada junto com a planta. */ flip?: boolean }
 
 export interface Floor {
   id: string;

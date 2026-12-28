@@ -114,7 +114,13 @@ export function transformFloor(f: Floor, how: 'girar' | 'espelhar', c: Pt) {
   f.rooms.forEach(at); f.labels?.forEach(at); f.notes?.forEach(at);
   for (const k of [...(f.lines ?? []), ...(f.areas ?? [])]) k.pts = k.pts.map(go);
   for (const d of f.dims ?? []) { d.a = go(d.a); d.b = go(d.b); if (how === 'espelhar') d.off = -d.off; }
+  f.roof?.extras?.forEach(at);
   if (f.roof && how === 'girar') f.roof.turn = !f.roof.turn;
+  if (f.backdrop) {
+    at(f.backdrop);
+    if (how === 'girar') f.backdrop.rot = (f.backdrop.rot + 90) % 360;
+    else { f.backdrop.rot = (360 - f.backdrop.rot) % 360; f.backdrop.flip = !f.backdrop.flip; }
+  }
 }
 
 /** Troca uma parede reta por trechos que formam um arco com a flecha dada (cm). Zero volta a ser reta. */

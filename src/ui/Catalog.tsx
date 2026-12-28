@@ -79,7 +79,8 @@ export function Catalog() {
   const view = useEditor((s) => s.view);
   const close = () => useEditor.setState({ panel: null, replacing: null });
   const [chip, setChip] = useState('');
-  const find = plain(q.trim());
+  // Muita gente escreve cobogó como "cogobó" ou "cogogó".
+  const find = plain(q.trim()).replace(/\bco[bg]o[bg]o/g, 'cobogo');
   // Cada palavra da busca precisa aparecer; "de", "e" e plurais simples não atrapalham.
   const words = find.split(/\s+/).filter((w, _, l) => w.length > 2 || l.length === 1).map((w) => (w.length > 4 ? w.replace(/s$/, '') : w));
   const has = (...t: (string | undefined)[]) => { const s = plain(t.join(' ')); return words.every((w) => s.includes(w)); };

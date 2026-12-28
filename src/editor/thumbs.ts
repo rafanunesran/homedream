@@ -26,6 +26,7 @@ function open() {
 }
 
 function draw(o: THREE.Object3D, from: THREE.Vector3) {
+  if (studio?.renderer.getContext().isContextLost()) studio = null;
   studio ??= open();
   const { renderer, scene, camera } = studio;
   scene.add(o);
@@ -46,6 +47,7 @@ function draw(o: THREE.Object3D, from: THREE.Vector3) {
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
   scene.remove(o);
+  if (renderer.getContext().isContextLost()) throw new Error('3D interrompido');
   return renderer.domElement.toDataURL('image/webp', 0.85);
 }
 
