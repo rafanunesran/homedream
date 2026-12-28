@@ -1,7 +1,7 @@
 /** Monta as malhas da casa: paredes, aberturas, pisos, telhado, áreas externas e móveis. */
 import * as THREE from 'three';
 import type { Area, Cobogo, Floor, FloorMaterial, Item, Line, Opening, Pt, Room, Sun, Wall, WallMaterial } from '../model/types';
-import { detectFaces, inFace, inside, lerp, onBody, project as onto, unit, wallLen, wallShape, type Face } from '../model/geometry';
+import { detectFaces, inFace, inside, lerp, onBody, SLAB, project as onto, unit, wallLen, wallShape, type Face } from '../model/geometry';
 import { AREAS, itemDef, partsOf, type Part } from '../model/catalog';
 import { cobogoGrid, COBOGO_COLORS, COBOGOS, type XY } from '../model/cobogo';
 import { openness, styleOf, type Style } from '../model/openings';
@@ -11,10 +11,11 @@ import { corners } from '../model/arrange';
 import { floorCanvas, TILE_CM, wallCanvas } from '../model/textures';
 import { getBlob } from '../storage/blobs';
 import { buildEarthTube } from './earthTube3d';
+import type { TubeHeights } from '../model/earthTube';
 import { partColor } from './ItemSymbol';
 
 export const M = 0.01;
-export const SLAB = 15;
+export { SLAB };
 export type Rooms = { room: Room; face: Face }[];
 export type WallMode = 'cheias' | 'baixas' | 'auto' | 'raiox';
 
@@ -736,10 +737,10 @@ function buildLine(l: Line) {
   });
   return g;
 }
-export function buildOutside(floor: Floor) {
+export function buildOutside(floor: Floor, tubes: Record<string, TubeHeights> = {}) {
   const g = new THREE.Group();
   for (const a of floor.areas ?? []) g.add(buildArea(a));
-  for (const l of floor.lines ?? []) g.add(l.kind === 'canadense' ? buildEarthTube(l) : buildLine(l));
+  for (const l of floor.lines ?? []) g.add(l.kind === 'canadense' ? buildEarthTube(l, tubes[l.id]) : buildLine(l));
   return g;
 }
 

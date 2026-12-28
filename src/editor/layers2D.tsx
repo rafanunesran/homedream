@@ -59,8 +59,18 @@ export function AreaShape({ a, theme, on, px, names = true }: { a: Area; theme: 
   );
 }
 
+/** Cor da saída de ar quente. */
+export const HOT = '#c8552b';
+/** Duto que sobe pelos andares: círculo com a seta do ar. */
+export function DuctMark({ p, text, color, theme, px, down }: { p: Pt; text: string; color: string; theme: Theme; px: number; down?: boolean }) {
+  const c = theme.mono?.stroke ?? color;
+  return <g fill="none" stroke={c}><circle cx={p.x} cy={p.y} r={18} fill={theme.room} strokeWidth={2.4} /><circle cx={p.x} cy={p.y} r={12} strokeWidth={1.2} />
+    <path d={down ? `M${p.x} ${p.y - 9}V${p.y + 8}m-6 -6l6 6l6 -6` : `M${p.x} ${p.y + 9}V${p.y - 8}m-6 6l6 -6l6 6`} strokeWidth={2.2} strokeLinejoin="round" />
+    <text x={p.x} y={p.y + Math.max(34, 24 * px)} textAnchor="middle" fontSize={11 * px} fontWeight={600} fill={c} stroke={theme.room} strokeWidth={3 * px} paintOrder="stroke">{text}</text></g>;
+}
+
 /** Poço canadense na planta: entrada de ar lá fora, tubo enterrado, caixa de condensado e ponto no cômodo. */
-function EarthTube({ l, theme, on, px }: { l: Line; theme: Theme; on?: boolean; px: number }) {
+function EarthTube({ l, theme, on, px, vent }: { l: Line; theme: Theme; on?: boolean; px: number; vent?: Pt | null }) {
   const color = theme.mono?.stroke ?? (on ? theme.mark : l.color), d = pathD(l.pts), a = l.pts[0], z = l.pts.at(-1)!, box = along(l.pts, 0.8), wide = Math.max(l.w * (l.tubes ?? 1), 10);
   const u = l.pts.length > 1 ? unit(l.pts.at(-2)!, z) : { x: 1, y: 0 }, turn = (Math.atan2(u.y, u.x) * 180) / Math.PI;
   const tag = (p: Pt, dy: number, s: string) => <text x={p.x} y={p.y + dy} textAnchor="middle" fontSize={11 * px} fontWeight={600} fill={color} stroke={theme.room} strokeWidth={3 * px} paintOrder="stroke">{s}</text>;
@@ -72,13 +82,14 @@ function EarthTube({ l, theme, on, px }: { l: Line; theme: Theme; on?: boolean; 
       <circle cx={a.x} cy={a.y} r={22} fill={theme.room} strokeWidth={2.4} /><path d={`M${a.x} ${a.y - 13}V${a.y + 11}m-8 -8l8 8l8 -8`} strokeWidth={2.4} />
       <rect x={box.x - 15} y={box.y - 15} width={30} height={30} fill={theme.room} strokeWidth={2} /><path d={`M${box.x - 15} ${box.y - 15}l30 30m0 -30l-30 30`} strokeWidth={1.2} />
       <g transform={`translate(${z.x} ${z.y}) rotate(${turn - 90})`}><rect x={-25} y={-13} width={50} height={26} fill={theme.room} strokeWidth={2.4} /><path d="M-17 -5H17M-17 0H17M-17 5H17M-12 18v14m-4 -5l4 5l4 -5M12 18v14m-4 -5l4 5l4 -5" strokeWidth={1.6} /></g>
-      <g stroke="none">{tag(a, -Math.max(28, 17 * px), 'Entrada de ar')}{tag(z, Math.max(46, 25 * px), 'Ponto canadense')}{tag(along(l.pts, 0.45), -14 * px - wide / 2, `Ø ${Math.round(l.w)} cm, a ${meters(l.h)}`)}</g>
+      <g stroke="none">{tag(a, -Math.max(28, 17 * px), l.high ? 'Entrada de ar, acima do telhado' : 'Entrada de ar')}{tag(z, Math.max(46, 25 * px), 'Ponto canadense')}{tag(along(l.pts, 0.45), -14 * px - wide / 2, `Ø ${Math.round(l.w)} cm, a ${meters(l.h)}`)}</g>
+      {vent && <DuctMark p={vent} text="Saída de ar" color={on ? theme.mark : HOT} theme={theme} px={px} />}
     </g>
   );
 }
 
-export function LineShape({ l, theme, on, px }: { l: Line; theme: Theme; on?: boolean; px: number }) {
-  if (l.kind === 'canadense') return <EarthTube l={l} theme={theme} on={on} px={px} />;
+export function LineShape({ l, theme, on, px, vent }: { l: Line; theme: Theme; on?: boolean; px: number; vent?: Pt | null }) {
+  if (l.kind === 'canadense') return <EarthTube l={l} theme={theme} on={on} px={px} vent={vent} />;
   const color = theme.mono?.stroke ?? l.color, d = pathD(l.pts), solid = l.kind === 'muro' || l.kind === 'cercaViva';
   return (
     <g fill="none" strokeLinejoin={l.kind === 'cercaViva' ? 'round' : 'miter'} strokeLinecap={l.kind === 'cercaViva' ? 'round' : 'butt'}>

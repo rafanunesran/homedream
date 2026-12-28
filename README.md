@@ -36,6 +36,7 @@ Um andar novo nasce das paredes do andar de baixo (`src/model/newFloor.ts`): con
 - Cozinha planejada: `src/model/kitchen.ts` (módulos, encaixe na parede, em linha ou em L) e `src/ui/Kitchen.tsx`. Cada módulo é um móvel com o campo `mod`, todos no mesmo grupo.
 - Forro: `src/model/soffit.ts`. Conferência da planta: `src/model/check.ts`. Repetir, objetos, tarefas e quadro de ideias: `src/ui/Extras.tsx`.
 - Simulação estrutural: `src/model/plate.ts` (laje por elementos finitos), `src/model/structure.ts` (pesos, apoios, limites e textos dos problemas), `src/ui/Structure.tsx` (mapa e lista) e `src/editor/Stress3D.tsx` (lajes deformadas em 3D). É estimativa: supõe concreto de 25 MPa, laje maciça e bloco comum, e nunca deve dizer que a casa é segura.
+- Dutos do poço canadense: `tubeHeights` em `src/model/earthTube.ts` leva a saída (e, se pedido, a captação) até passar do telhado do último andar.
 - Modelos de portas e janelas: `src/model/openings.ts`. Cobogós: `src/model/cobogo.ts`. Poço canadense: `src/model/earthTube.ts` (contas, só estimativa) e `src/editor/earthTube3d.ts`. Miniaturas 3D do catálogo: `src/editor/thumbs.ts`.
 - Fundo em PDF e DXF: `src/ui/planFile.ts` e `src/model/dxfIn.ts`. O leitor de PDF (pdf.js) só é baixado quando alguém abre um PDF.
 - Realidade aumentada: `ar()` em `scene.ts`, por WebXR. O botão só aparece em aparelhos compatíveis.

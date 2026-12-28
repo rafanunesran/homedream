@@ -113,6 +113,7 @@ export function transformFloor(f: Floor, how: 'girar' | 'espelhar', c: Pt) {
   }
   f.rooms.forEach(at); f.labels?.forEach(at); f.notes?.forEach(at);
   for (const k of [...(f.lines ?? []), ...(f.areas ?? [])]) k.pts = k.pts.map(go);
+  for (const k of f.lines ?? []) if (k.vent) k.vent = go(k.vent);
   for (const d of f.dims ?? []) { d.a = go(d.a); d.b = go(d.b); if (how === 'espelhar') d.off = -d.off; }
   f.roof?.extras?.forEach(at);
   if (f.roof && how === 'girar') f.roof.turn = !f.roof.turn;

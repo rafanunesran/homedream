@@ -122,6 +122,10 @@ export interface Line {
   id: string; pts: Pt[]; kind: LineKind; color: string; w: number; h: number;
   /** Só no poço canadense, em que `w` é o diâmetro do tubo e `h` a profundidade: número de tubos, ar de fora e média do ano em °C. */
   tubes?: number; air?: number; ground?: number;
+  /** Captação levada por um duto até acima do telhado. Sem isto, fica perto do chão. */
+  high?: boolean;
+  /** Saída de ar quente pelo telhado: ponto escolhido, `null` sem saída, vazio quando o app escolhe o lugar. */
+  vent?: Pt | null;
   /** Não mostrar o tubo enterrado no 3D. */
   buried?: boolean;
 }
