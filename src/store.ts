@@ -66,11 +66,21 @@ export function editQuiet(fn: (p: Project) => void) {
 }
 export const setPrefs = (v: Partial<Prefs>) => editQuiet((p) => { p.prefs = { ...p.prefs, ...v }; });
 
-export function openProject(project: Project) {
+export function openProject(saved: Project) {
+  // Projetos antigos podem ter o telhado preso num andar que deixou de ser o último.
+  const project = produce(saved, (d) => { roofOnTop(d); });
   setUnits(prefsOf(project).units);
   set({ project, floorId: project.floors[0].id, view: '2d', tool: 'mover', selection: null, panel: null, past: [], future: [], gesture: null });
 }
 export const closeProject = () => set({ project: null, selection: null, panel: null, past: [], future: [], gesture: null });
+
+/** Campo que está disparando a mudança agora, e o último passo de desfazer que ele abriu. */
+let field: EventTarget | null = null;
+let burst: { field: EventTarget; base: Project; at: number } | null = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('input', (e) => { field = e.target; }, true);
+  window.addEventListener('input', () => { field = null; });
+}
 
 /** Altera o projeto. Dentro de um gesto (arrastar), tudo vira um único passo de desfazer. */
 export function editProject(fn: (p: Project) => void) {
@@ -79,7 +89,12 @@ export function editProject(fn: (p: Project) => void) {
   const next = produce(project, (d) => { fn(d); });
   if (next === project) return;
   const stamped = { ...next, updatedAt: Date.now() };
-  set(gesture ? { project: stamped } : { project: stamped, past: [...past, project].slice(-LIMIT), future: [] });
+  if (gesture) { set({ project: stamped }); return; }
+  // Digitar um nome ou correr um controle dispara dezenas de mudanças seguidas: valem um passo só.
+  const now = Date.now(), again = field && burst && burst.field === field && now - burst.at < 1500 && past.at(-1) === burst.base;
+  const base = again ? burst!.base : project;
+  burst = field ? { field, base, at: now } : null;
+  set(again ? { project: stamped, future: [] } : { project: stamped, past: [...past, base].slice(-LIMIT), future: [] });
 }
 
 export function editFloor(fn: (f: Floor) => void, walls = false) {
@@ -213,8 +228,13 @@ export function copySelected() {
     const walls: Wall[] = [];
     poly.forEach((a, i) => {
       const b = poly[(i + 1) % poly.length], w = f.walls.find((k) => onto(lerp(a, b, 0.5), k.a, k.b).d < 1);
-      const { hidden, glass, cobogo, height } = w ?? {};
-      walls.push({ id: uid(), a: { ...a }, b: { ...b }, thickness: w?.thickness ?? 15, hidden, glass, cobogo, height });
+      const { id: _i, a: _a, b: _b, arc: _r, ...look } = w ?? { id: '', a, b, thickness: 15 };
+      // A cópia anda em volta do cômodo; se a parede ia no sentido contrário, os lados trocam.
+      if (w && (w.b.x - w.a.x) * (b.x - a.x) + (w.b.y - w.a.y) * (b.y - a.y) < 0) {
+        [look.colorA, look.colorB] = [look.colorB, look.colorA];
+        if (look.heightB !== undefined) [look.height, look.heightB] = [look.heightB, look.height];
+      }
+      walls.push({ ...look, id: uid(), a: { ...a }, b: { ...b } });
     });
     const openings = f.openings.flatMap((o) => {
       const w = f.walls.find((k) => k.id === o.wallId)!, c = lerp(w.a, w.b, o.t);
@@ -252,7 +272,8 @@ export function paste() {
     if (!c.walls.length) return;
     const old = new Set(f.rooms.map((r) => r.id));
     for (const w of c.walls) {
-      const [id] = addWall(f, go(w.a), go(w.b), w.thickness, { hidden: w.hidden, glass: w.glass, cobogo: w.cobogo, height: w.height });
+      const { id: _i, a: _a, b: _b, thickness, ...look } = w;
+      const [id] = addWall(f, go(w.a), go(w.b), thickness, look);
       for (const o of c.openings) if (o.wallId === w.id && id) f.openings.push({ ...o, id: uid(), wallId: id });
     }
     syncRooms(f);
@@ -333,11 +354,19 @@ export function copyFloor(id: string, withItems: boolean) {
   });
   goTo(f.id);
 }
+/** O telhado é um só e fica sempre no último andar, seja ele qual for. */
+function roofOnTop(d: Project) {
+  const from = d.floors.find((f) => f.roof), top = d.floors.at(-1)!;
+  if (!from || from === top) return;
+  top.roof = from.roof;
+  delete from.roof;
+}
 export function moveFloor(id: string, by: 1 | -1) {
   editProject((d) => {
     const i = d.floors.findIndex((f) => f.id === id), j = i + by;
     if (!d.floors[j] || !!d.floors[j].sub !== !!d.floors[i].sub) return;
     [d.floors[i], d.floors[j]] = [d.floors[j], d.floors[i]];
+    roofOnTop(d);
   });
 }
 
@@ -355,6 +384,11 @@ export function addFloor(f: Floor) {
 
 export function removeFloor(id: string) {
   if (get().project!.floors.length < 2) return;
-  editProject((d) => { d.floors = d.floors.filter((f) => f.id !== id); });
-  set({ floorId: get().project!.floors[0].id, selection: null });
+  const at = get().project!.floors.findIndex((f) => f.id === id);
+  editProject((d) => {
+    const [gone] = d.floors.splice(at, 1), top = d.floors.at(-1)!;
+    if (gone.roof && !top.sub) top.roof = gone.roof;
+  });
+  const left = get().project!.floors;
+  set({ floorId: left[Math.min(at, left.length - 1)].id, selection: null });
 }

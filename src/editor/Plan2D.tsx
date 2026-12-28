@@ -16,6 +16,7 @@ import { meters, sqm } from '../ui/format';
 import { ItemSymbol, soften } from './ItemSymbol';
 import { DrawBar } from './DrawBar';
 import { AreaPatterns, WallHatch, wallLook, AreaShape, BackdropLayer, Compass, DimShape, dimEnds, hitArea, hitExtra, LabelShape, LineShape, newLine, NotePins, RoofMarks, SoffitMarks } from './layers2D';
+import { settle } from '../ui/settle';
 import { RED, THEMES, type Theme } from './theme';
 
 interface View { x: number; y: number; k: number }
@@ -201,7 +202,8 @@ export function Plan2D() {
     const hold = (e: TouchEvent) => e.preventDefault();
     el.addEventListener('wheel', wheel, { passive: false });
     el.addEventListener('touchstart', hold, { passive: false });
-    return () => { el.removeEventListener('wheel', wheel); el.removeEventListener('touchstart', hold); };
+    el.addEventListener('pointerdown', settle, { capture: true });
+    return () => { el.removeEventListener('pointerdown', settle, { capture: true }); el.removeEventListener('wheel', wheel); el.removeEventListener('touchstart', hold); };
   }, []);
 
   const shapes = useMemo(() => floor.walls.map((w) => ({ w, s: wallShape(w, floor.walls) })), [floor.walls]);
@@ -239,6 +241,9 @@ export function Plan2D() {
 
   /** Canto da frente do móvel, usado para mudar o tamanho. */
   const sizeAt = (i: Item): Pt => corners(i)[2];
+
+  /** A alça só vale se o toque está mais perto dela do que do meio do móvel, senão um móvel pequeno nunca seria arrastado. */
+  const grab = (p: Pt, i: Item, at: Pt, reach: number) => dist(p, at) < px(reach) && dist(p, at) < dist(p, i);
 
   function pick(p: Pt, touch: boolean): Selection {
     const pad = px(touch ? 14 : 7);
@@ -325,9 +330,9 @@ export function Plan2D() {
       return;
     }
     const still = (i?: Item) => !!i?.locked || prefs.lockItems;
-    if (selItem && !still(selItem) && dist(p, sizeAt(selItem)) < px(touch ? 20 : 10)) { drag.current = { kind: 'size', id: selItem.id, fixed: corners(selItem)[0] }; beginGesture(); return; }
+    if (selItem && !still(selItem) && grab(p, selItem, sizeAt(selItem), touch ? 20 : 10)) { drag.current = { kind: 'size', id: selItem.id, fixed: corners(selItem)[0] }; beginGesture(); return; }
 
-    if (selItem && !still(selItem) && dist(p, handleAt(selItem)) < px(touch ? 24 : 13)) { drag.current = { kind: 'turn', id: selItem.id }; beginGesture(); return; }
+    if (selItem && !still(selItem) && grab(p, selItem, handleAt(selItem), touch ? 24 : 13)) { drag.current = { kind: 'turn', id: selItem.id }; beginGesture(); return; }
     if (grip && !prefs.lockWalls) for (const c of [grip.a, grip.b]) if (dist(p, c) < px(touch ? 22 : 11)) { drag.current = { kind: 'corner', at: { ...c } }; beginGesture(); return; }
     const hit = pick(p, touch);
     const tap = () => (hit?.type === 'item' ? pickItems([hit.id]) : select(hit));

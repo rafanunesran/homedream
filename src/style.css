@@ -48,7 +48,7 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .card .open { display: grid; gap: 2px; width: 100%; padding: 0 14px 14px; border: 0; border-radius: 12px; background: none; text-align: left; }
 .card .open b { font-size: 17px; margin-top: 10px; padding-right: 118px; overflow-wrap: anywhere; }
 .card small { display: flex; gap: 12px; } .card small span { display: inline-flex; gap: 4px; align-items: center; }
-.card .open .thumb { height: 190px; width: calc(100% + 28px); margin: 0 -14px; padding: 12px; background: #e6ecf0; border-radius: 11px 11px 0 0; }
+.card .open .thumb { height: 190px; width: calc(100% + 28px); max-width: none; margin: 0 -14px; padding: 12px; background: #e6ecf0; border-radius: 11px 11px 0 0; }
 .card .acts { position: absolute; right: 6px; top: 194px; display: flex; }
 .card .acts button { width: 38px; height: 42px; border: 0; background: none; color: var(--quiet); border-radius: 8px; }
 .card .acts button:hover { background: var(--paper); color: var(--ink); }
