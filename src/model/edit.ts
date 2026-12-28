@@ -262,9 +262,9 @@ export function moveRoom(floor: Floor, id: string, by: Pt): boolean {
   const inner = innerWalls(floor, face, true);
 
   const looks = sides.map((s) => {
-    const { colorA, colorB, height, heightB, hidden, glass } = s.wall ?? ({} as Partial<Wall>);
+    const { colorA, colorB, height, heightB, hidden, glass, cobogo } = s.wall ?? ({} as Partial<Wall>);
     const turned = !!s.wall && dot(unit(s.wall.a, s.wall.b), unit(s.a, s.b)) < 0;
-    return { ...s, look: { hidden, glass, ...(turned ? { colorA: colorB, colorB: colorA, height: heightB ?? height, heightB: heightB === undefined ? undefined : height } : { colorA, colorB, height, heightB }) } };
+    return { ...s, look: { hidden, glass, cobogo, ...(turned ? { colorA: colorB, colorB: colorA, height: heightB ?? height, heightB: heightB === undefined ? undefined : height } : { colorA, colorB, height, heightB }) } };
   });
   const doors: { o: Opening; at: Pt; dir: Pt }[] = [];
   for (const s of sides) {

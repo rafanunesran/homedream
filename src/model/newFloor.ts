@@ -103,7 +103,7 @@ export function floorAbove(base: Floor, { name, roomIds, partitions, setback }: 
     const chosen = roomFaces(base).filter(({ room }) => roomIds.includes(room.id));
     const holds = (poly: Pt[], p: Pt) => inside(p, poly) || poly.some((a, i) => project(p, a, poly[(i + 1) % poly.length]).d < 1);
     // Meias paredes e pedaços soltos dentro dos cômodos.
-    for (const w of base.walls) if (chosen.some(({ face }) => holds(face.poly, w.a) && holds(face.poly, w.b) && holds(face.poly, lerp(w.a, w.b, 0.5)))) addWall(f, w.a, w.b, w.thickness, { hidden: w.hidden, glass: w.glass, height: w.height, heightB: w.heightB });
+    for (const w of base.walls) if (chosen.some(({ face }) => holds(face.poly, w.a) && holds(face.poly, w.b) && holds(face.poly, lerp(w.a, w.b, 0.5)))) addWall(f, w.a, w.b, w.thickness, { hidden: w.hidden, glass: w.glass, cobogo: w.cobogo, height: w.height, heightB: w.heightB });
     f.rooms = chosen.map(({ room }) => ({ ...room, id: uid() }));
     bringOpenings(base, f, outer);
   }

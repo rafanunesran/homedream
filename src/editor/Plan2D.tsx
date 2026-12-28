@@ -6,12 +6,14 @@ import {
 } from '../model/geometry';
 import { dragSide, moveRoom, roomSides, snapMove, type Side } from '../model/edit';
 import { AREAS, itemDef } from '../model/catalog';
+import { cobogoGrid, COBOGO_COLORS } from '../model/cobogo';
+import { styleOf } from '../model/openings';
 import { newOpening } from '../model/templates';
 import { floorUrl, TILE_CM } from '../model/textures';
 import { clearance, corners } from '../model/arrange';
 import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, pickItems, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
 import { meters, sqm } from '../ui/format';
-import { ItemSymbol } from './ItemSymbol';
+import { ItemSymbol, soften } from './ItemSymbol';
 import { DrawBar } from './DrawBar';
 import { AreaPatterns, AreaShape, BackdropLayer, Compass, DimShape, dimEnds, hitArea, hitExtra, LabelShape, LineShape, newLine, NotePins } from './layers2D';
 import { RED, THEMES, type Theme } from './theme';
@@ -48,16 +50,23 @@ export function floorBounds(floor: Floor) {
   return { x0: Math.min(...p.map((q) => q.x)), y0: Math.min(...p.map((q) => q.y)), x1: Math.max(...p.map((q) => q.x)), y1: Math.max(...p.map((q) => q.y)) };
 }
 
+/** Parede vazada vista de cima: um traço por peça. */
+export function CobogoMarks({ w, color }: { w: Wall; color: string }) {
+  const L = wallLen(w), g = cobogoGrid(L, 250, w.cobogo!), d = unit(w.a, w.b), h = w.thickness / 2 - 1;
+  return <path fill="none" stroke={color} strokeWidth={1.4} d={Array.from({ length: g.nx - 1 }, (_, k) => { const x = w.a.x + d.x * g.w * (k + 1), y = w.a.y + d.y * g.w * (k + 1); return `M${x + d.y * h} ${y - d.x * h}L${x - d.y * h} ${y + d.x * h}`; }).join('')} />;
+}
+
 export function OpeningSymbol({ o, wall, on, theme }: { o: Opening; wall: Wall; on: boolean; theme: Theme }) {
   const c = lerp(wall.a, wall.b, o.t), d = unit(wall.a, wall.b);
   const deg = (Math.atan2(d.y, d.x) * 180) / Math.PI;
-  const w = o.width, h = wall.thickness / 2, col = on ? theme.blue : theme.ink;
+  const style = styleOf(o), w = o.width, h = wall.thickness / 2, col = on ? theme.blue : theme.ink;
   const leaf = (len: number) => <><path d={`M0 0V${-len}`} strokeWidth={4} /><path d={`M0 ${-len}A${len} ${len} 0 0 1 ${len} 0`} strokeWidth={1.2} /></>;
   return (
     <g transform={`translate(${c.x} ${c.y}) rotate(${deg})`} fill="none" stroke={col}>
       <rect x={-w / 2} y={-h - 0.6} width={w} height={2 * h + 1.2} fill={on && !theme.mono ? '#dbe5fa' : theme.room} stroke="none" />
       <path d={`M${-w / 2} ${-h}V${h}M${w / 2} ${-h}V${h}`} strokeWidth={2} />
-      <g transform={`scale(${o.flipHinge ? -1 : 1} ${o.flipSide ? -1 : 1})`}>
+      {style ? <g transform={`scale(${o.flipHinge ? -1 : 1} ${o.flipSide ? -1 : 1})`}>{style.plan(w, h).map((p, i) => <path key={i} d={p.d} strokeWidth={p.wide ?? 1.2} strokeDasharray={p.dash ? '6 5' : undefined} />)}</g>
+      : <g transform={`scale(${o.flipHinge ? -1 : 1} ${o.flipSide ? -1 : 1})`}>
         {o.kind === 'porta' && <g transform={`translate(${-w / 2} ${-h})`}>{leaf(w)}</g>}
         {o.kind === 'portaDupla' && <><g transform={`translate(${-w / 2} ${-h})`}>{leaf(w / 2)}</g><g transform={`translate(${w / 2} ${-h}) scale(-1 1)`}>{leaf(w / 2)}</g></>}
         {o.kind === 'celeiro' && <path d={`M${-w / 2} ${-h - 5}H${w / 2}M${-w * 1.4} ${-h - 5}H${-w / 2}`} strokeWidth={3} />}
@@ -66,7 +75,7 @@ export function OpeningSymbol({ o, wall, on, theme }: { o: Opening; wall: Wall; 
         {o.kind === 'garagem' && <path d={`M${-w / 2} 0H${w / 2}`} strokeWidth={3} strokeDasharray="14 7" />}
         {(o.kind === 'vao' || o.kind === 'arco') && <path d={`M${-w / 2} ${-h}H${w / 2}M${-w / 2} ${h}H${w / 2}`} strokeWidth={1} strokeDasharray="6 5" />}
         {['janela', 'basculante', 'fixa', 'redonda', 'veneziana'].includes(o.kind) && <path d={`M${-w / 2} ${-h}H${w / 2}M${-w / 2} 0H${w / 2}M${-w / 2} ${h}H${w / 2}`} strokeWidth={1.6} />}
-      </g>
+      </g>}
     </g>
   );
 }
@@ -80,7 +89,7 @@ function inItem(p: Pt, i: Item, pad: number) {
 export function Plan2D() {
   const floor = useFloor();
   const below = useEditor((s) => { const i = s.project!.floors.findIndex((f) => f.id === currentFloor(s).id); return i > 0 ? s.project!.floors[i - 1] : null; });
-  const { tool, selection, openingKind, lineKind, areaKind, ghostWall } = useEditor();
+  const { tool, selection, openingKind, openingStyle, cobogo, lineKind, areaKind, ghostWall } = useEditor();
   const prefs = usePrefs(), theme = THEMES[prefs.style], THICK = ghostWall ? 5 : prefs.wall;
   const { ink: INK, blue: BLUE, paper: PAPER } = theme;
   const off = (l: string) => (prefs.off as string[]).includes(l);
@@ -549,7 +558,13 @@ export function Plan2D() {
   function placeOpening(p: Pt) {
     const near = nearestWall(p, floor.walls, px(34));
     if (!near) return;
-    const o = newOpening(openingKind, near.wall.id, near.t);
+    if (cobogo) {
+      editFloor((f) => { for (const w of f.walls) if (w.id === near.wall.id || (near.wall.arc && w.arc === near.wall.arc)) { w.cobogo = { model: cobogo, color: w.cobogo?.color }; w.glass = undefined; } });
+      setTool('mover');
+      select({ type: 'wall', id: near.wall.id });
+      return;
+    }
+    const o = newOpening(openingKind, near.wall.id, near.t, openingStyle);
     o.width = Math.min(o.width, Math.max(40, wallLen(near.wall) - 20));
     clampOpening(o, near.wall);
     editFloor((f) => { f.openings.push(o); });
@@ -559,7 +574,7 @@ export function Plan2D() {
 
   const step = v.k > 0.55 ? 50 : 100;
   const fs = px(12);
-  const ghost = tool === 'abertura' && hover ? nearestWall(hover, floor.walls, px(34)) : null;
+  const ghost = tool === 'abertura' && !cobogo && hover ? nearestWall(hover, floor.walls, px(34)) : null;
   const label = (at: Pt, text: string, on = false) => {
     const w = px(text.length * 6.6 + 12);
     return <g transform={`translate(${at.x} ${at.y})`}><rect x={-w / 2} y={-px(10)} width={w} height={px(20)} rx={px(5)} fill={on ? BLUE : '#fff'} opacity={on ? 1 : 0.92} /><text textAnchor="middle" y={px(4.3)} fontSize={fs} fontWeight={600} fill={on ? '#fff' : INK}>{text}</text></g>;
@@ -611,12 +626,12 @@ export function Plan2D() {
           {shapes.map(({ w, s }) => {
             const on = selWall && (selWall.id === w.id || (w.arc && selWall.arc === w.arc)) ? { fill: BLUE, stroke: BLUE } : {};
             if (w.hidden) return <path key={w.id} data-aux d={`M${w.a.x} ${w.a.y}L${w.b.x} ${w.b.y}`} fill="none" stroke={theme.quiet} strokeWidth={3} strokeDasharray="10 8" {...on} />;
-            const look = w.glass ? { fill: theme.mono ? theme.room : '#cfe6ee', strokeWidth: 2 } : (w.height ?? 999) < floor.height - 60 ? { fill: theme.below, strokeWidth: 1.5 } : {};
-            return <polygon key={w.id} points={pts(s.poly)} {...look} {...on} />;
+            const look = w.cobogo ? { fill: theme.mono ? theme.room : soften(w.cobogo.color ?? COBOGO_COLORS[0], 0.5), strokeWidth: 1.6 } : w.glass ? { fill: theme.mono ? theme.room : '#cfe6ee', strokeWidth: 2 } : (w.height ?? 999) < floor.height - 60 ? { fill: theme.below, strokeWidth: 1.5 } : {};
+            return <g key={w.id}><polygon points={pts(s.poly)} {...look} {...on} />{w.cobogo && <CobogoMarks w={w} color={selWall?.id === w.id ? '#fff' : INK} />}</g>;
           })}
         </g>
         {floor.openings.map((o) => { const w = floor.walls.find((k) => k.id === o.wallId); return w && <OpeningSymbol key={o.id} o={o} wall={w} on={selection?.id === o.id} theme={theme} />; })}
-        {ghost && <g opacity={0.6} data-aux><OpeningSymbol on theme={theme} o={{ ...newOpening(openingKind, ghost.wall.id, ghost.t), id: 'g' }} wall={ghost.wall} /></g>}
+        {ghost && <g opacity={0.6} data-aux><OpeningSymbol on theme={theme} o={{ ...newOpening(openingKind, ghost.wall.id, ghost.t, openingStyle), id: 'g' }} wall={ghost.wall} /></g>}
         {faces.map(({ room, face }) => {
           const xs = face.poly.map((p) => p.x);
           const room4 = (Math.max(...xs) - Math.min(...xs)) * v.k;

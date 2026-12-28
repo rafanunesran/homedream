@@ -244,6 +244,7 @@ export const LINES: Record<LineKind, { name: string; color: string; w: number; h
   cerca: { name: 'Cerca de madeira', color: '#a9794f', w: 6, h: 120 },
   guardaCorpo: { name: 'Guarda-corpo', color: '#8d9499', w: 5, h: 105 },
   cercaViva: { name: 'Cerca viva', color: '#4f7f4a', w: 50, h: 130 },
+  canadense: { name: 'Poço canadense', color: '#2f7fb0', w: 15, h: 200 },
 };
 export const ROOF_COLORS = ['#a9573f', '#8a4636', '#6b4a33', '#59646e', '#33383d', '#cfc3ae', '#7f9a86'];
 
