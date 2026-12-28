@@ -1,7 +1,8 @@
 /** Contas com móveis: distâncias, ajuste ao espaço, alinhar, distribuir e apoiar. */
 import type { Floor, Item, Pt } from './types';
+import { uid } from './types';
 import { itemDef } from './catalog';
-import { inside, unit, wallShape } from './geometry';
+import { addWall, dist, inside, same, unit, wallShape } from './geometry';
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 export const turn = (p: Pt, deg: number): Pt => {
@@ -127,4 +128,21 @@ export function arcPoints(a: Pt, b: Pt, sag: number, n = 16): Pt[] {
     const t = -half + (2 * half * i) / n, u = L / 2 + r * Math.sin(t), v = (r * Math.cos(t) - r * Math.cos(half)) * k;
     return { x: a.x + d.x * u + nrm.x * v, y: a.y + d.y * u + nrm.y * v };
   });
+}
+
+/** Pontas e flecha de uma parede, reta ou curva. */
+export function wallCurve(f: Floor, id: string) {
+  const w = f.walls.find((k) => k.id === id)!, parts = w.arc ? f.walls.filter((k) => k.arc === w.arc) : [w];
+  const pts = parts.flatMap((k) => [k.a, k.b]), ends = pts.filter((p) => pts.filter((q) => same(p, q)).length === 1);
+  const [a, b] = ends.length === 2 ? ends : [w.a, w.b], d = unit(a, b);
+  const sag = pts.map((p) => (p.x - a.x) * -d.y + (p.y - a.y) * d.x).reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0);
+  return { parts, a, b, sag: Math.round(sag), length: dist(a, b) };
+}
+/** Curva ou endireita a parede. Portas e janelas dela só cabem em trecho reto, então saem. */
+export function curveWall(f: Floor, id: string, sag: number): string | undefined {
+  const { parts, a, b } = wallCurve(f, id), gone = new Set(parts.map((k) => k.id)), { id: _i, a: _a, b: _b, thickness, arc: _r, ...look } = parts[0];
+  f.walls = f.walls.filter((w) => !gone.has(w.id));
+  f.openings = f.openings.filter((o) => !gone.has(o.wallId));
+  const pts = arcPoints({ ...a }, { ...b }, sag), arc = pts.length > 2 ? uid() : undefined;
+  return pts.slice(1).flatMap((p, i) => addWall(f, pts[i], p, thickness, { ...look, ...(arc ? { arc } : {}) }))[0];
 }

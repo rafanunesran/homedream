@@ -4,13 +4,10 @@ import type { Cam, Floor, Item, Project, Pt, Sun } from '../model/types';
 import { SUN } from '../model/types';
 import { inFace, roomFaces, snapItemToWall } from '../model/geometry';
 import { itemDef } from '../model/catalog';
-import { buildCeiling, buildFloors, buildItem, buildOutside, buildRoof, buildWalls, drop, M, placeItem, SLAB, slabHoles, sunAt, type WallMode } from './build3d';
+import { buildCeiling, buildFloors, buildItem, buildOutside, buildRoof, buildWalls, drop, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
+import { LOOK, type Look } from './look';
 
 const LOW = 110;
-export type Flat = 'topo' | 'frente' | 'fundos' | 'esquerda' | 'direita';
-/** O que a vista 3D mostra. Não faz parte do projeto. */
-export interface Look { walls: WallMode; roof: boolean; all: boolean; flat: Flat | null; cut: { axis: 'x' | 'z'; at: number } | null; eye: number }
-export const LOOK: Look = { walls: 'cheias', roof: true, all: false, flat: null, cut: null, eye: 160 };
 const GROUND = { grama: '#a9bd94', areia: '#dccba4', cimento: '#bfc1bf', branco: '#f1f1ee' };
 
 interface Level { floor: Floor; y: number; key: string; root: THREE.Group; walls: THREE.Group; ceiling: THREE.Group; roof: THREE.Group; outside: THREE.Group; items: Map<string, { g: THREE.Group; i: Item }>; }
