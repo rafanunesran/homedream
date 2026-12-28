@@ -1,11 +1,12 @@
 /** Monta as malhas da casa: paredes, aberturas, pisos, telhado, áreas externas e móveis. */
 import * as THREE from 'three';
 import type { Area, Cobogo, Floor, FloorMaterial, Item, Line, Opening, Pt, Room, RoofExtra, Sun, Wall, WallMaterial } from '../model/types';
-import { detectFaces, inFace, inside, lerp, onBody, SLAB, project as onto, roomFaces, unit, wallLen, wallShape, type Face } from '../model/geometry';
+import { inFace, inside, lerp, onBody, SLAB, project as onto, roomFaces, unit, wallLen, wallShape, type Face } from '../model/geometry';
 import { AREAS, itemDef, partsOf, type Part } from '../model/catalog';
 import { cobogoGrid, COBOGO_COLORS, COBOGOS, type XY } from '../model/cobogo';
 import { openness, styleOf, type Style } from '../model/openings';
-import { fitsKind, fitsRoof, footprint, panelGrid, ROOF_EXTRAS, roofAt, roofFaces, type P3 } from '../model/roof';
+import { fitsKind, fitsRoof, footprint, panelGrid, ROOF_EXTRAS, roofAt, roofFaces, onFace, type Face3, type P3 } from '../model/roof';
+import { areaOf, cross, grow, minus, pts, roofArea, within, type MultiPolygon } from '../model/roofArea';
 import { scatter, shrink, spans } from '../model/soffit';
 import { corners } from '../model/arrange';
 import { floorCanvas, TILE_CM, wallCanvas } from '../model/textures';
@@ -524,13 +525,18 @@ export function buildFloors(rooms: Rooms, under: number, holes: Pt[][]) {
   return g;
 }
 
+const close = (l: Pt[]) => [...l, l[0]].map((p): [number, number] => [p.x, p.y]);
 /** Laje em cima de um andar coberto por outro. Onde o de cima não chega, ela é o piso da varanda. */
-export function buildTopSlab(rooms: Rooms, h: number, holes: Pt[][]) {
+export function buildTopSlab(rooms: Rooms, h: number, holes: Pt[][], roofed: MultiPolygon) {
   const g = new THREE.Group();
   for (const { room, face } of rooms) {
     if (room.noCeiling) continue;
+    // Embaixo de telhado não há laje: ela apareceria por fora, acima do beiral.
+    const whole: MultiPolygon = [[close(face.poly), ...face.holes.map(close)]], under = areaOf(cross(whole, roofed)) > 1, rest = under ? minus(minus(whole, roofed), holes.map((l) => [close(l)])) : [];
+    const shapes = under ? rest.map(([out, ...inn]) => { const k = new THREE.Shape(v2(pts(out))); k.holes.push(...inn.map((l) => new THREE.Path(v2(pts(l))))); return k; }) : [toShape(face, holes)];
+    if (!shapes.length) continue;
     // Um pouco mais baixa que a laje do andar de cima, para as duas não brigarem pelo mesmo plano.
-    const geo = new THREE.ExtrudeGeometry(toShape(face, holes), { depth: (SLAB - 0.4) * M, bevelEnabled: false });
+    const geo = new THREE.ExtrudeGeometry(shapes, { depth: (SLAB - 0.4) * M, bevelEnabled: false });
     geo.rotateX(Math.PI / 2);
     const m = new THREE.Mesh(geo, mat('#d9d5ca'));
     m.position.y = (h + SLAB - 0.4) * M;
@@ -587,6 +593,7 @@ export function ceilingLights(rooms: Rooms, h: number) {
 
 /** Face do telhado com furos para as janelas. */
 function cutFace(q: Quads, m: THREE.Material, f: P3[], uv: number[][], holes: number[][][]) {
+  // `f` é o plano inteiro da face, que pode ser maior que o contorno `uv`.
   const s = new THREE.Shape(uv.map(([u, v]) => new THREE.Vector2(u, v)));
   for (const h of holes) s.holes.push(new THREE.Path(h.map(([u, v]) => new THREE.Vector2(u, v))));
   const geo = new THREE.ShapeGeometry(s), p = geo.attributes.position, idx = geo.index!;
@@ -706,35 +713,38 @@ function shafts(floor: Floor, extras: { e: RoofExtra; at: Spot }[], q: Quads) {
   }
 }
 
-export function buildRoof(floor: Floor) {
-  const g = new THREE.Group(), roof = floor.roof;
+/** Telhado de um andar. Num andar de baixo, `roof` vem do último e `over` traz os andares de cima. */
+export function buildRoof(floor: Floor, roof = floor.roof, over: Floor[] = []) {
+  const g = new THREE.Group();
   if (!roof) return g;
-  const { top, gable } = roofFaces(floor, roof), q = new Quads();
+  const { top, gable } = roofFaces(floor, roof, over), q = new Quads();
   const slab = mat(roof.color, roof.kind === 'plana' ? 'liso' : 't:telha'), soffit = mat('#e9e2d4');
   // As mesmas faces de `top`: o recorte das claraboias compara uma por uma.
   const surface = roof.kind === 'plana' ? top.filter((f) => f.every((p) => p[1] === 14)) : top;
-  const extras = (roof.extras ?? []).flatMap((e) => { const at = roofAt(surface, e.x, e.y); return at && fitsKind(roof, e.kind) ? [{ e, at }] : []; });
+  const extras = (over.length ? [] : roof.extras ?? []).flatMap((e) => { const at = roofAt(surface, e.x, e.y); return at && fitsKind(roof, e.kind) ? [{ e, at }] : []; });
   for (const f of top) {
     // A telha corre da cumeeira para o beiral: u ao longo do beiral, v pela inclinação.
-    const [a, b] = f, L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, u = [(b[0] - a[0]) / L, (b[2] - a[2]) / L];
+    const whole = f.base ?? f, [a, b] = whole, L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, u = [(b[0] - a[0]) / L, (b[2] - a[2]) / L];
     const plane = (x: number, y: number, z: number) => { const dx = x - a[0], dz = z - a[2], along = dx * u[0] + dz * u[1]; return [along, Math.hypot(-dx * u[1] + dz * u[0], y - a[1])]; };
-    const uv = f.map((p) => plane(p[0], p[1], p[2])), level = roof.kind === 'plana' && f.every((p) => p[1] === a[1]);
+    const flat = (l: P3[]) => l.map((p) => plane(p[0], p[1], p[2])), uv = flat(f), level = roof.kind === 'plana' && f.every((p) => p[1] === a[1]);
     // Na laje, o furo atravessa a face de cima e a de baixo.
-    const windows = extras.filter((k) => ROOF_EXTRAS[k.e.kind].hole && (level || k.at.face === f) && fitsRoof(surface, k.e));
-    const holes = windows.map(({ e, at }) => footprint(e, at).map((p) => plane(p[0], level ? a[1] : p[1], p[2])));
-    if (holes.length) cutFace(q, slab, f, uv, holes); else q.poly(slab, f, uv);
-    if (roof.kind !== 'plana') { const down = f.map((p): P3 => [p[0], p[1] - 6, p[2]]); if (holes.length) cutFace(q, soffit, down, uv, holes); else q.poly(soffit, down); }
+    const windows = extras.filter((k) => ROOF_EXTRAS[k.e.kind].hole && (level ? onFace(k.e, f) : k.at.face === f) && fitsRoof(surface, k.e));
+    const holes = [...(f.holes ?? []).map(flat), ...windows.map(({ e, at }) => footprint(e, at).map((p) => plane(p[0], level ? a[1] : p[1], p[2])))];
+    const cut = holes.length > 0 || !!f.base;
+    if (cut) cutFace(q, slab, whole, uv, holes); else q.poly(slab, f, uv);
+    if (roof.kind !== 'plana') { const down = (l: Face3) => l.map((p): P3 => [p[0], p[1] - 6, p[2]]); if (cut) cutFace(q, soffit, down(whole), uv, holes); else q.poly(soffit, down(f)); }
   }
   const wall = mat(floor.exteriorColor);
-  for (const f of gable) q.poly(wall, f);
+  // Um pouco abaixo da telha, para a parede não aparecer através dela.
+  for (const f of gable) q.poly(wall, f.map((p) => [p[0], p[1] > 0 ? Math.max(0, p[1] - 4) : 0, p[2]]));
   for (const { e, at } of extras) g.add(roofPiece(e, at, surface, { wall, slab, soffit }));
   shafts(floor, extras, q);
   if (roof.parapet) {
-    // Só as paredes com o lado de fora livre sobem acima do telhado.
-    const faces = detectFaces(floor.walls);
+    // Só as paredes entre o telhado e o lado de fora sobem acima dele.
+    const { area, above } = roofArea(floor, over), upper = grow(above, 10);
     for (const w of floor.walls) {
       const L = wallLen(w), d = unit(w.a, w.b), m = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 }, off = w.thickness / 2 + 3;
-      if (L < 1 || w.hidden || w.state === 'demolir' || [1, -1].every((s) => faces.some((f) => inFace({ x: m.x - d.y * off * s, y: m.y + d.x * off * s }, f)))) continue;
+      if (L < 1 || w.hidden || w.state === 'demolir' || within(m, upper) || [1, -1].filter((s) => within({ x: m.x - d.y * off * s, y: m.y + d.x * off * s }, area)).length !== 1) continue;
       for (const [z, h, t, m2] of [[0, roof.parapet, w.thickness, wall], [roof.parapet, 4, w.thickness + 6, mat('#cfc9bd')]] as const) part(g, BOX, m2, m.x, z, m.y, L + t, h, t).rotation.y = -Math.atan2(d.y, d.x);
     }
   }

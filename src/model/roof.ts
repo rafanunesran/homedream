@@ -1,84 +1,207 @@
-/** Telhado sobre o contorno do andar. */
+/** Telhado sobre o contorno dos cômodos cobertos. */
 import type { Floor, Pt, Roof, RoofExtra, RoofExtraKind } from './types';
-import { detectFaces, inFace, inside } from './geometry';
+import { inside } from './geometry';
+import { blocks, cross, grow, minus, openings, pts, roofArea, turnPt, within, areaOf, type MultiPolygon, type Rect } from './roofArea';
 
-export interface Rect { x0: number; y0: number; x1: number; y1: number }
 export type P3 = [number, number, number];
+/** Face do telhado. `base` traz o plano inteiro, antes do recorte: o primeiro lado corre pelo beiral. */
+export interface Face3 extends Array<P3> { base?: P3[]; holes?: P3[][] }
+export interface RoofShape { top: Face3[]; gable: P3[][]; rise: number }
 
-/** Maiores retângulos que cabem no contorno. Os telhados deles se cruzam e formam os rincões. */
-export function coverRects(floor: Floor): Rect[] {
-  const faces = detectFaces(floor.walls);
-  if (!faces.length) return [];
-  const uniq = (l: number[]) => [...new Set(l.map((v) => Math.round(v)))].sort((a, b) => a - b).filter((v, i, k) => !i || v - k[i - 1] > 2);
-  const pts = faces.flatMap((f) => f.poly), xs = uniq(pts.map((p) => p.x)), ys = uniq(pts.map((p) => p.y));
-  const all = { x0: xs[0], y0: ys[0], x1: xs.at(-1)!, y1: ys.at(-1)! };
-  if (xs.length > 26 || ys.length > 26) return [all];
-  const full = xs.slice(1).map((x, i) => ys.slice(1).map((y, j) => { const c: Pt = { x: (x + xs[i]) / 2, y: (y + ys[j]) / 2 }; return faces.some((f) => inFace(c, f)); }));
-  const solid = (i0: number, i1: number, j0: number, j1: number) => { for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) if (!full[i]?.[j]) return false; return i0 >= 0 && j0 >= 0; };
-  const out: Rect[] = [];
-  for (let i0 = 0; i0 < xs.length - 1; i0++) for (let j0 = 0; j0 < ys.length - 1; j0++) for (let i1 = i0 + 1; i1 < xs.length; i1++) for (let j1 = j0 + 1; j1 < ys.length; j1++) {
-    if (!solid(i0, i1, j0, j1)) break;
-    if (solid(i0 - 1, i1, j0, j1) || solid(i0, i1, j0 - 1, j1) || solid(i0, i1 + 1, j0, j1) || solid(i0, i1, j0, j1 + 1)) continue;
-    out.push({ x0: xs[i0], y0: ys[j0], x1: xs[i1], y1: ys[j1] });
-  }
-  return out.length ? out.sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0)).slice(0, 12) : [all];
+/** Quanto a parede da empena fica para fora do eixo das paredes. */
+const WALL = 10;
+/** Subida máxima de um telhado encostado no andar de cima, para não tapar as janelas dele. */
+const LEAN = 100;
+
+export const coverRects = (floor: Floor): Rect[] => blocks(roofArea(floor).area).flatMap((b) => b.rects);
+
+const flat = (f: P3[]): Pt[] => f.map((p) => ({ x: p[0], y: p[2] }));
+/** Altura e subida do plano de uma face. */
+function planeOf(f: Face3) {
+  const l = f.base ?? f, a = l[0], b = l[1], c = l.at(-1)!, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  if (Math.abs(n[1]) < 1e-6) return null;
+  const gx = -n[0] / n[1], gy = -n[2] / n[1];
+  return { gx, gy, z: (x: number, y: number) => a[1] + gx * (x - a[0]) + gy * (y - a[2]) };
+}
+export const onFace = (p: Pt, f: Face3) => inside(p, flat(f)) && !f.holes?.some((h) => inside(p, flat(h)));
+
+const plan = (f: P3[]): MultiPolygon => [[[...f, f[0]].map((p) => [p[0], p[2]])]];
+/** Recorta a face pelo contorno. Sem nada a tirar, ela volta como estava. */
+function trim(f: Face3, zone: MultiPolygon): Face3[] {
+  const all = plan(f), kept = cross(all, zone), k = planeOf(f);
+  if (!k || areaOf(all) - areaOf(kept) < 2) return [f];
+  return kept.map((p) => { const [out, ...holes] = p.map((r) => pts(r).map((q): P3 => [q.x, k.z(q.x, q.y), q.y])), face: Face3 = out; face.base = f.base ?? f; if (holes.length) face.holes = holes; return face; });
 }
 
-/** Faces do telhado e das empenas. Pontos [x, altura, y] em cm, a partir do topo das paredes. */
-export function roofFaces(floor: Floor, roof: Roof, wall = 10) {
-  const top: P3[][] = [], gable: P3[][] = [];
-  const rects = coverRects(floor), k = Math.tan((roof.pitch * Math.PI) / 180), o = roof.over;
-  if (!rects.length) return { top, gable, rise: 0 };
-  let rise = 0;
-  const list = roof.kind === 'uma' ? [{ x0: Math.min(...rects.map((r) => r.x0)), y0: Math.min(...rects.map((r) => r.y0)), x1: Math.max(...rects.map((r) => r.x1)), y1: Math.max(...rects.map((r) => r.y1)) }] : rects;
-  for (const r0 of list) {
-    const r = { x0: r0.x0 - wall, y0: r0.y0 - wall, x1: r0.x1 + wall, y1: r0.y1 + wall }, w = r.x1 - r.x0, d = r.y1 - r.y0;
-    // Trabalha com a cumeeira ao longo de u; no fim, troca os eixos se ela correr em y.
-    const alongX = roof.turn ? w < d : w >= d;
-    const [L, S, u0, v0] = alongX ? [w, d, r.x0, r.y0] : [d, w, r.y0, r.x0];
-    const P = (u: number, z: number, v: number): P3 => (alongX ? [u0 + u, z, v0 + v] : [v0 + v, z, u0 + u]);
-    if (roof.kind === 'plana') {
-      const q = (z: number) => [P(-o, z, -o), P(L + o, z, -o), P(L + o, z, S + o), P(-o, z, S + o)], a = q(0), b = q(14);
-      top.push(b, a, ...a.map((p, i) => [p, a[(i + 1) % 4], b[(i + 1) % 4], b[i]]));
-      rise = Math.max(rise, 14);
-    } else if (roof.kind === 'uma') {
-      const h = S * k;
-      top.push([P(-o, -o * k, -o), P(L + o, -o * k, -o), P(L + o, h + o * k, S + o), P(-o, h + o * k, S + o)]);
-      gable.push([P(0, 0, 0), P(0, 0, S), P(0, h, S)], [P(L, 0, 0), P(L, 0, S), P(L, h, S)], [P(0, 0, S), P(L, 0, S), P(L, h, S), P(0, h, S)]);
-      rise = Math.max(rise, h);
-    } else {
-      const h = (S / 2) * k, e = -o * k;
-      rise = Math.max(rise, h);
-      if (roof.kind === 'mansarda') {
-        // Duas inclinações: a de baixo quase em pé, a de cima suave.
-        const m = S * 0.2, h1 = m * Math.max(1.6, k * 2.2), h2 = h1 + (S / 2 - m) * k * 0.6, eo = Math.min(o, 60);
-        rise = Math.max(rise, h2);
-        top.push([P(-o, -eo * 0.5, -eo), P(L + o, -eo * 0.5, -eo), P(L + o, h1, m), P(-o, h1, m)], [P(-o, h1, m), P(L + o, h1, m), P(L + o, h2, S / 2), P(-o, h2, S / 2)],
-          [P(L + o, -eo * 0.5, S + eo), P(-o, -eo * 0.5, S + eo), P(-o, h1, S - m), P(L + o, h1, S - m)], [P(L + o, h1, S - m), P(-o, h1, S - m), P(-o, h2, S / 2), P(L + o, h2, S / 2)]);
-        for (const u of [0, L]) gable.push([P(u, 0, 0), P(u, 0, S), P(u, h1, S - m), P(u, h2, S / 2), P(u, h1, m)]);
-      } else if (roof.kind === 'duas') {
-        top.push([P(-o, e, -o), P(L + o, e, -o), P(L + o, h, S / 2), P(-o, h, S / 2)], [P(L + o, e, S + o), P(-o, e, S + o), P(-o, h, S / 2), P(L + o, h, S / 2)]);
-        gable.push([P(0, 0, 0), P(0, 0, S), P(0, h, S / 2)], [P(L, 0, 0), P(L, 0, S), P(L, h, S / 2)]);
-      } else {
-        // Com L menor que S (cumeeira girada), a cumeeira vira um ponto.
-        const m = Math.min(S / 2, L / 2), hh = m * k, a = P(m, hh, S / 2), b = P(L - m, hh, S / 2);
-        rise = Math.max(rise, hh);
-        top.push([P(-o, e, -o), P(L + o, e, -o), b, a], [P(L + o, e, S + o), P(-o, e, S + o), a, b], [P(-o, e, S + o), P(-o, e, -o), a], [P(L + o, e, -o), P(L + o, e, S + o), b]);
+/** Valores de t em que o trecho de a até b cruza os lados dos contornos. */
+const crossings = (a: Pt, b: Pt, loops: Pt[][]) => {
+  const dx = b.x - a.x, dy = b.y - a.y, out: number[] = [];
+  for (const l of loops) l.forEach((p, i) => {
+    const q = l[(i + 1) % l.length], ex = q.x - p.x, ey = q.y - p.y, k = dx * ey - dy * ex;
+    if (Math.abs(k) < 1e-6) return;
+    const t = ((p.x - a.x) * ey - (p.y - a.y) * ex) / k, u = ((p.x - a.x) * dy - (p.y - a.y) * dx) / k;
+    if (t > 0 && t < 1 && u >= -1e-6 && u <= 1 + 1e-6) out.push(t);
+  });
+  return out;
+};
+const cutsOf = (t: number[]) => [0, ...t, 1].sort((a, b) => a - b).filter((v, i, l) => !i || v - l[i - 1] > 1e-5);
+const loopsOf = (m: MultiPolygon) => m.flat().map(pts);
+
+/** Partes da empena que ficam dentro do contorno. A empena é um plano em pé. */
+function trimGable(g: P3[], zone: MultiPolygon): P3[][] {
+  const f = flat(g), a = f[0], b = f.reduce((p, q) => (Math.hypot(q.x - a.x, q.y - a.y) > Math.hypot(p.x - a.x, p.y - a.y) ? q : p)), d = { x: b.x - a.x, y: b.y - a.y }, L2 = d.x * d.x + d.y * d.y;
+  const cuts = cutsOf(crossings(a, b, loopsOf(zone))), at = (p: P3) => ((p[0] - a.x) * d.x + (p[2] - a.y) * d.y) / L2, out: P3[][] = [];
+  const half = (l: P3[], t: number, s: number) => l.flatMap((p, i) => { const q = l[(i + 1) % l.length], u = (at(p) - t) * s, v = (at(q) - t) * s, k = u / (u - v), mid: P3 = [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]; return [...(u >= 0 ? [p] : []), ...(u >= 0 !== v >= 0 ? [mid] : [])]; });
+  for (let i = 1; i < cuts.length; i++) {
+    const t = (cuts[i] + cuts[i - 1]) / 2;
+    if (!within({ x: a.x + d.x * t, y: a.y + d.y * t }, zone)) continue;
+    const part = half(half(g, cuts[i - 1], 1), cuts[i], -1);
+    if (part.length > 2) out.push(part);
+  }
+  return out;
+}
+
+/** Sobe a parede pelo contorno até encostar no telhado. */
+function skirt(zone: MultiPolygon, top: Face3[]): P3[][] {
+  const planes = top.flatMap((f) => { const k = planeOf(f); return k ? [{ f, k }] : []; }), loops = top.flatMap((f) => [flat(f), ...(f.holes ?? []).map(flat)]), out: P3[][] = [];
+  for (const l of loopsOf(zone)) l.forEach((a, i) => {
+    const b = l[(i + 1) % l.length], at = (t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }), cuts = cutsOf(crossings(a, b, loops));
+    for (let n = 1; n < cuts.length; n++) {
+      const t0 = cuts[n - 1], t1 = cuts[n], on = planes.filter(({ f }) => onFace(at((t0 + t1) / 2), f)), h = (k: number, t: number) => { const p = at(t); return on[k].k.z(p.x, p.y); };
+      if (!on.length) continue;
+      // Onde duas águas se cruzam, vale a de cima.
+      const meet: number[] = [];
+      for (let p = 0; p < on.length; p++) for (let q = p + 1; q < on.length; q++) { const u = h(p, t0) - h(q, t0), v = h(p, t1) - h(q, t1); if (u * v < 0) meet.push(t0 + ((t1 - t0) * u) / (u - v)); }
+      const steps = [t0, ...meet.sort((p, q) => p - q), t1];
+      for (let s = 1; s < steps.length; s++) {
+        const m = (steps[s] + steps[s - 1]) / 2, best = on.reduce((x, _, y) => (h(y, m) > h(x, m) ? y : x), 0), p = at(steps[s - 1]), q = at(steps[s]), za = Math.max(0, h(best, steps[s - 1])), zb = Math.max(0, h(best, steps[s]));
+        if (za > 0.5 || zb > 0.5) out.push([[p.x, 0, p.y], [q.x, 0, q.y], [q.x, zb, q.y], [p.x, za, p.y]]);
       }
     }
+  });
+  return out;
+}
+
+const memo = new WeakMap<Floor, { roof: Roof; over: Floor[]; made: RoofShape }>();
+/** Faces do telhado e das empenas de um andar. Pontos [x, altura, y] em cm, a partir do topo das paredes. `over` são os andares de cima. */
+export function roofFaces(floor: Floor, roof: Roof, over: Floor[] = []): RoofShape {
+  const old = memo.get(floor);
+  if (old && old.roof === roof && old.over.length === over.length && old.over.every((f, i) => f === over[i])) return old.made;
+  const made = shape(floor, roof, over);
+  // Só guarda o que não muda mais: o projeto fica congelado depois de cada edição.
+  if ([floor, roof, ...over].every(Object.isFrozen)) memo.set(floor, { roof, over, made });
+  return made;
+}
+
+function shape(floor: Floor, roof: Roof, over: Floor[]): RoofShape {
+  const top: Face3[] = [], gable: P3[][] = [], k = Math.tan((roof.pitch * Math.PI) / 180), o = roof.over;
+  const { area, above, bare } = roofArea(floor, over), upper = grow(above, 7), open = openings(bare, WALL + o, area), touched = !!above.length || !!bare.length;
+  let rise = 0;
+  const keep = (m: MultiPolygon) => minus(minus(m, upper), open);
+  for (const b of blocks(area)) {
+    const zone = keep(grow(b.area, WALL + o)), walls = minus(grow(b.area, WALL), upper);
+    if (roof.kind === 'plana') {
+      rise = Math.max(rise, 14);
+      for (const poly of zone) {
+        const X = poly[0].map((p) => p[0]), Y = poly[0].map((p) => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
+        for (const z of [14, 0]) {
+          const [out, ...holes] = poly.map((r) => pts(r).map((p): P3 => [p.x, z, p.y])), f: Face3 = out;
+          f.base = [[x0, z, y0], [x1, z, y0], [x1, z, y1], [x0, z, y1]];
+          if (holes.length) f.holes = holes;
+          top.push(f);
+        }
+        for (const r of poly) pts(r).forEach((p, i, l) => { const q = l[(i + 1) % l.length]; top.push([[p.x, 0, p.y], [q.x, 0, q.y], [q.x, 14, q.y], [p.x, 14, p.y]]); });
+      }
+      continue;
+    }
+    const world = (p: P3): P3 => { const q = turnPt({ x: p[0], y: p[2] }, b.angle); return [q.x, p[1], q.y]; };
+    const lean = above.length ? b.rects.map((r) => leanSide(r, above, b.angle)) : [], sheds: { f: Face3; r: number }[] = [], own: Face3[] = [], ends: P3[][] = [];
+    const whole = roof.kind === 'uma' && !lean.some((s) => s !== null && s !== undefined);
+    const rects = whole ? [{ x0: Math.min(...b.rects.map((r) => r.x0)), y0: Math.min(...b.rects.map((r) => r.y0)), x1: Math.max(...b.rects.map((r) => r.x1)), y1: Math.max(...b.rects.map((r) => r.y1)) }] : b.rects;
+    rects.forEach((r, i) => {
+      const side = whole ? null : lean[i] ?? null;
+      const p = pitched(r, roof, k, side);
+      rise = Math.max(rise, p.rise);
+      for (const f of p.top) { const w: Face3 = f.map(world); if (side === null) own.push(w); else sheds.push({ f: w, r: i }); }
+      ends.push(...p.gable.map((g) => g.map(world)));
+    });
+    // Dois telhados encostados se encontram na quina da casa: cada um vai até a linha em que os dois têm a mesma altura.
+    for (const s of sheds) own.push(...sheds.reduce<Face3[]>((l, t) => (t === s ? l : l.flatMap((f) => under(f, t.f))), [s.f]));
+    const exact = b.exact && !(whole && b.rects.length > 1), done = exact && !touched ? own : own.flatMap((f) => trim(f, zone));
+    top.push(...done);
+    if (exact && !touched) gable.push(...ends); else { const edge = minus(grow(b.area, WALL + 0.5), upper); gable.push(...ends.flatMap((g) => trimGable(g, edge)), ...skirt(walls, done)); }
+  }
+  return { top, gable, rise };
+}
+
+/** Tira de `f` a parte em que `g` passa por baixo dela. */
+function under(f: Face3, g: Face3): Face3[] {
+  const p = planeOf(f), q = planeOf(g), both = cross(plan(f), plan(g));
+  if (!p || !q || areaOf(both) < 2) return [f];
+  const nx = p.gx - q.gx, ny = p.gy - q.gy, L = Math.hypot(nx, ny);
+  if (L < 1e-6) return [f];
+  // Meio plano em que f fica acima de g, grande o bastante para qualquer casa.
+  const d = p.z(0, 0) - q.z(0, 0), u = { x: nx / L, y: ny / L }, c = { x: (-u.x * d) / L, y: (-u.y * d) / L }, B = 1e5, at = (s: number, t: number): [number, number] => [c.x + u.x * s - u.y * t, c.y + u.y * s + u.x * t];
+  const high: MultiPolygon = [[[at(0, -B), at(B, -B), at(B, B), at(0, B), at(0, -B)]]];
+  return trim(f, minus(plan(f), cross(both, high)));
+}
+
+/** Lado do retângulo que encosta no andar de cima: 0 em cima, 1 direita, 2 embaixo, 3 esquerda. */
+function leanSide(r: Rect, above: MultiPolygon, angle: number): number | null {
+  const mx = (t: number) => r.x0 + (r.x1 - r.x0) * t, my = (t: number) => r.y0 + (r.y1 - r.y0) * t;
+  const sides = [(t: number) => ({ x: mx(t), y: r.y0 - 12 }), (t: number) => ({ x: r.x1 + 12, y: my(t) }), (t: number) => ({ x: mx(t), y: r.y1 + 12 }), (t: number) => ({ x: r.x0 - 12, y: my(t) })];
+  const share = sides.map((at) => { let n = 0; for (let i = 0; i < 20; i++) n += Number(within(turnPt(at((i + 0.5) / 20), angle), above)); return n / 20; });
+  const best = share.reduce((a, v, i) => (v > share[a] + 0.01 ? i : a), 0);
+  return share[best] >= 0.3 ? best : null;
+}
+
+/** Telhado inclinado sobre um retângulo. `side` encosta o lado alto nesse lado, em uma água só. */
+function pitched(r0: Rect, roof: Roof, k: number, side: number | null) {
+  const top: P3[][] = [], gable: P3[][] = [], o = roof.over;
+  let rise = 0;
+  const r = { x0: r0.x0 - WALL, y0: r0.y0 - WALL, x1: r0.x1 + WALL, y1: r0.y1 + WALL }, w = r.x1 - r.x0, d = r.y1 - r.y0;
+  // Trabalha com a cumeeira ao longo de u; no fim, troca os eixos se ela correr em y.
+  const alongX = side !== null ? side % 2 === 0 : roof.turn ? w < d : w >= d, back = side === 0 || side === 3;
+  const [L, S, u0, v0] = alongX ? [w, d, r.x0, r.y0] : [d, w, r.y0, r.x0];
+  const P = (u: number, z: number, v: number): P3 => { const e = back ? S - v : v; return alongX ? [u0 + u, z, v0 + e] : [v0 + e, z, u0 + u]; };
+  if (side !== null || roof.kind === 'uma') {
+    const h = side === null ? S * k : Math.min(S * k, LEAN), t = h / S;
+    // Encostado, ele acaba dentro da parede do andar de cima.
+    const e = side === null ? o : -WALL;
+    top.push([P(-o, -o * t, -o), P(L + o, -o * t, -o), P(L + o, h + e * t, S + e), P(-o, h + e * t, S + e)]);
+    if (side === null) gable.push([P(0, 0, 0), P(0, 0, S), P(0, h, S)], [P(L, 0, 0), P(L, 0, S), P(L, h, S)], [P(0, 0, S), P(L, 0, S), P(L, h, S), P(0, h, S)]);
+    return { top, gable, rise: h };
+  }
+  const h = (S / 2) * k, e = -o * k;
+  rise = Math.max(rise, h);
+  if (roof.kind === 'mansarda') {
+    // Duas inclinações: a de baixo quase em pé, a de cima suave.
+    const m = S * 0.2, h1 = m * Math.max(1.6, k * 2.2), h2 = h1 + (S / 2 - m) * k * 0.6, eo = Math.min(o, 60);
+    rise = Math.max(rise, h2);
+    top.push([P(-o, -eo * 0.5, -eo), P(L + o, -eo * 0.5, -eo), P(L + o, h1, m), P(-o, h1, m)], [P(-o, h1, m), P(L + o, h1, m), P(L + o, h2, S / 2), P(-o, h2, S / 2)],
+      [P(L + o, -eo * 0.5, S + eo), P(-o, -eo * 0.5, S + eo), P(-o, h1, S - m), P(L + o, h1, S - m)], [P(L + o, h1, S - m), P(-o, h1, S - m), P(-o, h2, S / 2), P(L + o, h2, S / 2)]);
+    for (const u of [0, L]) gable.push([P(u, 0, 0), P(u, 0, S), P(u, h1, S - m), P(u, h2, S / 2), P(u, h1, m)]);
+  } else if (roof.kind === 'duas') {
+    top.push([P(-o, e, -o), P(L + o, e, -o), P(L + o, h, S / 2), P(-o, h, S / 2)], [P(L + o, e, S + o), P(-o, e, S + o), P(-o, h, S / 2), P(L + o, h, S / 2)]);
+    gable.push([P(0, 0, 0), P(0, 0, S), P(0, h, S / 2)], [P(L, 0, 0), P(L, 0, S), P(L, h, S / 2)]);
+  } else {
+    // Com L menor que S (cumeeira girada), a cumeeira vira um ponto.
+    const m = Math.min(S / 2, L / 2), hh = m * k, a = P(m, hh, S / 2), b = P(L - m, hh, S / 2);
+    rise = Math.max(rise, hh);
+    top.push([P(-o, e, -o), P(L + o, e, -o), b, a], [P(L + o, e, S + o), P(-o, e, S + o), a, b], [P(-o, e, S + o), P(-o, e, -o), a], [P(L + o, e, -o), P(L + o, e, S + o), b]);
   }
   return { top, gable, rise };
 }
 
 /** Ponto do telhado acima de (x, y): qual face está por cima, a altura e a direção de subida. */
-export function roofAt(top: P3[][], x: number, y: number) {
-  let best: { face: P3[]; z: number; up: Pt; slope: number } | null = null;
+export function roofAt(top: Face3[], x: number, y: number) {
+  let best: { face: Face3; z: number; up: Pt; slope: number } | null = null;
   for (const f of top) {
-    const [a, b] = f, c = f.at(-1)!, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    if (Math.abs(n[1]) < 1e-6 || !inside({ x, y }, f.map((p) => ({ x: p[0], y: p[2] })))) continue;
-    const gx = -n[0] / n[1], gy = -n[2] / n[1], z = a[1] + gx * (x - a[0]) + gy * (y - a[2]), slope = Math.hypot(gx, gy);
-    if (!best || z > best.z) best = { face: f, z, slope, up: slope > 1e-4 ? { x: gx / slope, y: gy / slope } : { x: 0, y: -1 } };
+    const k = planeOf(f);
+    if (!k || !onFace({ x, y }, f)) continue;
+    const z = k.z(x, y), slope = Math.hypot(k.gx, k.gy);
+    if (!best || z > best.z) best = { face: f, z, slope, up: slope > 1e-4 ? { x: k.gx / slope, y: k.gy / slope } : { x: 0, y: -1 } };
   }
   return best;
 }
@@ -103,7 +226,7 @@ export const PANEL = { w: 110, d: 170 };
 export const panelGrid = (e: Pick<RoofExtra, 'w' | 'd'>) => ({ cols: Math.max(1, Math.round(e.w / PANEL.w)), rows: Math.max(1, Math.round(e.d / PANEL.d)) });
 
 /** Só as faces de cima, onde dá para apoiar peças. */
-export const roofTop = (floor: Floor, roof = floor.roof): P3[][] => {
+export const roofTop = (floor: Floor, roof = floor.roof): Face3[] => {
   if (!roof) return [];
   const { top } = roofFaces(floor, roof);
   return roof.kind === 'plana' ? top.filter((f) => f.every((p) => p[1] === 14)) : top;
@@ -122,13 +245,13 @@ export function footprint(e: Pick<RoofExtra, 'x' | 'y' | 'w' | 'd' | 'rot'>, at:
 }
 
 /** A peça cabe inteira na mesma água? */
-export function fitsRoof(top: P3[][], e: RoofExtra) {
+export function fitsRoof(top: Face3[], e: RoofExtra) {
   const at = roofAt(top, e.x, e.y);
   if (!at) return false;
   return !ROOF_EXTRAS[e.kind].lies || footprint(e, at).every((p) => { const k = roofAt(top, p[0], p[2]); return !!k && Math.abs(k.z - p[1]) < 2; });
 }
 /** Lugar mais perto do pedido em que a peça cabe. Sem lugar nenhum, devolve null. */
-export function placeOnRoof(top: P3[][], e: RoofExtra): Pt | null {
+export function placeOnRoof(top: Face3[], e: RoofExtra): Pt | null {
   if (fitsRoof(top, e)) return { x: e.x, y: e.y };
   for (let r = 10; r <= 600; r += r < 200 ? 10 : 25) for (let k = 0; k < 24; k++) {
     const a = (k * Math.PI) / 12, p = { x: Math.round(e.x + Math.cos(a) * r), y: Math.round(e.y + Math.sin(a) * r) };
@@ -137,14 +260,14 @@ export function placeOnRoof(top: P3[][], e: RoofExtra): Pt | null {
   return null;
 }
 /** Outra peça ocupa o mesmo lugar? Compara os contornos vistos de cima. */
-export function overlapsRoof(top: P3[][], e: RoofExtra, all: RoofExtra[]) {
+export function overlapsRoof(top: Face3[], e: RoofExtra, all: RoofExtra[]) {
   const box = (k: RoofExtra) => { const at = roofAt(top, k.x, k.y); return at && footprint(k, at, -1).map((p) => ({ x: p[0], y: p[2] })); }, a = box(e);
   // Eixos separadores: dois retângulos não se tocam se existe uma direção que os separa.
   const apart = (p: Pt[], q: Pt[]) => p.some((s, i) => { const t = p[(i + 1) % 4], n = { x: t.y - s.y, y: s.x - t.x }, on = (l: Pt[]) => l.map((k) => k.x * n.x + k.y * n.y), P = on(p), Q = on(q); return Math.max(...P) <= Math.min(...Q) || Math.max(...Q) <= Math.min(...P); });
   return !!a && all.some((k) => { if (k.id === e.id) return false; const b = box(k); return !!b && !apart(a, b) && !apart(b, a); });
 }
 /** Primeiro lugar livre ao lado da peça, para a cópia. */
-export function besideOnRoof(top: P3[][], e: RoofExtra, all: RoofExtra[]): Pt | null {
+export function besideOnRoof(top: Face3[], e: RoofExtra, all: RoofExtra[]): Pt | null {
   const at = roofAt(top, e.x, e.y);
   if (!at) return null;
   const turned = Math.round((e.rot ?? 0) / 90) % 2 !== 0, W = turned ? e.d : e.w, D = (turned ? e.w : e.d) * Math.cos(Math.atan(at.slope));

@@ -33,6 +33,8 @@ interface EditorState {
   roofKind: RoofExtraKind | null;
   roofFrom: '2d' | '3d';
   roofFloor: string;
+  /** Aba do painel do telhado. */
+  roofTab: 'pecas' | 'tipo' | 'onde';
   /** Móvel que será trocado pelo próximo escolhido no catálogo. */
   replacing: string | null;
   /** Peça escolhida no catálogo: `lugar` enquanto falta colocar, depois o id dela. Ao fechar os ajustes, o catálogo volta. */
@@ -47,7 +49,7 @@ interface EditorState {
 }
 
 export const useEditor = create<EditorState>(() => ({
-  project: null, floorId: '', view: '2d', split: false, tool: 'mover', openingKind: 'porta', lineKind: 'cerca', areaKind: 'grama', ghostWall: false, roofing: false, roofKind: null, roofFrom: '2d', roofFloor: '', replacing: null, shopping: null, selection: null, panel: null,
+  project: null, floorId: '', view: '2d', split: false, tool: 'mover', openingKind: 'porta', lineKind: 'cerca', areaKind: 'grama', ghostWall: false, roofing: false, roofKind: null, roofFrom: '2d', roofFloor: '', roofTab: 'pecas', replacing: null, shopping: null, selection: null, panel: null,
   past: [], future: [], gesture: null, center: { x: 0, y: 0 },
 }));
 
@@ -347,7 +349,7 @@ export const hasLook = (of: 'item' | 'room') => look?.of === of;
 export function copyLook() {
   const s = get().selection, f = currentFloor(get());
   if (s?.type === 'item') { const i = f.items.find((k) => k.id === s.id)!; look = { of: 'item', item: { color: i.color, tint: i.tint } }; }
-  if (s?.type === 'room') { const { id: _i, x: _x, y: _y, name: _n, level: _l, noCeiling: _c, ...rest } = f.rooms.find((k) => k.id === s.id)!; look = { of: 'room', room: rest }; }
+  if (s?.type === 'room') { const { id: _i, x: _x, y: _y, name: _n, level: _l, noCeiling: _c, roof: _r, ...rest } = f.rooms.find((k) => k.id === s.id)!; look = { of: 'room', room: rest }; }
 }
 export function pasteLook() {
   const s = get().selection;
@@ -362,7 +364,7 @@ export function openRoof(kind: RoofExtraKind | null = null, id?: string) {
   const s = get();
   if (!s.project) return;
   set({
-    roofing: true, roofKind: kind, ...(s.roofing ? {} : { roofFrom: s.view, roofFloor: s.floorId }), view: '3d', floorId: s.project.floors.at(-1)!.id,
+    roofing: true, roofKind: kind, roofTab: 'pecas', ...(s.roofing ? {} : { roofFrom: s.view, roofFloor: s.floorId }), view: '3d', floorId: s.project.floors.at(-1)!.id,
     tool: 'mover', panel: null, replacing: null, shopping: kind && s.panel === 'catalogo' ? 'lugar' : null, selection: id ? { type: 'roof', id } : null,
   });
 }
@@ -379,6 +381,15 @@ export function editRoof(v: Partial<Roof> | null) {
     if (!v) { delete f.roof; return; }
     f.roof = { ...ROOF, ...f.roof, ...v };
     settleRoof(f);
+  });
+}
+/** Põe ou tira o telhado de cima de um cômodo. */
+export function roofRoom(floorId: string, roomId: string, on: boolean) {
+  editProject((p) => {
+    const r = p.floors.find((f) => f.id === floorId)?.rooms.find((k) => k.id === roomId);
+    if (!r) return;
+    r.roof = on;
+    settleRoof(p.floors.at(-1)!);
   });
 }
 /** Coloca a peça no lugar livre mais perto do ponto. Diz se coube. */
