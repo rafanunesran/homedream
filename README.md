@@ -33,4 +33,4 @@ A configuração em `src/storage/cloud.ts` é pública. O acesso aos dados é co
 
 A Vercel publica a branch `main` a cada envio.
 
-Para testar conta e nuvem sem tocar nos dados reais: `npx firebase-tools emulators:start --project demo-homedream` e, em outro terminal, `VITE_EMULADOR=1 npm run dev`.
+Para testar conta e nuvem sem tocar nos dados reais (o emulador pede Java 25; com Java 21 use `firebase-tools@14`): `npx firebase-tools emulators:start --project demo-homedream` e, em outro terminal, `VITE_EMULADOR=1 npm run dev`.
