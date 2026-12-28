@@ -3,6 +3,7 @@ import { produce } from 'immer';
 import type { Floor, OpeningKind, Project, Selection } from './model/types';
 import { uid } from './model/types';
 import { syncRooms } from './model/geometry';
+import { editCopy, removeRoom } from './model/edit';
 import { newFloor, newItem } from './model/templates';
 
 export type Tool = 'mover' | 'comodo' | 'parede' | 'abertura';
@@ -59,6 +60,12 @@ export function editFloor(fn: (f: Floor) => void, walls = false) {
   });
 }
 
+/** Refaz a edição a partir de `base`, o andar no começo do arraste. */
+export function editFrom(base: Floor, fn: (f: Floor) => void) {
+  const { walls, openings, items, rooms } = editCopy(base, fn);
+  editFloor((f) => { Object.assign(f, { walls, openings, items, rooms }); });
+}
+
 export const beginGesture = () => { if (!get().gesture) set({ gesture: get().project }); };
 export function endGesture(cancel = false) {
   const { gesture, project, past } = get();
@@ -93,7 +100,8 @@ export function addItem(type: string) {
 
 export function removeSelected() {
   const s = get().selection;
-  if (!s || s.type === 'room') return;
+  if (!s) return;
+  if (s.type === 'room') return removeRoomNow(s.id, false);
   editFloor((f) => {
     if (s.type === 'item') f.items = f.items.filter((i) => i.id !== s.id);
     if (s.type === 'opening') f.openings = f.openings.filter((o) => o.id !== s.id);
@@ -102,6 +110,11 @@ export function removeSelected() {
       f.openings = f.openings.filter((o) => o.wallId !== s.id);
     }
   }, s.type === 'wall');
+  select(null);
+}
+
+export function removeRoomNow(id: string, withItems: boolean) {
+  editFloor((f) => removeRoom(f, id, withItems), true);
   select(null);
 }
 
