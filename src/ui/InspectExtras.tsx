@@ -1,0 +1,88 @@
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Group, Lock, Ungroup } from 'lucide-react';
+import type { Area, AreaKind, Dim, Floor, Label, Line, LineKind, Note, Selection } from '../model/types';
+import { uid } from '../model/types';
+import { AREAS, ITEM_COLORS, LINES } from '../model/catalog';
+import { align, distribute, type Align } from '../model/arrange';
+import { dist, signedArea } from '../model/geometry';
+import { editFloor, editItems, hasLook, pasteLook, select } from '../store';
+import { Check, NumField, Select, Swatches } from './fields';
+import { meters, sqm } from './format';
+
+const AREA_NAMES = Object.fromEntries(Object.entries(AREAS).map(([k, a]) => [k, a.name])) as Record<AreaKind, string>;
+const LINE_NAMES = Object.fromEntries(Object.entries(LINES).map(([k, a]) => [k, a.name])) as Record<LineKind, string>;
+
+function find(f: Floor, s: Selection) {
+  return {
+    label: s?.type === 'label' ? f.labels?.find((k) => k.id === s.id) : undefined,
+    note: s?.type === 'note' ? f.notes?.find((k) => k.id === s.id) : undefined,
+    dim: s?.type === 'dim' ? f.dims?.find((k) => k.id === s.id) : undefined,
+    line: s?.type === 'line' ? f.lines?.find((k) => k.id === s.id) : undefined,
+    area: s?.type === 'area' ? f.areas?.find((k) => k.id === s.id) : undefined,
+  };
+}
+export function extraTitle(f: Floor, s: Selection): string | null {
+  if (s?.type === 'many') return `${s.ids.length} itens`;
+  const { label, note, dim, line, area } = find(f, s);
+  return label ? 'Texto' : note ? 'Nota' : dim ? `Cota de ${meters(dist(dim.a, dim.b))}` : line ? LINES[line.kind].name : area ? area.name || AREAS[area.kind].name : null;
+}
+
+const ALIGNS: [Align, string, typeof Group][] = [
+  ['esquerda', 'Alinhar à esquerda', AlignStartVertical], ['centroX', 'Alinhar pelo centro', AlignCenterVertical], ['direita', 'Alinhar à direita', AlignEndVertical],
+  ['topo', 'Alinhar em cima', AlignStartHorizontal], ['centroY', 'Alinhar pelo meio', AlignCenterHorizontal], ['base', 'Alinhar embaixo', AlignEndHorizontal],
+];
+
+export function ExtraFields({ floor, sel }: { floor: Floor; sel: NonNullable<Selection> }) {
+  const { label, note, dim, line, area } = find(floor, sel);
+  const put = <T extends Label | Note | Dim | Line | Area>(key: 'labels' | 'notes' | 'dims' | 'lines' | 'areas', v: Partial<T>) => editFloor((f) => { Object.assign((f[key] as { id: string }[]).find((k) => k.id === sel.id)!, v); });
+
+  if (sel.type === 'many') {
+    const items = floor.items.filter((i) => sel.ids.includes(i.id)), grouped = items.every((i) => i.group && i.group === items[0].group);
+    const pick = (fn: (l: typeof items) => void) => editFloor((f) => fn(f.items.filter((i) => sel.ids.includes(i.id))));
+    return <>
+      <div className="icons wide">{ALIGNS.map(([k, n, I]) => <button key={k} className="btn icon" aria-label={n} title={n} onClick={() => pick((l) => align(l, k))}><I size={18} /></button>)}
+        <button className="btn icon" aria-label="Espaçar na horizontal" title="Espaçar na horizontal" disabled={items.length < 3} onClick={() => pick((l) => distribute(l, 'x'))}><AlignHorizontalSpaceAround size={18} /></button>
+        <button className="btn icon" aria-label="Espaçar na vertical" title="Espaçar na vertical" disabled={items.length < 3} onClick={() => pick((l) => distribute(l, 'y'))}><AlignVerticalSpaceAround size={18} /></button></div>
+      <div className="pair wide">
+        <button className="btn" onClick={() => { const g = grouped ? undefined : uid(); editItems((i) => { i.group = g; }); }}>{grouped ? <Ungroup size={17} /> : <Group size={17} />}{grouped ? 'Desagrupar' : 'Agrupar'}</button>
+        <button className="btn" onClick={() => { const on = !items.every((i) => i.locked); editItems((i) => { i.locked = on || undefined; }); }}><Lock size={17} />{items.every((i) => i.locked) ? 'Destravar' : 'Travar'}</button>
+      </div>
+      <Swatches label="Cor de todos" colors={ITEM_COLORS} value={items[0]?.color ?? '#ffffff'} onChange={(c) => editItems((i) => { i.color = c; })} />
+      {hasLook('item') && <button className="btn wide" onClick={pasteLook}>Colar aparência em todos</button>}
+      <button className="btn wide" onClick={() => { const on = !items.every((i) => i.hidden); editItems((i) => { i.hidden = on || undefined; }); }}>{items.every((i) => i.hidden) ? 'Mostrar' : 'Esconder'}</button>
+    </>;
+  }
+  if (label) return <>
+    <label className="field wide"><span>Texto</span><textarea rows={2} value={label.text} maxLength={200} placeholder="Escreva aqui" onChange={(e) => put<Label>('labels', { text: e.target.value })} /></label>
+    <NumField label="Tamanho" min={8} max={200} value={label.size} onChange={(size) => put<Label>('labels', { size })} />
+    <NumField label="Giro" unit="°" min={-360} max={360} value={label.rot} onChange={(rot) => put<Label>('labels', { rot })} />
+    <Swatches label="Cor" colors={['#1b2733', '#1f4fbf', '#b3372f', '#4f7f4a']} value={label.color} onChange={(color) => put<Label>('labels', { color })} />
+  </>;
+  if (note) return <>
+    <label className="field wide"><span>Anotação</span><textarea rows={3} value={note.text} maxLength={500} placeholder="Ex.: conferir a tomada desta parede" onChange={(e) => put<Note>('notes', { text: e.target.value })} /></label>
+    <Check label="Resolvida" value={note.done} onChange={(done) => put<Note>('notes', { done })} />
+  </>;
+  if (dim) return <><NumField label="Afastamento" min={-500} max={500} value={dim.off} onChange={(off) => put<Dim>('dims', { off })} /><p className="quiet wide">Arraste a cota para afastar da parede.</p></>;
+  if (line) {
+    const total = line.pts.slice(1).reduce((s, p, i) => s + dist(p, line.pts[i]), 0);
+    return <>
+      <Select wide label="Tipo" value={line.kind} options={LINE_NAMES} onChange={(kind) => put<Line>('lines', { kind, color: LINES[kind].color, w: LINES[kind].w, h: LINES[kind].h })} />
+      <NumField label="Espessura" min={1} max={200} value={line.w} onChange={(w) => put<Line>('lines', { w })} />
+      {line.h > 0 && <NumField label="Altura" min={10} max={600} value={line.h} onChange={(h) => put<Line>('lines', { h })} />}
+      <Swatches label="Cor" colors={ITEM_COLORS} value={line.color} onChange={(color) => put<Line>('lines', { color })} />
+      <p className="quiet wide">Comprimento total: {meters(total)}.</p>
+    </>;
+  }
+  if (area) return <>
+    <Select wide label="Tipo" value={area.kind} options={AREA_NAMES} onChange={(kind) => put<Area>('areas', { kind, h: AREAS[kind].h, color: undefined, name: area.name === AREAS[area.kind].name ? AREAS[kind].name : area.name })} />
+    <label className="field wide"><span>Nome</span><input value={area.name} maxLength={40} onChange={(e) => put<Area>('areas', { name: e.target.value })} /></label>
+    {area.kind !== 'vao' && area.kind !== 'lote' && <>
+      <NumField label="Altura" min={0} max={400} value={area.h} onChange={(h) => put<Area>('areas', { h })} />
+      <NumField label="Subida no 1º lado" min={0} max={400} value={area.slope ?? 0} onChange={(v) => put<Area>('areas', { slope: v || undefined })} />
+      <Swatches label="Cor" colors={ITEM_COLORS} value={area.color ?? AREAS[area.kind].color} onChange={(color) => put<Area>('areas', { color })} />
+      {area.color && <button className="btn wide" onClick={() => put<Area>('areas', { color: undefined })}>Voltar ao material</button>}
+    </>}
+    <p className="quiet wide">{sqm(Math.abs(signedArea(area.pts)))} e {area.pts.length} pontos.</p>
+    <button className="btn wide" onClick={() => { editFloor((f) => { const l = f.areas!, i = l.findIndex((k) => k.id === area.id); l.push(...l.splice(i, 1)); }); select(sel); }}>Trazer para a frente</button>
+  </>;
+  return null;
+}

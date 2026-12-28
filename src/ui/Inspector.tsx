@@ -1,12 +1,179 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Copy, FlipHorizontal2, FlipVertical2, RotateCw, Split, Trash2, X } from 'lucide-react';
-import type { FloorMaterial, Item, Opening, Room } from '../model/types';
-import { clampOpening, resizeWall, roomFaces, wallLen } from '../model/geometry';
+import { ArrowLeftRight, Brush, ChevronDown, ChevronUp, Copy, FlipHorizontal2, FlipVertical2, Lightbulb, LightbulbOff, Lock, LockOpen, Paintbrush, RectangleHorizontal, RefreshCw, RotateCw, Sofa, Split, Trash2, X } from 'lucide-react';
+import type { Floor, FloorMaterial, Item, Opening, OpeningKind, Room, Wall } from '../model/types';
+import { clampOpening, inFace, lerp, resizeWall, roomFaces, unit, wallLen, type Face } from '../model/geometry';
 import { itemsInRoom, junctions, resizeRoom, roomSize, splitWall } from '../model/edit';
-import { FLOORS, ITEM_COLORS, itemDef, OPENINGS, WALL_COLORS } from '../model/catalog';
-import { duplicateSelected, editFloor, removeRoomNow, removeSelected, rotateSelected, select, useEditor, useFloor } from '../store';
-import { Dialog, NumField, Swatches } from './fields';
+import { curveWall, fitItem, support, wallCurve } from '../model/arrange';
+import { applyStyle, furnishRoom, KINDS, kindOf, STYLES, type Kind } from '../model/generate';
+import { FLOORS, ITEM_COLORS, itemDef, nameOf, OPENINGS, OPENS, partsOf, WALL_COLORS, WALL_TEX } from '../model/catalog';
+import { copyLook, duplicateSelected, editFloor, editItems, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, useEditor, useFloor } from '../store';
+import { ExtraFields, extraTitle } from './InspectExtras';
+import { Check, Color, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
+import { flash, show } from './dialog';
 import { sqm } from './format';
+
+const FLOOR_NAMES = Object.fromEntries(Object.entries(FLOORS).map(([k, f]) => [k, f.name])) as Record<FloorMaterial, string>;
+const STYLE_NAMES = { '': 'Escolher', ...Object.fromEntries(Object.entries(STYLES).map(([k, s]) => [k, s.name])) } as Record<string, string>;
+const OPENING_NAMES = Object.fromEntries(Object.entries(OPENINGS).map(([k, o]) => [k, o.name])) as Record<OpeningKind, string>;
+
+function Look({ of }: { of: 'item' | 'room' }) {
+  const [copied, setCopied] = useState(false);
+  return <div className="pair wide">
+    <button className="btn" onClick={() => { copyLook(); setCopied(true); }}><Brush size={17} />{copied ? 'Copiada' : 'Copiar aparência'}</button>
+    <button className="btn" disabled={!hasLook(of)} onClick={pasteLook}><Paintbrush size={17} />Colar aparência</button>
+  </div>;
+}
+
+function WallFields({ wall, floor }: { wall: Wall; floor: Floor }) {
+  const set = (v: Partial<Wall>) => editFloor((f) => { const w = f.walls.find((k) => k.id === wall.id)!; for (const k of f.walls) if (k === w || (w.arc && k.arc === w.arc)) Object.assign(k, v); }, 'hidden' in v || 'thickness' in v);
+  const curve = wallCurve(floor, wall.id), h = wall.height ?? floor.height;
+  const [doors, setDoors] = useState<number | null>(null);
+  const bend = (sag: number) => {
+    let id: string | undefined;
+    editFloor((f) => { id = curveWall(f, wall.id, sag); }, true);
+    select(id ? { type: 'wall', id } : null);
+  };
+  const faces = roomFaces(floor), d = unit(wall.a, wall.b), m = lerp(wall.a, wall.b, 0.5);
+  const side = (s: 1 | -1) => faces.find((f) => inFace({ x: m.x - d.y * s * (wall.thickness / 2 + 3), y: m.y + d.x * s * (wall.thickness / 2 + 3) }, f.face))?.room;
+  const a = side(1), b = side(-1);
+  return <>
+    {!wall.arc && <NumField label="Comprimento" unit="m" min={20} value={wallLen(wall)} onChange={(v) => editFloor((f) => resizeWall(f, wall.id, v), true)} />}
+    <NumField label="Espessura" min={5} max={60} value={wall.thickness} onChange={(v) => set({ thickness: v })} />
+    <button className="btn wide" onClick={() => show('elevacao', wall.id)}><RectangleHorizontal size={17} />Ver a parede de frente</button>
+    {junctions(floor, wall).length > 0 && <button className="btn wide" onClick={() => editFloor((f) => splitWall(f, wall.id), true)}><Split size={17} />Dividir nos encontros</button>}
+    <Fold title="Altura e forma">
+      <NumField label="Altura na ponta 1" unit="m" min={10} max={900} value={h} onChange={(v) => set({ height: v, heightB: wall.heightB ?? (wall.height === undefined ? v : h) })} />
+      <NumField label="Altura na ponta 2" unit="m" min={10} max={900} value={wall.heightB ?? h} onChange={(v) => set({ height: h, heightB: v })} />
+      <Segment label="Altura pronta" value={null} options={{ total: 'Até o teto', meia: 'Meia parede', baixa: 'Mureta' }} onChange={(k) => set(k === 'total' ? { height: undefined, heightB: undefined } : { height: k === 'meia' ? 120 : 60, heightB: k === 'meia' ? 120 : 60 })} />
+      <NumField label="Curva (flecha)" unit="m" min={-curve.length / 2} max={curve.length / 2} value={curve.sag} onChange={(v) => {
+        const ids = curve.parts.map((k) => k.id);
+        if (floor.openings.some((o) => ids.includes(o.wallId))) setDoors(v); else bend(v);
+      }} />
+      <p className="quiet wide">Use um valor negativo para curvar para o outro lado, ou zero para endireitar.</p>
+      <Check label="Parede de vidro" value={!!wall.glass} onChange={(v) => set({ glass: v || undefined })} />
+      <Check label="Divisória invisível (só separa os ambientes)" value={!!wall.hidden} onChange={(v) => set({ hidden: v || undefined })} />
+    </Fold>
+    <Fold title="Cor de cada lado">
+      <Color label={a?.name ?? 'Lado de fora'} value={wall.colorA ?? a?.wallColor ?? floor.exteriorColor} onChange={(c) => set({ colorA: c })} onClear={wall.colorA ? () => set({ colorA: undefined }) : undefined} />
+      <Color label={b?.name ?? 'Lado de fora'} value={wall.colorB ?? b?.wallColor ?? floor.exteriorColor} onChange={(c) => set({ colorB: c })} onClear={wall.colorB ? () => set({ colorB: undefined }) : undefined} />
+    </Fold>
+    {doors !== null && <Dialog title="Curvar esta parede?" onClose={() => setDoors(null)}>
+      <p>As portas e janelas desta parede saem, porque só cabem em trecho reto. Dá para voltar com Desfazer.</p>
+      <div className="row"><button className="btn" onClick={() => setDoors(null)}>Cancelar</button><button className="btn danger" onClick={() => { bend(doors); setDoors(null); }}>Curvar e tirar</button></div>
+    </Dialog>}
+  </>;
+}
+
+function OpeningFields({ op, floor }: { op: Opening; floor: Floor }) {
+  const wall = floor.walls.find((w) => w.id === op.wallId)!, L = wallLen(wall);
+  const set = (v: Partial<Opening>) => editFloor((f) => { const o = f.openings.find((i) => i.id === op.id)!; Object.assign(o, v); clampOpening(o, f.walls.find((w) => w.id === o.wallId)!); });
+  return <>
+    <Select wide label="Tipo" value={op.kind} options={OPENING_NAMES} onChange={(kind) => set({ kind, ...(OPENINGS[kind].sill > 0 !== op.sill > 0 ? { sill: OPENINGS[kind].sill, height: OPENINGS[kind].height, width: OPENINGS[kind].width } : {}) })} />
+    <NumField label="Largura" min={30} max={800} value={op.width} onChange={(v) => set({ width: v })} />
+    <NumField label="Altura" min={20} max={floor.height} value={op.height} onChange={(v) => set({ height: v })} />
+    <NumField label="Altura do chão" min={0} max={floor.height - 20} value={op.sill} onChange={(v) => set({ sill: v })} />
+    <NumField label="Distância da ponta" unit="m" min={0} max={L} value={op.t * L - op.width / 2} onChange={(v) => set({ t: (v + op.width / 2) / L })} />
+    <button className="btn wide" onClick={() => set({ t: 0.5 })}>Centralizar na parede</button>
+    {OPENS.includes(op.kind) && <Slider label="Abertura no 3D" min={0} max={1} step={0.05} value={op.open ?? (op.kind === 'garagem' || op.kind === 'correr' ? 0 : 0.8)} text={`${Math.round((op.open ?? (op.kind === 'garagem' || op.kind === 'correr' ? 0 : 0.8)) * 100)}%`} onChange={(open) => set({ open })} />}
+    {op.kind !== 'vao' && op.kind !== 'arco' && <Swatches label={op.sill > 0 ? 'Cor do caixilho' : 'Cor da folha'} colors={ITEM_COLORS} value={op.color ?? (op.sill > 0 ? '#f7f6f2' : '#b58a63')} onChange={(color) => set({ color })} />}
+    <button className="btn wide" onClick={() => editFloor((f) => { const o = f.openings.find((i) => i.id === op.id)!; for (const k of f.openings) if (k.kind === o.kind && k !== o) { Object.assign(k, { width: o.width, height: o.height, sill: o.sill, color: o.color }); clampOpening(k, f.walls.find((w) => w.id === k.wallId)!); } })}>Aplicar a todas deste tipo no andar</button>
+  </>;
+}
+
+function RoomFields({ room, floor, face }: { room: Room; floor: Floor; face?: Face }) {
+  const set = (v: Partial<Room>) => editFloor((f) => { Object.assign(f.rooms.find((i) => i.id === room.id)!, v); });
+  const size = face && roomSize(face), kind = kindOf(room.name);
+  const [seed, setSeed] = useState(1);
+  const furnish = (k: Kind) => {
+    let n = 0;
+    editFloor((f) => {
+      const hit = roomFaces(f).find((r) => r.room.id === room.id);
+      if (!hit) return;
+      const out = new Set(itemsInRoom(f, hit.face).filter((i) => !i.locked && itemDef(i.type).group !== 'Estrutura').map((i) => i.id));
+      f.items = f.items.filter((i) => !out.has(i.id));
+      n = furnishRoom(f, f.rooms.find((r) => r.id === room.id)!, hit.face, k, seed);
+    });
+    setSeed(seed + 1);
+    if (!n) flash('Este cômodo é pequeno demais para os móveis desse tipo.');
+  };
+  return <>
+    <label className="field wide"><span>Nome</span><input value={room.name} maxLength={40} onChange={(e) => set({ name: e.target.value })} /></label>
+    {size && <>
+      <NumField label="Largura" unit="m" min={50} value={size.x} onChange={(v) => editFloor((f) => resizeRoom(f, room.id, 'x', v), true)} />
+      <NumField label="Comprimento" unit="m" min={50} value={size.y} onChange={(v) => editFloor((f) => resizeRoom(f, room.id, 'y', v), true)} />
+    </>}
+    <Select wide label="Piso" value={room.floor} options={FLOOR_NAMES} onChange={(v) => set({ floor: v, floorImg: undefined })} />
+    <Swatches label="Paredes" colors={WALL_COLORS} value={room.wallColor} onChange={(wallColor) => set({ wallColor })} />
+    <Fold title="Mobiliar e decorar">
+      <Select wide label="Mobiliar como" value={kind ?? 'sala'} options={KINDS} onChange={(k) => { if (k !== kind) set({ name: KINDS[k] }); furnish(k); }} />
+      <button className="btn wide" onClick={() => furnish(kind ?? 'sala')}><Sofa size={17} />{seed > 1 ? 'Tentar outra arrumação' : 'Mobiliar este cômodo'}</button>
+      <p className="quiet wide">Troca os móveis do cômodo por uma arrumação pronta. Os travados ficam.</p>
+      <Select wide label="Estilo" value="" options={STYLE_NAMES} onChange={(k) => k && editFloor((f) => applyStyle(f, STYLES[k], room.id))} />
+    </Fold>
+    <Fold title="Acabamento das paredes">
+      <Select wide label="Revestimento" value={room.wallTex ?? ''} options={{ '': 'Pintura lisa', ...WALL_TEX } as Record<string, string>} onChange={(v) => set({ wallTex: (v || undefined) as Room['wallTex'] })} />
+      <Check label="Meia parede de outra cor" value={!!room.wainscot} onChange={(v) => set({ wainscot: v ? { h: 110, color: '#7f9a86' } : undefined })} />
+      {room.wainscot && <><NumField label="Altura" min={20} max={floor.height} value={room.wainscot.h} onChange={(h) => set({ wainscot: { ...room.wainscot!, h } })} /><Color label="Cor" value={room.wainscot.color} onChange={(color) => set({ wainscot: { ...room.wainscot!, color } })} /></>}
+      <Check label="Rodapé" value={!!room.baseboard} onChange={(v) => set({ baseboard: v ? { h: 10, color: '#ffffff' } : undefined })} />
+      {room.baseboard && <><NumField label="Altura" min={3} max={40} value={room.baseboard.h} onChange={(h) => set({ baseboard: { ...room.baseboard!, h } })} /><Color label="Cor" value={room.baseboard.color} onChange={(color) => set({ baseboard: { ...room.baseboard!, color } })} /></>}
+      <Check label="Moldura no teto" value={!!room.crown} onChange={(v) => set({ crown: v ? { h: 8, color: '#ffffff' } : undefined })} />
+      {room.crown && <><NumField label="Altura" min={3} max={40} value={room.crown.h} onChange={(h) => set({ crown: { ...room.crown!, h } })} /><Color label="Cor" value={room.crown.color} onChange={(color) => set({ crown: { ...room.crown!, color } })} /></>}
+    </Fold>
+    <Fold title="Piso e teto">
+      <NumField label="Girar o piso" unit="°" min={-180} max={180} value={room.floorAngle ?? 0} onChange={(v) => set({ floorAngle: v || undefined })} />
+      <NumField label="Tamanho da peça" unit="%" min={20} max={500} value={(room.floorScale ?? 1) * 100} onChange={(v) => set({ floorScale: v === 100 ? undefined : v / 100 })} />
+      <ImageButton label={room.floorImg ? 'Trocar a foto do piso' : 'Usar uma foto como piso'} max={512} limit={90_000} onPick={(i) => set({ floorImg: i.src })} />
+      {room.floorImg && <button className="btn wide" onClick={() => set({ floorImg: undefined })}>Tirar a foto do piso</button>}
+      <NumField label="Nível do piso" min={-60} max={150} value={room.level ?? 0} onChange={(v) => set({ level: v || undefined })} />
+      <Color label="Cor do teto" value={room.ceiling ?? '#fbfaf7'} onChange={(ceiling) => set({ ceiling })} onClear={room.ceiling ? () => set({ ceiling: undefined }) : undefined} />
+      <Check label="Sem teto (pátio ou pé-direito duplo)" value={!!room.noCeiling} onChange={(v) => set({ noCeiling: v || undefined })} />
+    </Fold>
+    <Look of="room" />
+    <button className="btn wide" onClick={() => editFloor((f) => { const { id: _i, x: _x, y: _y, name: _n, level: _l, noCeiling: _c, floorImg: _f, ...rest } = room; for (const r of f.rooms) Object.assign(r, rest); })}>Usar este acabamento em todos os cômodos</button>
+    <button className="btn wide" onClick={duplicateSelected}><Copy size={17} />Duplicar cômodo com os móveis</button>
+  </>;
+}
+
+/** Nome das cores fixas das peças, para o rótulo dos campos. */
+const PART_NAMES: Record<string, string> = { '#a9794f': 'Madeira', '#33383d': 'Detalhe escuro', '#b9c0c5': 'Metal', '#f3f3f0': 'Parte branca', '#4a4d50': 'Pedra', '#4f7f4a': 'Folhas' };
+
+function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
+  const set = (v: Partial<Item>) => editFloor((f) => { Object.assign(f.items.find((i) => i.id === item.id)!, v); });
+  const def = itemDef(item.type);
+  const parts = [...new Set(partsOf(item).map((p) => p.c))].filter((c) => c !== 'c' && c !== '#bcdbe6');
+  const fit = (axis: 'w' | 'd') => { let ok = false; editFloor((f) => { ok = fitItem(f, f.items.find((i) => i.id === item.id)!, axis); }); if (!ok) flash('Falta uma parede ou móvel em um dos lados para encaixar.'); };
+  const same = floor.items.filter((i) => i.type === item.type).length - 1;
+  return <>
+    <NumField label="Largura" min={5} max={2000} value={item.w} onChange={(w) => set({ w })} />
+    <NumField label="Fundo" min={2} max={2000} value={item.d} onChange={(d) => set({ d })} />
+    <NumField label="Altura" min={1} max={1000} value={item.h} onChange={(h) => set({ h })} />
+    <NumField label="Altura do chão" min={0} max={400} value={item.elev} onChange={(elev) => set({ elev })} />
+    {!item.asset && <Swatches label="Cor" colors={ITEM_COLORS} value={item.color} onChange={(color) => set({ color })} />}
+    <div className="pair wide">
+      <button className="btn" onClick={() => useEditor.setState({ replacing: item.id, panel: 'catalogo' })}><RefreshCw size={17} />Trocar</button>
+      <button className="btn" aria-pressed={!!item.locked} onClick={() => set({ locked: !item.locked || undefined })}>{item.locked ? <Lock size={17} /> : <LockOpen size={17} />}{item.locked ? 'Travado' : 'Travar'}</button>
+      {def.light && <button className="btn" onClick={() => set({ off: !item.off || undefined })}>{item.off ? <LightbulbOff size={17} /> : <Lightbulb size={17} />}{item.off ? 'Apagada' : 'Acesa'}</button>}
+    </div>
+    {item.type === 'quadro' && <ImageButton label={item.img ? 'Trocar a imagem' : 'Pôr uma foto no quadro'} max={600} limit={90_000} onPick={(i) => set({ img: i.src })} />}
+    {parts.length > 0 && !item.asset && <Fold title="Cor de cada parte">
+      {parts.map((c) => <Color key={c} label={PART_NAMES[c] ?? 'Detalhe'} value={item.tint?.[c] ?? c} onChange={(v) => set({ tint: { ...item.tint, [c]: v } })} onClear={item.tint?.[c] ? () => { const { [c]: _, ...rest } = item.tint!; set({ tint: Object.keys(rest).length ? rest : undefined }); } : undefined} />)}
+    </Fold>}
+    <Fold title="Posição e encaixe">
+      <NumField label="Giro" unit="°" min={-360} max={360} value={item.rot} onChange={(v) => set({ rot: (v + 360) % 360 })} />
+      <NumField label="Inclinação" unit="°" min={-90} max={90} value={item.tilt ?? 0} onChange={(v) => set({ tilt: v || undefined })} />
+      <button className="btn" onClick={() => fit('w')}><ArrowLeftRight size={17} />Encaixar largura</button>
+      <button className="btn" onClick={() => fit('d')}><ArrowLeftRight size={17} />Encaixar fundo</button>
+      <button className="btn" onClick={() => set({ flip: !item.flip || undefined })}><FlipHorizontal2 size={17} />Espelhar</button>
+      <button className="btn" onClick={() => set({ elev: support(floor, item) })}>Apoiar no de baixo</button>
+      <Check label="Esconder este item" value={!!item.hidden} onChange={(v) => set({ hidden: v || undefined })} />
+    </Fold>
+    <Fold title="Nome e aparência">
+      <label className="field wide"><span>Nome na planta</span><input value={item.label ?? ''} placeholder={def.name} maxLength={40} onChange={(e) => set({ label: e.target.value || undefined })} /></label>
+      <Look of="item" />
+      {same > 0 && <button className="btn wide" onClick={() => editFloor((f) => { for (const i of f.items) if (i.type === item.type) Object.assign(i, { color: item.color, tint: item.tint, w: item.w, d: item.d, h: item.h }); })}>Aplicar cor e tamanho aos outros {same} iguais</button>}
+    </Fold>
+  </>;
+}
 
 export function Inspector() {
   const sel = useEditor((s) => s.selection);
@@ -15,34 +182,30 @@ export function Inspector() {
   const [open, setOpen] = useState(false);
   const [ask, setAsk] = useState(false);
   const faces = useMemo(() => (sel?.type === 'room' ? roomFaces(floor) : []), [sel, floor.walls, floor.rooms]);
-  useEffect(() => { setOpen(false); setAsk(false); }, [sel?.id]);
+  useEffect(() => { setOpen(sel?.type === 'label' || sel?.type === 'note'); setAsk(false); }, [sel?.id, sel?.type]);
   if (!sel) return null;
 
   const item = sel.type === 'item' ? floor.items.find((i) => i.id === sel.id) : undefined;
   const wall = sel.type === 'wall' ? floor.walls.find((i) => i.id === sel.id) : undefined;
   const op = sel.type === 'opening' ? floor.openings.find((i) => i.id === sel.id) : undefined;
   const room = sel.type === 'room' ? floor.rooms.find((i) => i.id === sel.id) : undefined;
-  if (!item && !wall && !op && !room) return null;
+  const extra = extraTitle(floor, sel);
+  if (!item && !wall && !op && !room && !extra) return null;
 
-  const setItem = (v: Partial<Item>) => editFloor((f) => { Object.assign(f.items.find((i) => i.id === sel.id)!, v); });
-  const setRoom = (v: Partial<Room>) => editFloor((f) => { Object.assign(f.rooms.find((i) => i.id === sel.id)!, v); });
-  const setOp = (v: Partial<Opening>) => editFloor((f) => {
-    const o = f.openings.find((i) => i.id === sel.id)!;
-    Object.assign(o, v);
-    clampOpening(o, f.walls.find((w) => w.id === o.wallId)!);
-  });
+  const setOp = (v: Partial<Opening>) => editFloor((f) => { Object.assign(f.openings.find((i) => i.id === sel.id)!, v); });
   const face = faces.find((f) => f.room.id === sel.id)?.face;
-  const area = face?.area, size = face && roomSize(face), inRoom = face ? itemsInRoom(floor, face).length : 0;
+  const area = face?.area, inRoom = face ? itemsInRoom(floor, face).length : 0;
   const how = view !== '2d' ? '' : room ? 'Arraste uma parede para mudar o tamanho, ou o meio do cômodo para mudar de lugar.'
-    : wall ? 'Arraste a parede para mover, ou uma ponta para esticar.' : '';
-  const title = item ? itemDef(item.type).name : wall ? 'Parede' : op ? OPENINGS[op.kind].name : room!.name;
+    : wall?.arc ? 'Para mudar a curva, abra “Altura e forma”.' : wall ? 'Arraste a parede para mover, ou uma ponta para esticar.' : sel.type === 'area' || sel.type === 'line' ? 'Arraste um ponto para mudar a forma, ou o meio para mover.' : '';
+  const title = item ? nameOf(item) : wall ? (wall.arc ? 'Parede curva' : wall.hidden ? 'Divisória invisível' : 'Parede') : op ? OPENINGS[op.kind].name : room ? room.name : extra!;
+  const many = sel.type === 'many';
 
   return (
     <section className={`panel inspector ${open ? 'open' : ''}`} aria-label="Ajustes">
       <div className="head">
         <button className="title" aria-expanded={open} onClick={() => setOpen(!open)}><b>{title}</b>{area ? <span>{sqm(area)}</span> : null}{open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}</button>
-        {item && <><button className="btn icon" aria-label="Girar 45 graus" onClick={() => rotateSelected(45)}><RotateCw size={18} /></button>
-          <button className="btn icon" aria-label="Duplicar" onClick={duplicateSelected}><Copy size={18} /></button></>}
+        {(item || many) && <button className="btn icon" aria-label="Girar 45 graus" onClick={() => rotateSelected(45)}><RotateCw size={18} /></button>}
+        {(item || many || sel.type === 'area') && <button className="btn icon" aria-label="Duplicar" onClick={duplicateSelected}><Copy size={18} /></button>}
         {op && op.kind !== 'vao' && <><button className="btn icon" aria-label="Trocar o lado da dobradiça" onClick={() => setOp({ flipHinge: !op.flipHinge })}><FlipHorizontal2 size={18} /></button>
           <button className="btn icon" aria-label="Abrir para o outro lado" onClick={() => setOp({ flipSide: !op.flipSide })}><FlipVertical2 size={18} /></button></>}
         {room || wall ? <button className="btn delete" onClick={() => (inRoom ? setAsk(true) : removeSelected())}><Trash2 size={17} />Excluir</button>
@@ -51,33 +214,12 @@ export function Inspector() {
       </div>
       {how && <p className="quiet how">{how}</p>}
       <div className="fields" key={sel.id}>
-        {wall && <>
-          <NumField label="Comprimento" unit="m" min={20} value={wallLen(wall)} onChange={(v) => editFloor((f) => resizeWall(f, wall.id, v), true)} />
-          <NumField label="Espessura" min={5} max={60} value={wall.thickness} onChange={(v) => editFloor((f) => { f.walls.find((w) => w.id === wall.id)!.thickness = v; }, true)} />
-          {junctions(floor, wall).length > 0 && <button className="btn wide" onClick={() => editFloor((f) => splitWall(f, wall.id), true)}><Split size={17} />Dividir nos encontros</button>}
-          <p className="quiet wide">O comprimento é medido pelo eixo da parede. A cor é escolhida no cômodo.</p>
-        </>}
-        {op && <>
-          <NumField label="Largura" min={30} max={800} value={op.width} onChange={(v) => setOp({ width: v })} />
-          <NumField label="Altura" min={20} max={floor.height} value={op.height} onChange={(v) => setOp({ height: v })} />
-          <NumField label="Altura do chão" min={0} max={floor.height - 20} value={op.sill} onChange={(v) => setOp({ sill: v })} />
-        </>}
-        {room && <>
-          <label className="field wide"><span>Nome</span><input value={room.name} maxLength={40} onChange={(e) => setRoom({ name: e.target.value })} /></label>
-          {size && <>
-            <NumField label="Largura" unit="m" min={50} value={size.x} onChange={(v) => editFloor((f) => resizeRoom(f, room.id, 'x', v), true)} />
-            <NumField label="Comprimento" unit="m" min={50} value={size.y} onChange={(v) => editFloor((f) => resizeRoom(f, room.id, 'y', v), true)} />
-          </>}
-          <label className="field wide"><span>Piso</span><select value={room.floor} onChange={(e) => setRoom({ floor: e.target.value as FloorMaterial })}>{Object.entries(FLOORS).map(([k, f]) => <option key={k} value={k}>{f.name}</option>)}</select></label>
-          <Swatches label="Paredes" colors={WALL_COLORS} value={room.wallColor} onChange={(wallColor) => setRoom({ wallColor })} />
-        </>}
-        {item && <>
-          <NumField label="Largura" min={5} max={2000} value={item.w} onChange={(w) => setItem({ w })} />
-          <NumField label="Fundo" min={2} max={2000} value={item.d} onChange={(d) => setItem({ d })} />
-          <NumField label="Altura" min={1} max={1000} value={item.h} onChange={(h) => setItem({ h })} />
-          <NumField label="Altura do chão" min={0} max={400} value={item.elev} onChange={(elev) => setItem({ elev })} />
-          <Swatches label="Cor" colors={ITEM_COLORS} value={item.color} onChange={(color) => setItem({ color })} />
-        </>}
+        {wall && <WallFields wall={wall} floor={floor} />}
+        {op && <OpeningFields op={op} floor={floor} />}
+        {room && <RoomFields room={room} floor={floor} face={face} />}
+        {item && <ItemFields item={item} floor={floor} />}
+        {extra && <ExtraFields floor={floor} sel={sel} />}
+        {item?.group && <button className="btn wide" onClick={() => editItems((i) => { i.group = undefined; })}>Tirar do grupo</button>}
       </div>
       {ask && room && <Dialog title={`Excluir ${room.name}?`} onClose={() => setAsk(false)}>
         <p>{inRoom === 1 ? 'Há 1 móvel' : `Há ${inRoom} móveis`} neste cômodo. As paredes divididas com outros cômodos continuam. Dá para voltar com Desfazer.</p>

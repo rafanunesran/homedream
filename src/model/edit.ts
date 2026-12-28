@@ -4,7 +4,7 @@ import { uid } from './types';
 import { addWall, clampOpening, detectFaces, dist, inFace, inside, interiorPoint, lerp, onBody, project, roomFaces, same, signedArea, sub, syncRooms, unit, wallLen, type Face } from './geometry';
 
 export interface Side { a: Pt; b: Pt }
-interface Border extends Side { shared: boolean; thickness: number }
+interface Border extends Side { shared: boolean; thickness: number; wall?: Wall }
 
 const dot = (a: Pt, b: Pt) => a.x * b.x + a.y * b.y;
 const cross = (a: Pt, b: Pt) => a.x * b.y - a.y * b.x;
@@ -43,7 +43,7 @@ function border(floor: Floor, id: string) {
   const raw: Border[] = loopSides(face.poly).map(({ a, b }) => {
     const m = lerp(a, b, 0.5), d = unit(a, b);
     const wall = floor.walls.find((w) => project(m, w.a, w.b).d < 1 && Math.abs(cross(d, unit(w.a, w.b))) < 0.05);
-    return { a, b, shared: others.some((s) => same(s.a, b, 1) && same(s.b, a, 1)), thickness: wall?.thickness ?? 15 };
+    return { a, b, shared: others.some((s) => same(s.a, b, 1) && same(s.b, a, 1)), thickness: wall?.thickness ?? 15, wall };
   });
   return { face, sides: mergeSides(raw, (p, q) => p.shared === q.shared && p.thickness === q.thickness) };
 }
@@ -56,7 +56,7 @@ function splitAt(floor: Floor, wall: Wall, points: Pt[]) {
     .filter((p, i, all) => !i || dist(p.q, all[i - 1].q) > 1);
   if (!cuts.length) return;
   const len = wallLen(wall), marks = [0, ...cuts.map((c) => c.t), 1], ends = [wall.a, ...cuts.map((c) => c.q), wall.b];
-  const pieces = marks.slice(1).map((_, i) => (i ? { id: uid(), a: { ...ends[i] }, b: { ...ends[i + 1] }, thickness: wall.thickness } : wall));
+  const pieces = marks.slice(1).map((_, i) => (i ? { ...wall, id: uid(), a: { ...ends[i] }, b: { ...ends[i + 1] } } : wall));
   wall.b = { ...ends[1] };
   floor.walls.push(...pieces.slice(1));
   for (const o of floor.openings) if (o.wallId === wall.id) {
@@ -112,7 +112,7 @@ function dropOverlap(floor: Floor, wall: Wall) {
   if (!over) return;
   const mine = floor.openings.filter((o) => o.wallId === wall.id).map((o) => ({ o, at: lerp(wall.a, wall.b, o.t) }));
   floor.walls = floor.walls.filter((w) => w !== wall);
-  const [id] = addWall(floor, wall.a, wall.b, wall.thickness);
+  const [id] = addWall(floor, wall.a, wall.b, wall.thickness, wall);
   const piece = floor.walls.find((w) => w.id === id);
   if (piece) piece.id = wall.id;
   for (const { o, at } of mine) attach(floor, o, at, d);
@@ -261,6 +261,11 @@ export function moveRoom(floor: Floor, id: string, by: Pt): boolean {
   const items = floor.items.filter((i) => inside(i, face.poly));
   const inner = innerWalls(floor, face, true);
 
+  const looks = sides.map((s) => {
+    const { colorA, colorB, height, heightB, hidden, glass } = s.wall ?? ({} as Partial<Wall>);
+    const turned = !!s.wall && dot(unit(s.wall.a, s.wall.b), unit(s.a, s.b)) < 0;
+    return { ...s, look: { hidden, glass, ...(turned ? { colorA: colorB, colorB: colorA, height: heightB ?? height, heightB: heightB === undefined ? undefined : height } : { colorA, colorB, height, heightB }) } };
+  });
   const doors: { o: Opening; at: Pt; dir: Pt }[] = [];
   for (const s of sides) {
     const walls = isolate(floor, s.a, s.b);
@@ -271,7 +276,7 @@ export function moveRoom(floor: Floor, id: string, by: Pt): boolean {
   for (const w of inner) { w.a = plus(w.a, by); w.b = plus(w.b, by); }
   for (const i of items) { i.x += by.x; i.y += by.y; }
   for (const r of floor.rooms) if (!stay.some((s) => s.r === r)) { r.x += by.x; r.y += by.y; }
-  for (const s of sides) addWall(floor, plus(s.a, by), plus(s.b, by), s.thickness);
+  for (const s of looks) addWall(floor, plus(s.a, by), plus(s.b, by), s.thickness, s.look);
   for (const { o, at, dir } of doors) attach(floor, o, at, dir);
 
   const after = detectFaces(floor.walls);

@@ -27,6 +27,16 @@ Os cômodos não são desenhados à parte: o app acha os contornos fechados pela
 
 Um andar novo nasce das paredes do andar de baixo (`src/model/newFloor.ts`): contorno inteiro, só alguns cômodos, com recuo para varanda ou em branco. Móveis nunca são copiados.
 
+## Onde fica cada função
+
+- Planta 2D: `src/editor/Plan2D.tsx` (ferramentas e arraste), `layers2D.tsx` (áreas, linhas, cotas, textos), `DrawBar.tsx` (medida exata), `PlanSheet.tsx` (planta do relatório).
+- 3D: `src/editor/build3d.ts` monta as malhas, `scene.ts` cuida de luz, câmera, fotos, vídeo e exportação, `look.ts` guarda o que a vista mostra.
+- Contas: `src/model/arrange.ts` (alinhar, encaixar, curvar parede), `generate.ts` (gerar planta, mobiliar, estilos), `roof.ts`, `report.ts` (quantidades, CSV e DXF).
+- Painéis: `src/ui/Panels.tsx` (Mais, Exibir, Cena, Menu), `Inspector.tsx` e `InspectExtras.tsx` (ajustes do que está escolhido), `Dialogs.tsx` (galeria, versões, link).
+- Fotos, versões e modelos GLB ficam no IndexedDB do aparelho (`src/storage/blobs.ts`). O link compartilhado leva a planta comprimida no próprio endereço (`share.ts`), sem servidor.
+
+Campos novos do modelo são sempre opcionais, para os projetos antigos continuarem abrindo.
+
 ## Firebase
 
 A configuração em `src/storage/cloud.ts` é pública. O acesso aos dados é controlado por `firestore.rules`, que precisa ser publicado no console em Firestore Database > Regras. O endereço do site precisa estar em Authentication > Configurações > Domínios autorizados.

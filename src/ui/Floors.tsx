@@ -63,7 +63,7 @@ export function NewFloorDialog({ onClose }: { onClose: () => void }) {
   const [partitions, setPartitions] = useState(false);
   const [side, setSide] = useState<Front>('frente');
   const [depth, setDepth] = useState(150);
-  const name = nextFloorName(floors);
+  const name = nextFloorName(floors.filter((f) => !f.sub));
 
   const plan = (k: Kind, d = depth, s = side) => floorAbove(base, {
     name, partitions, roomIds: k === 'branco' ? [] : k === 'comodos' ? picked : all, setback: k === 'recuo' ? { side: s, depth: d } : undefined,
