@@ -49,7 +49,7 @@ export class HouseScene {
   private fingers = 0;
   private off: (() => void)[] = [];
 
-  constructor(private canvas: HTMLCanvasElement, private ev: SceneEvents) {
+  constructor(readonly canvas: HTMLCanvasElement, private ev: SceneEvents) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -231,7 +231,9 @@ export class HouseScene {
   }
 
   home() {
-    const b = this.bounds(), c = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3());
+    const b = this.bounds();
+    if (this.level.roof.visible && this.level.roof.children.length) b.union(new THREE.Box3().setFromObject(this.level.roof));
+    const c = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3());
     const fov = (this.camera.fov * Math.PI) / 360;
     const r = Math.max(size.x, size.z) * 0.62 + Math.max(0, size.y - 2.7) * 0.6 + 0.5;
     const d = r / Math.tan(Math.min(fov, Math.atan(Math.tan(fov) * this.camera.aspect)));
@@ -391,7 +393,21 @@ export class HouseScene {
     this.ortho.updateProjectionMatrix();
     return this.ortho;
   }
-  private render(aspect = this.camera.aspect) { this.hideNear(); this.renderer.render(this.scene, this.eye(aspect)); }
+  private render(aspect = this.camera.aspect) {
+    this.hideNear();
+    const r = this.renderer, cam = this.eye(aspect), clip = r.clippingPlanes;
+    if (!clip.length) { r.render(this.scene, cam); return; }
+    // O corte vale só para a casa: o terreno é desenhado antes, inteiro.
+    const back = this.scene.background, on = this.levels.map((l) => l.root.visible);
+    this.levels.forEach((l) => { l.root.visible = false; });
+    r.clippingPlanes = [];
+    r.render(this.scene, cam);
+    this.levels.forEach((l, i) => { l.root.visible = on[i]; });
+    r.clippingPlanes = clip;
+    this.ground.visible = false; this.scene.background = null; r.autoClear = false;
+    r.render(this.scene, cam);
+    r.autoClear = true; this.scene.background = back; this.ground.visible = true;
+  }
 
   draw() {
     if (this.frame || this.busy) return;
@@ -480,8 +496,7 @@ export class HouseScene {
           this.sun.position.copy(base).add(new THREE.Vector3(hal(i, 5) - 0.5, hal(i, 7) - 0.5, u - 0.5).multiplyScalar(R * 0.05));
           cam.setViewOffset(w, h, hal(i, 5) - 0.5, v - 0.5, w, h);
           this.renderer.shadowMap.needsUpdate = true;
-          this.hideNear();
-          this.renderer.render(this.scene, cam);
+          this.render(w / h);
           g.drawImage(this.canvas, 0, 0);
           const d = g.getImageData(0, 0, w, h).data;
           for (let k = 0, m = 0; k < d.length; k += 4, m += 3) { sum[m] += d[k]; sum[m + 1] += d[k + 1]; sum[m + 2] += d[k + 2]; }
@@ -560,8 +575,7 @@ export class HouseScene {
             const top = this.levels.at(-1)!;
             top.ceiling.visible = this.camera.position.y < (top.y + top.floor.height) * M;
           } else { this.camera.position.copy(back.t).add(off.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), e * Math.PI * 2)); this.camera.lookAt(back.t); }
-          this.hideNear();
-          this.renderer.render(this.scene, this.camera);
+          this.render();
           progress(k);
           if (k >= 1) break;
           await new Promise((ok) => requestAnimationFrame(ok));

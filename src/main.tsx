@@ -2,8 +2,10 @@ import '@fontsource-variable/archivo';
 import './style.css';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useEditor } from './store';
-import { startAccount, startAutosave, useAccount } from './storage/sync';
+import { openProject, useEditor } from './store';
+import { readLink } from './storage/share';
+import { parseProject } from './ui/files';
+import { saveProject, startAccount, startAutosave, useAccount } from './storage/sync';
 import { flag, setFlag } from './storage/local';
 import { LoginForm } from './ui/Account';
 import { Editor } from './ui/Editor';
@@ -11,6 +13,21 @@ import { Projects } from './ui/Projects';
 
 startAccount();
 startAutosave();
+/** Link compartilhado: entra como uma cópia nova, sem tocar nos projetos da pessoa. */
+async function openLink() {
+  if (!location.hash.startsWith('#p=')) return;
+  const hash = location.hash;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const text = await readLink(hash);
+    if (!text) throw new Error('vazio');
+    const p = parseProject(text);
+    saveProject(p);
+    openProject(p);
+  } catch { useAccount.setState({ problem: 'Este link de planta está incompleto. Peça para enviarem de novo.' }); setFlag('visto'); }
+}
+void openLink();
+addEventListener('hashchange', () => void openLink());
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* segue sem uso offline */ });
 
 function Welcome({ onDone }: { onDone: () => void }) {

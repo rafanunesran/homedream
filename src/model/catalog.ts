@@ -343,4 +343,6 @@ export const LINES: Record<LineKind, { name: string; color: string; w: number; h
 export const ROOF_COLORS = ['#a9573f', '#8a4636', '#6b4a33', '#59646e', '#33383d', '#cfc3ae', '#7f9a86'];
 
 export const WALL_COLORS = ['#f4f1ea', '#ffffff', '#e3ddcf', '#d9c3a5', '#c98b6b', '#e8c7bd', '#b9cbb5', '#7f9a86', '#c2d3de', '#6f8ea6', '#d8d4e2', '#55585c'];
+const COLOR_NAMES: Record<string, string> = { '#f4f1ea': 'gelo', '#ffffff': 'branca', '#e3ddcf': 'areia', '#d9c3a5': 'palha', '#c98b6b': 'terracota', '#e8c7bd': 'rosada', '#b9cbb5': 'verde claro', '#7f9a86': 'verde', '#c2d3de': 'azul claro', '#6f8ea6': 'azul', '#d8d4e2': 'lilás', '#55585c': 'grafite' };
+export const colorName = (c: string) => COLOR_NAMES[c] ?? `cor ${c}`;
 export const ITEM_COLORS = ['#f3f3f0', '#cfc3ae', '#dcd3c4', '#a9794f', '#6b4a33', '#33383d', '#7d94a8', '#2f5d73', '#c98f3c', '#a9573f', '#8e2f35', '#5b8b52'];

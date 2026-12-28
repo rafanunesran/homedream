@@ -3,7 +3,7 @@ import { setLook, stage } from '../editor/look';
 import { uid } from '../model/types';
 import { putBlob, type Shot } from '../storage/blobs';
 import { useEditor } from '../store';
-import { flash } from './dialogs';
+import { flash } from './dialog';
 
 export const SIZES = {
   tela: { name: 'Como na tela', w: 0, h: 0 },

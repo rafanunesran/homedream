@@ -37,3 +37,8 @@ export function listLocal(user: string | null): Stored[] {
 
 export const flag = (name: string) => read('homedream:' + name) === '1';
 export const setFlag = (name: string) => { write('homedream:' + name, '1'); };
+/** Listas curtas de preferência deste aparelho, como favoritos do catálogo. */
+export function loadList(name: string): string[] {
+  try { const l = JSON.parse(read('homedream:' + name) ?? '[]') as unknown; return Array.isArray(l) ? l.filter((v): v is string => typeof v === 'string') : []; } catch { return []; }
+}
+export const saveList = (name: string, l: string[]) => { write('homedream:' + name, JSON.stringify(l)); };

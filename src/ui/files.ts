@@ -1,5 +1,7 @@
 import type { Project } from '../model/types';
 import { uid } from '../model/types';
+import { THEMES } from '../editor/theme';
+import { prefsOf, useEditor } from '../store';
 
 export function download(blob: Blob, name: string) {
   const a = document.createElement('a');
@@ -22,27 +24,32 @@ export function parseProject(text: string): Project {
   return { ...p, id: uid() + uid(), updatedAt: Date.now() };
 }
 
-/** Desenha a planta visível em uma imagem, sem grade nem marcas de seleção. */
-export async function planImage(box: { x0: number; y0: number; x1: number; y1: number }): Promise<Blob | null> {
+type Bounds = { x0: number; y0: number; x1: number; y1: number };
+/** Planta visível como SVG, sem grade nem marcas de seleção. */
+export function planSvg(box: Bounds) {
   const src = document.querySelector<SVGSVGElement>('[data-plan]');
   if (!src) return null;
   const svg = src.cloneNode(true) as SVGSVGElement;
   svg.querySelectorAll('[data-aux]').forEach((n) => n.remove());
   const m = 115, w = box.x1 - box.x0 + 2 * m, h = box.y1 - box.y0 + 2 * m;
-  const k = Math.min(4, 2400 / Math.max(w, h));
+  const paper = THEMES[prefsOf(useEditor.getState().project).style].paper, bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  for (const [k, v] of Object.entries({ x: box.x0 - m, y: box.y0 - m, width: w, height: h, fill: paper === THEMES.cores.paper ? '#ffffff' : paper })) bg.setAttribute(k, String(v));
+  svg.insertBefore(bg, svg.querySelector('defs')?.nextSibling ?? svg.firstChild);
   svg.setAttribute('viewBox', `${box.x0 - m} ${box.y0 - m} ${w} ${h}`);
-  svg.setAttribute('width', String(w * k));
-  svg.setAttribute('height', String(h * k));
-  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  svg.setAttribute('width', String(w));
+  svg.setAttribute('height', String(h));
   svg.setAttribute('font-family', 'Arial, sans-serif');
-  const img = new Image();
-  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
+  svg.removeAttribute('class');
+  return { text: new XMLSerializer().serializeToString(svg), w, h };
+}
+export async function planImage(box: Bounds): Promise<Blob | null> {
+  const s = planSvg(box);
+  if (!s) return null;
+  const k = Math.min(4, 3000 / Math.max(s.w, s.h)), img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(s.text)}`;
   await img.decode();
   const cv = document.createElement('canvas');
-  cv.width = w * k; cv.height = h * k;
-  const g = cv.getContext('2d')!;
-  g.fillStyle = '#fff';
-  g.fillRect(0, 0, cv.width, cv.height);
-  g.drawImage(img, 0, 0);
+  cv.width = s.w * k; cv.height = s.h * k;
+  cv.getContext('2d')!.drawImage(img, 0, 0, cv.width, cv.height);
   return new Promise((ok) => cv.toBlob(ok, 'image/png'));
 }

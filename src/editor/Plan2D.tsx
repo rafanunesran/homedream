@@ -48,7 +48,7 @@ export function floorBounds(floor: Floor) {
   return { x0: Math.min(...p.map((q) => q.x)), y0: Math.min(...p.map((q) => q.y)), x1: Math.max(...p.map((q) => q.x)), y1: Math.max(...p.map((q) => q.y)) };
 }
 
-function OpeningSymbol({ o, wall, on, theme }: { o: Opening; wall: Wall; on: boolean; theme: Theme }) {
+export function OpeningSymbol({ o, wall, on, theme }: { o: Opening; wall: Wall; on: boolean; theme: Theme }) {
   const c = lerp(wall.a, wall.b, o.t), d = unit(wall.a, wall.b);
   const deg = (Math.atan2(d.y, d.x) * 180) / Math.PI;
   const w = o.width, h = wall.thickness / 2, col = on ? theme.blue : theme.ink;
@@ -287,7 +287,7 @@ export function Plan2D() {
       return;
     }
     if (tool === 'abertura') return pan(() => placeOpening(p));
-    if (tool === 'texto') return pan(() => addExtra('labels', { id: uid(), x: p.x, y: p.y, text: 'Texto', size: 22, color: '#1b2733', rot: 0 }));
+    if (tool === 'texto') return pan(() => addExtra('labels', { id: uid(), x: p.x, y: p.y, text: 'Texto', size: 36, color: '#1b2733', rot: 0 }));
     if (tool === 'nota') return pan(() => addExtra('notes', { id: uid(), x: p.x, y: p.y, text: '', done: false }));
     if (tool === 'fundo') { if (floor.backdrop) { drag.current = { kind: 'fundo', from: p, x: floor.backdrop.x, y: floor.backdrop.y }; beginGesture(); } return; }
     if (tool === 'varios' || (e.shiftKey && !touch)) { drag.current = { kind: 'box', from: p, add: e.shiftKey || touch }; return; }
@@ -631,6 +631,8 @@ export function Plan2D() {
             const l = wallLen(w);
             if (w.hidden || (w.arc && l < 60)) return null;
             if (l * v.k < 54) return null;
+            // A medida total já aparece na cota de fora.
+            if (outer && selWall?.id !== w.id && [outer.x1 - outer.x0, outer.y1 - outer.y0].some((t) => Math.abs(t - l) < 1)) return null;
             // A medida fica do lado de fora do cômodo, quando há um lado de fora.
             const d = unit(w.a, w.b), m = lerp(w.a, w.b, 0.5), o = w.thickness / 2 + px(selWall?.id === w.id ? 26 : 13);
             const sides = [1, -1].map((k) => ({ x: m.x - d.y * o * k, y: m.y + d.x * o * k }));

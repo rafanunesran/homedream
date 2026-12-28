@@ -51,8 +51,8 @@ export default function View3D() {
           ? <button className="btn" onClick={() => setLook({ walking: false })}><LogOut size={18} />Sair do passeio</button>
           : <>
             {roofed && look.walls === 'cheias'
-              ? <button className="btn" aria-pressed={!look.roof} onClick={() => setLook({ roof: !look.roof })}><PanelTop size={18} />Tirar telhado</button>
-              : <button className="btn" aria-pressed={look.walls === 'baixas'} onClick={() => setLook({ walls: look.walls === 'baixas' ? 'cheias' : 'baixas', flat: null })}><PanelBottomClose size={18} />Baixar paredes</button>}
+              ? <button className="btn" aria-pressed={look.roof} aria-label="Mostrar telhado" onClick={() => setLook({ roof: !look.roof })}><PanelTop size={18} />Telhado</button>
+              : <button className="btn" aria-label="Baixar paredes" aria-pressed={look.walls === 'baixas'} onClick={() => setLook({ walls: look.walls === 'baixas' ? 'cheias' : 'baixas', flat: null })}><PanelBottomClose size={18} />Paredes</button>}
             <button className="btn" onClick={() => { select(null); setLook({ walking: true, flat: null }); }}><Footprints size={18} />Passear</button>
             <button className="btn icon" aria-label="Enquadrar a casa" onClick={() => { setLook({ flat: null }); stage.scene?.home(); }}><Home size={18} /></button>
           </>}

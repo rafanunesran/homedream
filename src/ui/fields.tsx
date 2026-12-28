@@ -2,14 +2,14 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ImagePlus } from 'lucide-react';
 import { calc, isFeet } from './format';
 import { readImage } from './images';
-import { flash } from './dialogs';
+import { flash } from './dialog';
 
 /**
  * Campo numérico. Aplica ao sair ou com Enter, aceita vírgula e contas (3,5+0,15).
  * Em centímetros vira polegadas, e em metros vira pés, quando o projeto usa pés.
  */
 export function NumField({ label, value, unit = 'cm', min = 1, max = 5000, onChange }: {
-  label: string; value: number; unit?: 'cm' | 'm' | '°' | '%' | 'R$'; min?: number; max?: number; onChange: (v: number) => void;
+  label: string; value: number; unit?: 'cm' | 'm' | '°' | '%' | 'm²' | 'R$'; min?: number; max?: number; onChange: (v: number) => void;
 }) {
   const ft = isFeet(), k = unit === 'm' ? (ft ? 30.48 : 100) : unit === 'cm' && ft ? 2.54 : 1;
   const name = unit === 'm' && ft ? 'pés' : unit === 'cm' && ft ? 'pol' : unit;

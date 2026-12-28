@@ -1,6 +1,6 @@
 /** Quantidades, custos e arquivos de troca (CSV e DXF). */
 import type { Floor, Project } from './types';
-import { AREAS, FLOORS, itemDef, OPENINGS } from './catalog';
+import { AREAS, colorName, FLOORS, itemDef, OPENINGS } from './catalog';
 import { lerp, roomFaces, signedArea, unit, wallLen, wallShape } from './geometry';
 import { corners } from './arrange';
 
@@ -32,7 +32,7 @@ export function quantities(p: Project) {
       // 10% a mais para recortes e perdas.
       add(works, { key: `piso:${room.floor}`, name: `Piso: ${FLOORS[room.floor].name}`, group: 'Revestimentos', qty: (face.area / 1e4) * 1.1, unit: 'm²', note: 'com 10% de sobra' });
       if (room.baseboard) add(works, { key: 'rodape', name: 'Rodapé', group: 'Revestimentos', qty: w.perimeter / 100, unit: 'm' });
-      add(works, { key: `tinta:${room.wallColor}`, name: `Tinta de parede ${room.wallColor}`, group: 'Pintura', qty: ((w.area / 1e4) * 2) / 11, unit: 'L', note: 'duas demãos, 11 m² por litro' });
+      add(works, { key: `tinta:${room.wallColor}`, name: `Tinta de parede ${colorName(room.wallColor)}`, group: 'Pintura', qty: ((w.area / 1e4) * 2) / 11, unit: 'L', note: 'duas demãos, 11 m² por litro' });
       if (!room.noCeiling) add(works, { key: 'forro', name: 'Pintura de teto', group: 'Pintura', qty: ((face.area / 1e4) * 2) / 11, unit: 'L', note: 'duas demãos' });
     }
     for (const w of f.walls) if (!w.hidden) add(works, { key: w.glass ? 'vidro' : `parede:${w.thickness}`, name: w.glass ? 'Parede de vidro' : `Parede de ${w.thickness} cm`, group: 'Paredes', qty: (wallLen(w) * (((w.height ?? f.height) + (w.heightB ?? w.height ?? f.height)) / 2)) / 1e4, unit: 'm²', note: 'sem descontar vãos' });
