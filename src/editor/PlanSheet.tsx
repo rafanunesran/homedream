@@ -5,7 +5,7 @@ import { AREAS, FLOORS, itemDef } from '../model/catalog';
 import { meters, sqm } from '../ui/format';
 import { ItemSymbol, soften } from './ItemSymbol';
 import { AreaShape, DimShape, LabelShape, LineShape, WallHatch, wallLook } from './layers2D';
-import { floorBounds, OpeningSymbol } from './Plan2D';
+import { floorBounds, CobogoMarks, OpeningSymbol } from './Plan2D';
 import { THEMES } from './theme';
 
 const pts = (l: Pt[]) => l.map((p) => `${p.x},${p.y}`).join(' ');
@@ -23,7 +23,8 @@ export function PlanSheet({ floor, scale }: { floor: Floor; scale: number | null
       {floor.areas?.map((a) => <AreaShape key={a.id} a={{ ...a, color: a.color ?? AREAS[a.kind].color }} theme={theme} px={px} />)}
       {faces.map(({ room, face }) => <path key={room.id} fillRule="evenodd" d={[face.poly, ...face.holes].map((l) => `M${l.map((p) => `${p.x} ${p.y}`).join('L')}Z`).join('')} fill={soften(FLOORS[room.floor].color, 0.7)} />)}
       {[...floor.items].filter((i) => !i.hidden).sort((p, q) => Number(!!itemDef(q.type).under) - Number(!!itemDef(p.type).under) || p.elev - q.elev).map((i) => <ItemSymbol key={i.id} item={i} />)}
-      {floor.walls.map((k) => <polygon key={k.id} points={pts(wallShape(k, floor.walls).poly)} fill={k.hidden ? 'none' : k.glass ? '#bcdbe6' : theme.ink} stroke={k.hidden ? theme.quiet : 'none'} strokeDasharray="8 6" {...(k.state ? wallLook(k.state, theme) : {})} />)}
+      {floor.walls.map((k) => <polygon key={k.id} points={pts(wallShape(k, floor.walls).poly)} fill={k.hidden ? 'none' : k.glass || k.cobogo ? '#bcdbe6' : theme.ink} stroke={k.hidden ? theme.quiet : 'none'} strokeDasharray="8 6" {...(k.state ? wallLook(k.state, theme) : {})} />)}
+      {floor.walls.map((k) => k.cobogo && !k.hidden && <CobogoMarks key={k.id} w={k} color={theme.ink} />)}
       {floor.openings.map((o) => { const k = floor.walls.find((q) => q.id === o.wallId); return k && <OpeningSymbol key={o.id} o={o} wall={k} on={false} theme={theme} />; })}
       {floor.lines?.map((l) => <LineShape key={l.id} l={l} theme={theme} px={px} />)}
       {faces.map(({ room, face }) => <g key={room.id} textAnchor="middle" fill={theme.ink} stroke="#fff" strokeWidth={3 * px} paintOrder="stroke"><text x={room.x} y={room.y} fontSize={12 * px} fontWeight={700}>{room.name}</text><text x={room.x} y={room.y + 14 * px} fontSize={11 * px}>{sqm(face.area)}</text></g>)}

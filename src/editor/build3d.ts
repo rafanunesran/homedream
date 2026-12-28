@@ -1,13 +1,16 @@
 /** Monta as malhas da casa: paredes, aberturas, pisos, telhado, áreas externas e móveis. */
 import * as THREE from 'three';
-import type { Area, Floor, FloorMaterial, Item, Line, Opening, Pt, Room, Sun, Wall, WallMaterial } from '../model/types';
-import { detectFaces, inFace, inside, onBody, project as onto, unit, wallLen, wallShape, type Face } from '../model/geometry';
-import { AREAS, itemDef, partsOf } from '../model/catalog';
+import type { Area, Cobogo, Floor, FloorMaterial, Item, Line, Opening, Pt, Room, Sun, Wall, WallMaterial } from '../model/types';
+import { detectFaces, inFace, inside, lerp, onBody, project as onto, unit, wallLen, wallShape, type Face } from '../model/geometry';
+import { AREAS, itemDef, partsOf, type Part } from '../model/catalog';
+import { cobogoGrid, COBOGO_COLORS, COBOGOS, type XY } from '../model/cobogo';
+import { openness, styleOf, type Style } from '../model/openings';
 import { roofAt, roofFaces, type P3 } from '../model/roof';
 import { scatter, shrink, spans } from '../model/soffit';
 import { corners } from '../model/arrange';
 import { floorCanvas, TILE_CM, wallCanvas } from '../model/textures';
 import { getBlob } from '../storage/blobs';
+import { buildEarthTube } from './earthTube3d';
 import { partColor } from './ItemSymbol';
 
 export const M = 0.01;
@@ -90,8 +93,14 @@ const WEDGE = (() => {
   const s = new THREE.Shape([new THREE.Vector2(-0.5, -0.5), new THREE.Vector2(0.5, -0.5), new THREE.Vector2(0.5, 0.5)]);
   return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(Math.PI / 2);
 })();
-const GEO = { caixa: BOX, cilindro: CYL, esfera: BALL, cone: CONE, rampa: WEDGE };
+const GEO: Record<Part['s'], THREE.BufferGeometry> = {
+  caixa: BOX, cilindro: CYL, esfera: BALL, cone: CONE, rampa: WEDGE,
+  cupula: new THREE.CylinderGeometry(0.34, 0.5, 1, 28), taca: new THREE.CylinderGeometry(0.5, 0.33, 1, 28),
+  tuboX: CYL.clone().rotateZ(Math.PI / 2), tuboY: CYL.clone().rotateX(Math.PI / 2),
+};
 const GLASS = '#bcdbe6';
+/** Cores que só aparecem em lâmpada, vela e fogo. */
+const BRIGHT = new Set(['#f7f2e2', '#f2e2b8', '#f7e6b8', '#e08a3c', '#f0cd5a']);
 
 function part(g: THREE.Group, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
   const k = new THREE.Mesh(geo, m);
@@ -143,10 +152,12 @@ export function buildItem(i: Item, lit: boolean) {
     });
   }
   const glow = !!def.light && lit && !i.off;
-  for (const p of partsOf(i)) {
-    const shade = glow && (p.c === 'c' || p.c === '#f7f2e2'), c = shade && i.glow?.color ? i.glow.color : partColor(i, p.c);
+  const parts = partsOf(i), lamp = parts.some((p) => BRIGHT.has(p.c));
+  for (const p of parts) {
+    const shade = glow && (lamp ? BRIGHT.has(p.c) : p.c === 'c'), c = shade && i.glow?.color ? i.glow.color : partColor(i, p.c);
     const k = part(g, GEO[p.s], mat(c, shade ? 'luz' : p.c === GLASS && p.h > 40 ? 'vidro' : 'liso'), p.x, p.z, p.y, p.w, p.h, p.d);
-    if (p.r) k.rotation.y = (-p.r * Math.PI) / 180;
+    // Primeiro inclina, depois gira no piso.
+    k.rotation.set(((p.tilt ?? 0) * Math.PI) / 180, (-(p.r ?? 0) * Math.PI) / 180, 0, 'YXZ');
     if (shade) k.castShadow = false;
   }
   if (i.img && i.type === 'quadro') {
@@ -197,7 +208,89 @@ class Quads {
 
 const TRIM = '#f7f6f2', CUT = '#59646e';
 
-function buildOpening(o: Opening, w: Wall, top: number, faceA: string, faceB: string) {
+/** Placa em pé: contorno em (largura, altura), com ou sem furos, centrada em y. */
+function plate(pts: XY[], holes: XY[][], y: number, d: number, m: THREE.Material) {
+  const v = (l: XY[]) => l.map(([x, z]) => new THREE.Vector2(x * M, z * M)), s = new THREE.Shape(v(pts));
+  s.holes.push(...holes.map((l) => new THREE.Path(v(l))));
+  const k = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: d * M, bevelEnabled: false }), m);
+  k.position.z = (y - d / 2) * M;
+  k.castShadow = k.receiveShadow = !m.transparent;
+  k.userData.own = true;
+  return k;
+}
+
+const pieces = new Map<string, THREE.ExtrudeGeometry>();
+/** Pano de cobogó com o canto de baixo na origem. `cut` tira as fiadas acima do corte da parede. */
+export function cobogoPanel(c: Cobogo, w: number, h: number, d: number, cut = Infinity, m: THREE.Material = mat(c.color ?? COBOGO_COLORS[0])) {
+  let geo = pieces.get(c.model);
+  if (!geo) {
+    const v = (l: XY[]) => l.map(([x, y]) => new THREE.Vector2(x, y)), s = new THREE.Shape(v([[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]));
+    s.holes.push(...(COBOGOS[c.model] ?? COBOGOS.quadrado).holes.map((l) => new THREE.Path(v(l))));
+    geo = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5);
+    pieces.set(c.model, geo);
+  }
+  const g = cobogoGrid(w, h, c), rows = Array.from({ length: g.nz }, (_, k) => k).filter((k) => (k + 0.5) * g.h < cut);
+  const mesh = new THREE.InstancedMesh(geo, m, g.nx * rows.length), at = new THREE.Matrix4();
+  rows.forEach((r) => { for (let k = 0; k < g.nx; k++) mesh.setMatrixAt(r * g.nx + k, at.makeScale(g.w * M, g.h * M, d * M).setPosition((k + 0.5) * g.w * M, (r + 0.5) * g.h * M, 0)); });
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Parede que sobra em volta de um vão que não é retangular. */
+function infill(g: THREE.Group, shape: XY[], W: number, H: number, t: number, faceA: string, faceB: string) {
+  const edges = shape.map((a, i) => [a, shape[(i + 1) % shape.length]] as const), xs = [...new Set([-W / 2, W / 2, ...shape.flatMap(([x]) => [x - 0.01, x + 0.01])].map((x) => Math.max(-W / 2, Math.min(W / 2, x))))].sort((a, b) => a - b);
+  const span = xs.map((x) => {
+    const z = edges.flatMap(([a, b]) => (Math.min(a[0], b[0]) <= x && Math.max(a[0], b[0]) >= x ? (Math.abs(a[0] - b[0]) < 1e-6 ? [a[1], b[1]] : [a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0])]) : []));
+    return z.length ? [Math.min(...z), Math.max(...z)] : [0, 0];
+  });
+  const low = xs.map((x, i): XY => [x, Math.min(H, span[i][0])]), high = xs.map((x, i): XY => [x, Math.min(H, span[i][1])]);
+  for (const [y, color] of [[t / 4, faceA], [-t / 4, faceB]] as const) {
+    if (low.some(([, z]) => z > 0.1)) g.add(plate([...low, [W / 2, 0], [-W / 2, 0]], [], y, t / 2, mat(color)));
+    if (high.some(([, z]) => z < H - 0.1)) g.add(plate([...high, [W / 2, H], [-W / 2, H]], [], y, t / 2, mat(color)));
+  }
+}
+
+/** Portas e janelas do catálogo ampliado, montadas a partir das peças de cada modelo. */
+function buildStyled(o: Opening, s: Style, t: number, top: number, faceA: string, faceB: string) {
+  const g = new THREE.Group(), W = o.width, H = Math.min(o.height, top - o.sill), color = o.color ?? s.color, open = openness(o);
+  if (H <= 0) return g;
+  if (s.cobogo) {
+    const k = cobogoPanel({ model: s.cobogo, color }, W, o.height, Math.min(t, 10), H);
+    k.position.x = (-W / 2) * M;
+    g.add(k);
+    return g;
+  }
+  const shape = s.shape?.(W, o.height);
+  if (shape) infill(g, o.flipHinge ? shape.map(([x, z]): XY => [-x, z]) : shape, W, H, t, faceA, faceB);
+  const body = new THREE.Group();
+  body.scale.set(o.flipHinge ? -1 : 1, 1, o.flipSide ? -1 : 1);
+  g.add(body);
+  for (const l of s.leaves(W, o.height, t)) {
+    const [px, py, pz] = l.at ?? [0, 0, 0], pivot = new THREE.Group();
+    pivot.position.set((px + (l.dx ?? 0) * open) * M, (pz + (l.dz ?? 0) * open) * M, py * M);
+    pivot.rotation.set(((l.tip ?? 0) * open * Math.PI) / 180, ((l.turn ?? 0) * open * Math.PI) / 180, 0);
+    body.add(pivot);
+    const kind = (c: string) => mat(c === 'c' ? color : c, c === GLASS ? 'vidro' : 'liso');
+    for (const p of l.parts ?? []) {
+      const h = Math.min(p.h, H - p.z);
+      if (h <= 0.2) continue;
+      const k = part(pivot, GEO[p.s], kind(p.c), p.x - px, p.z - pz, p.y - py, p.w, h, p.d);
+      k.rotation.set(((p.tilt ?? 0) * Math.PI) / 180, (-(p.r ?? 0) * Math.PI) / 180, 0, 'YXZ');
+    }
+    for (const p of l.plates ?? []) {
+      const cut = (q: XY[]) => q.map(([x, z]): XY => [x - px, Math.min(z, H) - pz]);
+      const low = p.hole && Math.max(...p.hole.map((q) => q[1])) > H;
+      const m = plate(cut(p.pts), p.hole && !low ? [cut(p.hole)] : [], p.y - py, p.d, kind(p.c));
+      // Com a parede cortada, o aro sem o miolo viraria uma chapa fechada.
+      if (!low) pivot.add(m);
+    }
+  }
+  return g;
+}
+
+export function buildOpening(o: Opening, w: Pick<Wall, 'thickness'>, top: number, faceA: string, faceB: string) {
+  const s = styleOf(o);
+  if (s) return buildStyled(o, s, w.thickness, top, faceA, faceB);
   const g = new THREE.Group();
   const W = o.width, H = Math.min(o.height, top - o.sill), t = w.thickness, f = 5;
   const frame = mat(TRIM);
@@ -257,6 +350,40 @@ function buildOpening(o: Opening, w: Wall, top: number, faceA: string, faceB: st
   return g;
 }
 
+/** Parede inteira de cobogó, com os vãos das portas e janelas. */
+function buildCobogo(floor: Floor, w: Wall, L: number, cut: number, into: THREE.Group, own: boolean, rooms: Rooms) {
+  const g = new THREE.Group(), d = unit(w.a, w.b), n = { x: -d.y, y: d.x }, ha = w.height ?? floor.height, hb = w.heightB ?? ha, thick = Math.min(w.thickness, 10), color = w.cobogo!.color ?? COBOGO_COLORS[0];
+  const ops = floor.openings.filter((o) => o.wallId === w.id), list = [...new Set([0, L, ...ops.flatMap((o) => [Math.max(0, o.t * L - o.width / 2), Math.min(L, o.t * L + o.width / 2)])])].sort((a, b) => a - b);
+  const top = (u: number) => ha + (hb - ha) * (u / L);
+  for (let i = 1; i < list.length; i++) {
+    const u0 = list[i - 1], u1 = list[i], mid = (u0 + u1) / 2, full = Math.min(top(u0), top(u1));
+    if (u1 - u0 < 2) continue;
+    let solid: [number, number][] = [[0, full]];
+    for (const o of ops) if (Math.abs(mid - o.t * L) < o.width / 2) solid = solid.flatMap(([a, b]) => [[a, Math.min(b, o.sill)], [Math.max(a, o.sill + o.height), b]] as [number, number][]).filter(([a, b]) => b - a > 2);
+    for (const [z0, z1] of solid) {
+      if (z0 >= cut) continue;
+      const k = cobogoPanel(w.cobogo!, u1 - u0, z1 - z0, thick, cut - z0);
+      k.position.set(u0 * M, z0 * M, 0);
+      g.add(k);
+    }
+    // Topo inclinado: um arremate liso fecha o triângulo acima da última fiada inteira.
+    if (Math.abs(top(u0) - top(u1)) > 1 && full < cut) g.add(plate([[u0, full], [u1, full], ...(top(u1) > top(u0) ? [[u1, Math.min(cut, top(u1))]] : [[u0, Math.min(cut, top(u0))]]) as XY[]], [], 0, thick, mat(color)));
+  }
+  for (const o of ops) {
+    if (o.sill >= cut) continue;
+    const k = buildOpening(o, { thickness: thick + 2 }, Math.min(cut, top(o.t * L)), color, color);
+    k.position.set(o.t * L * M, o.sill * M, 0);
+    g.add(k);
+  }
+  g.position.set(w.a.x * M, 0, w.a.y * M);
+  g.rotation.y = -Math.atan2(d.y, d.x);
+  if (!own) { into.add(g); return; }
+  const box = new THREE.Group(), c = lerp(w.a, w.b, 0.5), side = ([1, -1] as const).find((s) => !rooms.some((r) => inFace({ x: c.x + n.x * s * (w.thickness / 2 + 2), y: c.y + n.y * s * (w.thickness / 2 + 2) }, r.face)));
+  box.add(g);
+  if (side) box.userData.out = { n: { x: n.x * side, y: n.y * side }, c: { x: c.x * M, y: c.y * M } };
+  into.add(box);
+}
+
 /**
  * Paredes do andar. Em "auto" cada parede fica num grupo próprio, para esconder as que tapam a vista;
  * nos outros modos todas viram poucas malhas.
@@ -267,6 +394,7 @@ export function buildWalls(floor: Floor, rooms: Rooms, cut: number, mode: WallMo
   for (const w of floor.walls) {
     const L = wallLen(w);
     if (L < 1 || w.hidden || w.state === 'demolir') continue;
+    if (w.cobogo && mode !== 'raiox') { buildCobogo(floor, w, L, cut, g, mode === 'auto', rooms); continue; }
     const own = mode === 'auto', q = own ? new Quads() : all, box = own ? new THREE.Group() : g;
     const s = wallShape(w, floor.walls), d = unit(w.a, w.b), n = { x: -d.y, y: d.x }, half = w.thickness / 2;
     const ha = w.height ?? floor.height, hb = w.heightB ?? ha;
@@ -611,7 +739,7 @@ function buildLine(l: Line) {
 export function buildOutside(floor: Floor) {
   const g = new THREE.Group();
   for (const a of floor.areas ?? []) g.add(buildArea(a));
-  for (const l of floor.lines ?? []) g.add(buildLine(l));
+  for (const l of floor.lines ?? []) g.add(l.kind === 'canadense' ? buildEarthTube(l) : buildLine(l));
   return g;
 }
 

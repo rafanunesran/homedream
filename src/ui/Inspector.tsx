@@ -5,7 +5,10 @@ import { clampOpening, inFace, lerp, resizeWall, roomFaces, unit, wallLen, type 
 import { cutWall, itemsInRoom, junctions, resizeRoom, roomSize, splitWall } from '../model/edit';
 import { curveWall, fitItem, support, wallCurve } from '../model/arrange';
 import { applyStyle, furnishRoom, KINDS, kindOf, STYLES, type Kind } from '../model/generate';
-import { FLOORS, ITEM_COLORS, itemDef, nameOf, OPENINGS, OPENS, partsOf, WALL_COLORS, WALL_TEX } from '../model/catalog';
+import { COBOGOS, COBOGO_COLORS, cobogoGrid } from '../model/cobogo';
+import { canOpen, openingName, openness, STYLES as MODELS, styleKey, styleOf } from '../model/openings';
+import { CobogoIcon } from './CobogoIcon';
+import { FLOORS, ITEM_COLORS, itemDef, nameOf, OPENINGS, partsOf, WALL_COLORS, WALL_TEX } from '../model/catalog';
 import { SOFFITS } from '../model/soffit';
 import { saveSet } from './sets';
 import { copyLook, duplicateSelected, editFloor, editItems, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, useEditor, useFloor } from '../store';
@@ -16,7 +19,8 @@ import { sqm } from './format';
 
 const FLOOR_NAMES = Object.fromEntries(Object.entries(FLOORS).map(([k, f]) => [k, f.name])) as Record<FloorMaterial, string>;
 const STYLE_NAMES = { '': 'Escolher', ...Object.fromEntries(Object.entries(STYLES).map(([k, s]) => [k, s.name])) } as Record<string, string>;
-const OPENING_NAMES = Object.fromEntries(Object.entries(OPENINGS).map(([k, o]) => [k, o.name])) as Record<OpeningKind, string>;
+/** Tipos básicos e modelos do catálogo numa lista só; os modelos levam "m:" na frente. */
+const OPENING_NAMES: Record<string, string> = { ...Object.fromEntries(Object.entries(OPENINGS).map(([k, o]) => [k, o.name])), ...Object.fromEntries(MODELS.map((s) => [`m:${styleKey(s)}`, s.name])) };
 
 function Look({ of }: { of: 'item' | 'room' }) {
   const [copied, setCopied] = useState(false);
@@ -55,8 +59,20 @@ function WallFields({ wall, floor }: { wall: Wall; floor: Floor }) {
         if (floor.openings.some((o) => ids.includes(o.wallId))) setDoors(v); else bend(v);
       }} />
       <p className="quiet wide">Use um valor negativo para curvar para o outro lado, ou zero para endireitar.</p>
-      <Check label="Parede de vidro" value={!!wall.glass} onChange={(v) => set({ glass: v || undefined })} />
+      <Check label="Parede de vidro" value={!!wall.glass} onChange={(v) => set({ glass: v || undefined, cobogo: undefined })} />
       <Check label="Divisória invisível (só separa os ambientes)" value={!!wall.hidden} onChange={(v) => set({ hidden: v || undefined })} />
+    </Fold>
+    <Fold title="Parede de cobogó" open={!!wall.cobogo}>
+      <div className="cobogos wide" role="group" aria-label="Modelo do cobogó">
+        <button className="btn" aria-pressed={!wall.cobogo} onClick={() => set({ cobogo: undefined })}>Sem cobogó</button>
+        {Object.entries(COBOGOS).map(([k, m]) => <button key={k} className="btn" aria-pressed={wall.cobogo?.model === k} onClick={() => set({ cobogo: { ...wall.cobogo, model: k }, glass: undefined })}><CobogoIcon model={k} />{m.name}</button>)}
+      </div>
+      {wall.cobogo && (() => { const c = wall.cobogo, size = c.size ?? COBOGOS[c.model].size, g = cobogoGrid(wallLen(wall), h, c); return <>
+        <NumField label="Lado da peça" min={10} max={60} value={size} onChange={(v) => set({ cobogo: { ...c, size: v } })} />
+        <Swatches label="Cor do cobogó" colors={COBOGO_COLORS} value={c.color ?? COBOGO_COLORS[0]} onChange={(color) => set({ cobogo: { ...c, color } })} />
+        <p className="quiet wide">{g.nx} peças na largura e {g.nz} na altura. O ar e a luz passam. Portas e janelas continuam funcionando nesta parede.</p>
+      </>; })()}
+      {!wall.cobogo && <p className="quiet wide">Vale para a parede inteira. Para um trecho só, use os painéis da aba Cobogó do catálogo.</p>}
     </Fold>
     <Fold title="Cor de cada lado">
       <Color label={a?.name ?? 'Lado de fora'} value={wall.colorA ?? a?.wallColor ?? floor.exteriorColor} onChange={(c) => set({ colorA: c })} onClear={wall.colorA ? () => set({ colorA: undefined }) : undefined} />
@@ -70,18 +86,23 @@ function WallFields({ wall, floor }: { wall: Wall; floor: Floor }) {
 }
 
 function OpeningFields({ op, floor }: { op: Opening; floor: Floor }) {
-  const wall = floor.walls.find((w) => w.id === op.wallId)!, L = wallLen(wall);
+  const wall = floor.walls.find((w) => w.id === op.wallId)!, L = wallLen(wall), style = styleOf(op);
   const set = (v: Partial<Opening>) => editFloor((f) => { const o = f.openings.find((i) => i.id === op.id)!; Object.assign(o, v); clampOpening(o, f.walls.find((w) => w.id === o.wallId)!); });
   return <>
-    <Select wide label="Tipo" value={op.kind} options={OPENING_NAMES} onChange={(kind) => set({ kind, ...(OPENINGS[kind].sill > 0 !== op.sill > 0 ? { sill: OPENINGS[kind].sill, height: OPENINGS[kind].height, width: OPENINGS[kind].width } : {}) })} />
+    <Select wide label="Tipo" value={op.style ? `m:${op.style}` : op.kind} options={OPENING_NAMES} onChange={(k) => {
+      const style = k.startsWith('m:') ? k.slice(2) : undefined, next = styleOf({ style }), def = next ?? OPENINGS[k as OpeningKind];
+      // Mantém a medida ao trocar entre modelos parecidos; de porta para janela vale a medida do novo.
+      set({ kind: next?.kind ?? (k as OpeningKind), style, color: undefined, open: undefined, ...(def.sill > 0 !== op.sill > 0 ? { sill: def.sill, height: def.height, width: def.width } : {}) });
+    }} />
     <NumField label="Largura" min={30} max={800} value={op.width} onChange={(v) => set({ width: v })} />
     <NumField label="Altura" min={20} max={floor.height} value={op.height} onChange={(v) => set({ height: v })} />
     <NumField label="Altura do chão" min={0} max={floor.height - 20} value={op.sill} onChange={(v) => set({ sill: v })} />
     <NumField label="Distância da ponta" unit="m" min={0} max={L} value={op.t * L - op.width / 2} onChange={(v) => set({ t: (v + op.width / 2) / L })} />
     <button className="btn wide" onClick={() => set({ t: 0.5 })}>Centralizar na parede</button>
-    {OPENS.includes(op.kind) && <Slider label="Abertura no 3D" min={0} max={1} step={0.05} value={op.open ?? (op.kind === 'garagem' || op.kind === 'correr' ? 0 : 0.8)} text={`${Math.round((op.open ?? (op.kind === 'garagem' || op.kind === 'correr' ? 0 : 0.8)) * 100)}%`} onChange={(open) => set({ open })} />}
-    {op.kind !== 'vao' && op.kind !== 'arco' && <Swatches label={op.sill > 0 ? 'Cor do caixilho' : 'Cor da folha'} colors={ITEM_COLORS} value={op.color ?? (op.sill > 0 ? '#f7f6f2' : '#b58a63')} onChange={(color) => set({ color })} />}
-    <button className="btn wide" onClick={() => editFloor((f) => { const o = f.openings.find((i) => i.id === op.id)!; for (const k of f.openings) if (k.kind === o.kind && k !== o) { Object.assign(k, { width: o.width, height: o.height, sill: o.sill, color: o.color }); clampOpening(k, f.walls.find((w) => w.id === k.wallId)!); } })}>Aplicar a todas deste tipo no andar</button>
+    {canOpen(op) && <Slider label="Abertura no 3D" min={0} max={1} step={0.05} value={openness(op)} text={`${Math.round(openness(op) * 100)}%`} onChange={(open) => set({ open })} />}
+    {op.kind !== 'arco' && (op.kind !== 'vao' || op.style === 'vaoMoldura') && <Swatches label={style?.cobogo ? 'Cor do cobogó' : op.sill > 0 ? 'Cor do caixilho' : 'Cor da folha'} colors={style?.cobogo ? COBOGO_COLORS : ITEM_COLORS} value={op.color ?? style?.color ?? (op.sill > 0 ? '#f7f6f2' : '#b58a63')} onChange={(color) => set({ color })} />}
+    {style?.cobogo && (() => { const g = cobogoGrid(op.width, op.height, { model: style.cobogo }); return <p className="quiet wide">{g.nx * g.nz} peças, {g.nx} na largura e {g.nz} na altura.</p>; })()}
+    <button className="btn wide" onClick={() => editFloor((f) => { const o = f.openings.find((i) => i.id === op.id)!; for (const k of f.openings) if (k.kind === o.kind && k.style === o.style && k !== o) { Object.assign(k, { width: o.width, height: o.height, sill: o.sill, color: o.color }); clampOpening(k, f.walls.find((w) => w.id === k.wallId)!); } })}>Aplicar a todas deste tipo no andar</button>
   </>;
 }
 
@@ -154,7 +175,7 @@ function RoomFields({ room, floor, face }: { room: Room; floor: Floor; face?: Fa
 }
 
 /** Nome das cores fixas das peças, para o rótulo dos campos. */
-const PART_NAMES: Record<string, string> = { '#a9794f': 'Madeira', '#33383d': 'Detalhe escuro', '#b9c0c5': 'Metal', '#f3f3f0': 'Parte branca', '#4a4d50': 'Pedra', '#4f7f4a': 'Folhas', '#26292c': 'Vidro escuro' };
+const PART_NAMES: Record<string, string> = { '#a9794f': 'Madeira', '#33383d': 'Detalhe escuro', '#b9c0c5': 'Metal', '#f3f3f0': 'Parte branca', '#4a4d50': 'Pedra', '#4f7f4a': 'Folhas', '#26292c': 'Vidro escuro', '#639757': 'Folhas claras', '#a9573f': 'Tijolo', '#4fb0c6': 'Água', '#f2e2b8': 'Cúpula' };
 
 function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
   const set = (v: Partial<Item>) => editFloor((f) => { Object.assign(f.items.find((i) => i.id === item.id)!, v); });
@@ -225,7 +246,7 @@ export function Inspector() {
   const area = face?.area, inRoom = face ? itemsInRoom(floor, face).length : 0;
   const how = view !== '2d' ? '' : room ? 'Arraste uma parede para mudar o tamanho, ou o meio do cômodo para mudar de lugar.'
     : wall?.arc ? 'Para mudar a curva, abra “Altura e forma”.' : wall ? 'Arraste a parede para mover, ou uma ponta para esticar.' : sel.type === 'area' || sel.type === 'line' ? 'Arraste um ponto para mudar a forma, ou o meio para mover.' : '';
-  const title = item ? nameOf(item) : wall ? (wall.arc ? 'Parede curva' : wall.hidden ? 'Divisória invisível' : 'Parede') : op ? OPENINGS[op.kind].name : room ? room.name : extra!;
+  const title = item ? nameOf(item) : wall ? (wall.arc ? 'Parede curva' : wall.hidden ? 'Divisória invisível' : 'Parede') : op ? openingName(op) : room ? room.name : extra!;
   const many = sel.type === 'many';
 
   return (

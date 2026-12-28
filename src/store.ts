@@ -20,6 +20,9 @@ interface EditorState {
   split: boolean;
   tool: Tool;
   openingKind: OpeningKind;
+  /** Modelo da próxima porta ou janela, e cobogó que vai tomar a parede inteira. */
+  openingStyle?: string;
+  cobogo?: string;
   lineKind: LineKind;
   areaKind: AreaKind;
   /** A próxima parede desenhada é uma divisória invisível. */
@@ -210,8 +213,8 @@ export function copySelected() {
     const walls: Wall[] = [];
     poly.forEach((a, i) => {
       const b = poly[(i + 1) % poly.length], w = f.walls.find((k) => onto(lerp(a, b, 0.5), k.a, k.b).d < 1);
-      const { hidden, glass, height } = w ?? {};
-      walls.push({ id: uid(), a: { ...a }, b: { ...b }, thickness: w?.thickness ?? 15, hidden, glass, height });
+      const { hidden, glass, cobogo, height } = w ?? {};
+      walls.push({ id: uid(), a: { ...a }, b: { ...b }, thickness: w?.thickness ?? 15, hidden, glass, cobogo, height });
     });
     const openings = f.openings.flatMap((o) => {
       const w = f.walls.find((k) => k.id === o.wallId)!, c = lerp(w.a, w.b, o.t);
@@ -249,7 +252,7 @@ export function paste() {
     if (!c.walls.length) return;
     const old = new Set(f.rooms.map((r) => r.id));
     for (const w of c.walls) {
-      const [id] = addWall(f, go(w.a), go(w.b), w.thickness, { hidden: w.hidden, glass: w.glass, height: w.height });
+      const [id] = addWall(f, go(w.a), go(w.b), w.thickness, { hidden: w.hidden, glass: w.glass, cobogo: w.cobogo, height: w.height });
       for (const o of c.openings) if (o.wallId === w.id && id) f.openings.push({ ...o, id: uid(), wallId: id });
     }
     syncRooms(f);

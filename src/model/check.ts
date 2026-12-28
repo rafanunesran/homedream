@@ -1,7 +1,8 @@
 /** Conferência da planta: o que costuma dar errado em uma casa de verdade. */
 import type { Floor, Item, Pt, Selection } from './types';
 import { overlap } from './arrange';
-import { itemDef, nameOf, OPENINGS } from './catalog';
+import { itemDef, nameOf } from './catalog';
+import { openingName } from './openings';
 import { itemsInRoom } from './edit';
 import { kindOf } from './generate';
 import { detectFaces, dist, inFace, lerp, project as onto, roomFaces, unit, wallShape, type Face } from './geometry';
@@ -40,7 +41,7 @@ export function checkFloor(f: Floor): Issue[] {
     const d = unit(w.a, w.b), s = o.flipSide ? 1 : -1, leaf = o.kind === 'porta' ? o.width : o.width / 2, k = w.thickness / 2 + leaf / 2;
     const swing = { x: c.x - d.y * s * k, y: c.y + d.x * s * k, w: o.width - 6, d: leaf - 6, rot: (Math.atan2(d.y, d.x) * 180) / Math.PI };
     const hit = solid.find((i) => i.elev < o.sill + o.height && overlap(swing, box(i), 4));
-    if (hit) out.push({ key: `abre:${o.id}`, level: 'erro', text: `${nameOf(hit)} atrapalha a abertura da ${OPENINGS[o.kind].name.toLowerCase()}.`, sel: { type: 'opening', id: o.id }, at: c });
+    if (hit) out.push({ key: `abre:${o.id}`, level: 'erro', text: `${nameOf(hit)} atrapalha a abertura da ${openingName(o).toLowerCase()}.`, sel: { type: 'opening', id: o.id }, at: c });
   }
   const seen = new Set<string>();
   solid.forEach((a, n) => {

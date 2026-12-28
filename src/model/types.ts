@@ -9,6 +9,8 @@ export interface Wall {
   /** Divisória invisível: separa ambientes sem existir de fato. */
   hidden?: boolean;
   glass?: boolean;
+  /** Parede vazada, montada com peças de cobogó. */
+  cobogo?: Cobogo;
   /** Cor de cada face, por cima da cor do cômodo. A face A fica à direita de quem olha de a para b na tela. */
   colorA?: string; colorB?: string;
   /** Trechos da mesma parede curva têm o mesmo valor. */
@@ -37,7 +39,11 @@ export interface Opening {
   /** Cor da folha e quanto ela está aberta (0 a 1). */
   color?: string;
   open?: number;
+  /** Modelo do catálogo (src/model/openings.ts). `kind` continua sendo o tipo básico mais parecido. */
+  style?: string;
 }
+/** `size` = lado da peça em cm; sem valor, vale o do modelo. */
+export interface Cobogo { model: string; color?: string; size?: number }
 
 /** Módulo de cozinha planejada (ver model/kitchen). */
 export type ModKind = 'porta' | 'gavetas' | 'pia' | 'cooktop' | 'forno' | 'torre' | 'geladeira' | 'lavaLoucas' | 'aberto' | 'canto' | 'aereo' | 'aereoVidro' | 'aereoAberto' | 'micro' | 'coifa' | 'vao';
@@ -111,8 +117,14 @@ export interface Label { id: string; x: number; y: number; text: string; size: n
 export interface Note { id: string; x: number; y: number; text: string; done: boolean; img?: string }
 /** Cota: mede de a até b, desenhada a `off` cm da linha. */
 export interface Dim { id: string; a: Pt; b: Pt; off: number }
-export type LineKind = 'linha' | 'tracejada' | 'cerca' | 'guardaCorpo' | 'muro' | 'cercaViva' | 'seta';
-export interface Line { id: string; pts: Pt[]; kind: LineKind; color: string; w: number; h: number }
+export type LineKind = 'linha' | 'tracejada' | 'cerca' | 'guardaCorpo' | 'muro' | 'cercaViva' | 'canadense' | 'seta';
+export interface Line {
+  id: string; pts: Pt[]; kind: LineKind; color: string; w: number; h: number;
+  /** Só no poço canadense, em que `w` é o diâmetro do tubo e `h` a profundidade: número de tubos, ar de fora e média do ano em °C. */
+  tubes?: number; air?: number; ground?: number;
+  /** Não mostrar o tubo enterrado no 3D. */
+  buried?: boolean;
+}
 export type AreaKind = 'grama' | 'deck' | 'pedra' | 'cimento' | 'areia' | 'agua' | 'terra' | 'lote' | 'laje' | 'vao' | 'marca';
 /** Superfície livre: jardim, deck, piscina, lote, tablado ou abertura na laje. */
 export interface Area { id: string; pts: Pt[]; kind: AreaKind; name: string; h: number; slope?: number; color?: string;
