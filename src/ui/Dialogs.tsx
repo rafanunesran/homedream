@@ -10,6 +10,7 @@ import { flash, show, useDialog } from './dialog';
 import { Elevation } from './Elevation';
 import { Board, CheckPlan, Objects, Repeat, Tasks } from './Extras';
 import { Kitchen } from './Kitchen';
+import { Structure } from './Structure';
 import { Retouch } from './Retouch';
 import { Dialog } from './fields';
 import { download, fileName } from './files';
@@ -146,6 +147,7 @@ export function Dialogs() {
     {open === 'cozinha' && <Kitchen target={wall} onClose={close} />}
     {open === 'repetir' && <Repeat onClose={close} />}
     {open === 'conferir' && <CheckPlan onClose={close} />}
+    {open === 'estrutura' && <Structure onClose={close} />}
     {open === 'objetos' && <Objects onClose={close} />}
     {open === 'tarefas' && <Tasks onClose={close} />}
     {open === 'quadro' && <Board onClose={close} />}

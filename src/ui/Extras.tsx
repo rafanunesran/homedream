@@ -1,6 +1,6 @@
 /** Janelas de apoio: repetir móveis, conferir a planta, lista de objetos, tarefas, quadro de ideias e PDF. */
 import { useEffect, useMemo, useState } from 'react';
-import { CircleAlert, Crosshair, Download, Eye, EyeOff, Info, Lock, LockOpen, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
+import { CircleAlert, Crosshair, Download, Eye, EyeOff, Info, Lock, LockOpen, Plus, Trash2, TriangleAlert, Weight, X } from 'lucide-react';
 import type { Item, Pin, Pt, Selection } from '../model/types';
 import { uid } from '../model/types';
 import { repeatItems } from '../model/arrange';
@@ -15,7 +15,7 @@ import { money } from './format';
 import type { openPdf } from './planFile';
 
 /** Fecha a janela, abre a planta e leva a vista até o ponto. */
-function goTo(sel: Selection, at: Pt) {
+export function goTo(sel: Selection, at: Pt) {
   show(null);
   useEditor.setState({ view: '2d', tool: 'mover', panel: null });
   if (sel?.type === 'item') pickItems([sel.id]); else select(sel);
@@ -63,7 +63,7 @@ export function CheckPlan({ onClose }: { onClose: () => void }) {
     <div className="scroll">{list.filter((k) => k.l.length).map(({ f, l }) => <section key={f.id}>{p.floors.length > 1 && <h3>{f.name}</h3>}
       <ul className="issues">{l.map((i) => { const I = ICON[i.level]; return <li key={i.key}><button className={i.level} onClick={() => go(f.id, i)}><I size={19} /><span>{i.text}</span></button></li>; })}</ul></section>)}</div>
     <p className="quiet">É uma ajuda para o desenho. Não substitui o projeto de um arquiteto ou engenheiro nem as regras da prefeitura.</p>
-    <div className="row"><button className="btn main" onClick={onClose}>Fechar</button></div>
+    <div className="row wrap"><button className="btn" onClick={() => show('estrutura')}><Weight size={17} />Simular a estrutura</button><button className="btn main" onClick={onClose}>Fechar</button></div>
   </Dialog>;
 }
 

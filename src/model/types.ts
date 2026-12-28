@@ -184,6 +184,9 @@ export const ROOF: Roof = { kind: 'duas', pitch: 30, over: 50, color: '#a9573f',
 export interface Task { id: string; text: string; done: boolean; due?: string; cost?: number }
 export interface Pin { id: string; img?: string; color?: string; text?: string }
 
+/** Escolhas da simulação estrutural. `slab` é a espessura da laje em cm. */
+export interface StructOpts { slab: number; bearing: 'todas' | 'marcadas'; cover: 'laje' | 'leve' }
+
 export interface Project {
   id: string; name: string; createdAt: number; updatedAt: number; floors: Floor[];
   prefs?: Partial<Prefs>;
@@ -198,6 +201,7 @@ export interface Project {
   board?: Pin[];
   /** Altura do piso do térreo acima do terreno. */
   base?: number;
+  struct?: Partial<StructOpts>;
 }
 
 export type ExtraKind = 'label' | 'note' | 'dim' | 'line' | 'area';

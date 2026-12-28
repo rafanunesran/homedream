@@ -215,6 +215,14 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .kplace { display: grid; grid-template-columns: 140px 1fr; gap: 14px; align-items: start; } .kwalls { width: 140px; height: 140px; background: var(--paper); border-radius: var(--r); } .kcell { padding: 12px !important; border: 1px solid var(--line); border-radius: var(--r); }
 .aroverlay { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 24px 16px 40px; } .aroverlay p { padding: 10px 14px; border-radius: var(--r); background: var(--ink); color: #fff; text-align: center; }
 
+.dialog:has(.sim) { max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; padding-bottom: 0; }
+.sim { display: grid; gap: 14px; } .sim > * { min-width: 0; } .simsay { display: grid; } .simwait { display: grid; gap: 10px; padding: 40px 0; text-align: center; } .simwait progress { width: 100%; accent-color: var(--green); }
+.simmap, .stress { display: block; width: 100%; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); } .simmap { max-height: 46dvh; } .stress { height: 46dvh; touch-action: none; }
+.simmap text { fill: var(--ink); font-weight: 600; pointer-events: none; } .simmap > text { paint-order: stroke; stroke: rgb(255 255 255 / .7); stroke-width: 6px; } .pin { cursor: pointer; outline: none; } .pin circle + circle { fill: var(--green); stroke: #fff; stroke-width: 5; } .pin.erro circle + circle { fill: var(--red); } .pin.aviso circle + circle { fill: #a2571a; } .pin text { fill: #fff; } .pin:focus-visible circle + circle { stroke: var(--mark); }
+.simbar { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.simkey { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-size: 13px; } .simkey > span { display: grid; gap: 3px; align-content: start; } .simkey i { height: 9px; border-radius: 1px; } .simkey small { display: flex; justify-content: space-between; font-size: 12px; }
+.sim .issues span > * { display: block; } .sim .issues li { scroll-margin: 12px 0 88px; } .sim .issues li.on { border: 1px solid var(--rule); border-radius: var(--r); } .sim .issues li.on > button { border-color: transparent; } .sim .fix { display: grid; gap: 10px; justify-items: start; padding: 0 12px 12px 39px; }
+
 .report { display: none; }
 @media print {
   #root { display: none; } html, body { height: auto; background: #fff; }
