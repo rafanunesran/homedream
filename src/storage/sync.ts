@@ -107,11 +107,14 @@ export async function deleteProject(id: string) {
   refresh();
 }
 
+/** Grava já o que ainda espera a pausa da gravação automática. */
+export let flushAutosave = () => { /* definida em startAutosave */ };
 /** Grava o projeto aberto a cada mudança, com uma pausa curta. */
 export function startAutosave() {
   let wait = 0;
   let pending: Project | null = null;
   const flush = () => { clearTimeout(wait); if (pending) { const p = pending; pending = null; saveProject(p); } };
+  flushAutosave = flush;
   useEditor.subscribe((s, old) => {
     if (s.project === old.project) return;
     if (!s.project || s.project.id !== old.project?.id) { flush(); return; }

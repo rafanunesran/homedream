@@ -24,6 +24,8 @@ export function loadLocal(id: string): Stored | null {
 }
 /** Devolve false quando o aparelho não conseguiu gravar de forma permanente. */
 export const saveLocal = (s: Stored) => write(PREFIX + s.project.id, JSON.stringify(s));
+/** O projeto está gravado de verdade, e não só na memória da página? */
+export const isKept = (id: string) => !memory.has(PREFIX + id);
 export function removeLocal(id: string) {
   memory.delete(PREFIX + id);
   try { localStorage.removeItem(PREFIX + id); } catch { /* bloqueado */ }

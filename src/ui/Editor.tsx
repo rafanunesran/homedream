@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, Columns2, Fullscreen, Layers, Menu, MousePointer2, Plus, Redo2, Shapes, Sofa, Square, Undo2 } from 'lucide-react';
 import { Plan2D } from '../editor/Plan2D';
 import { setLook, useLook } from '../editor/look';
@@ -12,10 +12,10 @@ import {
 import { Catalog } from './Catalog';
 import { dailyVersion, Dialogs } from './Dialogs';
 import { FloorSwitch, NewFloorDialog } from './Floors';
+import { Guard3D, View3D } from './Open3D';
 import { Inspector } from './Inspector';
 import { MenuPanel, MorePanel, ScenePanel, ViewPanel } from './Panels';
 
-const View3D = lazy(() => import('../editor/View3D'));
 const HINT: Partial<Record<Tool, string>> = {
   comodo: 'Arraste na planta para criar o cômodo',
   parede: 'Arraste para desenhar, ou toque em cada ponta',
@@ -96,7 +96,7 @@ export function Editor() {
       </header>
       <div className={`stage ${both ? 'both' : ''}`}>
         {view === '2d' && <Plan2D key="p" />}
-        {(view === '3d' || both) && <Suspense key="3d" fallback={<div className="empty"><p>Abrindo o 3D</p></div>}><View3D /></Suspense>}
+        {(view === '3d' || both) && <Guard3D key="3d"><Suspense fallback={<div className="empty"><p>Abrindo o 3D</p></div>}><View3D /></Suspense></Guard3D>}
         {!hint && !busy && <FloorSwitch onNew={() => setNewFloor(true)} />}
         {hint && <p className="tip">{hint}<button onClick={() => setTool('mover')}>Concluir</button></p>}
         {empty && <div className="starter"><p>A planta está vazia.</p><button className="btn main" onClick={() => setTool('comodo')}><Square size={18} />Desenhar um cômodo</button><button className="btn" onClick={() => toggle('mais')}><Plus size={18} />Usar uma forma pronta ou uma foto</button></div>}
