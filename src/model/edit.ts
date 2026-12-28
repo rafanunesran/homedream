@@ -67,6 +67,12 @@ function splitAt(floor: Floor, wall: Wall, points: Pt[]) {
   }
 }
 
+/** Corta a parede no ponto `t` (0 a 1), para cada parte ter altura, cor ou situação própria. */
+export function cutWall(floor: Floor, id: string, t: number) {
+  const w = floor.walls.find((k) => k.id === id);
+  if (w) splitAt(floor, w, [lerp(w.a, w.b, t)]);
+}
+
 /** Pontos em que outras paredes encontram o corpo desta. */
 export const junctions = (floor: Floor, wall: Wall) => floor.walls.flatMap((w) => (w === wall ? [] : [w.a, w.b])).filter((p) => onBody(p, wall));
 

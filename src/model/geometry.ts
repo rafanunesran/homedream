@@ -99,7 +99,7 @@ function segCross(a: Pt, b: Pt, c: Pt, d: Pt): Pt | null {
 }
 
 /** Recua o contorno pela meia espessura das paredes, para obter a área útil. */
-function inset(poly: Pt[], half: number[]): Pt[] {
+export function inset(poly: Pt[], half: number[]): Pt[] {
   const n = poly.length;
   return poly.map((p, i) => {
     const prev = (i + n - 1) % n;

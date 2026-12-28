@@ -18,7 +18,7 @@ export type Size = keyof typeof SIZES;
 /** Foto que acabou de ser tirada, mostrada em tela cheia pela galeria. */
 export const useShot = create<{ shot: Shot | null; kept: boolean }>(() => ({ shot: null, kept: true }));
 
-async function keep(blob: Blob | null, name: string) {
+export async function keep(blob: Blob | null, name: string) {
   const { project } = useEditor.getState();
   if (!blob || !project) { flash('Este navegador não conseguiu gerar a imagem.'); return; }
   const shot: Shot = { id: uid(), project: project.id, at: Date.now(), name, blob };

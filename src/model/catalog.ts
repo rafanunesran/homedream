@@ -1,4 +1,5 @@
 import type { AreaKind, FloorMaterial, Item, LineKind, OpeningKind, WallMaterial } from './types';
+import { buildModule, MODS } from './kitchen';
 
 /** Peça de um móvel. x/y é o centro (fundo do móvel em -y), z é a base. Cor 'c' = cor escolhida pelo usuário. */
 export interface Part {
@@ -268,13 +269,15 @@ export const CATALOG: CatalogItem[] = [
 const byType = new Map(CATALOG.map((c) => [c.type, c]));
 /** Modelo 3D trazido pela pessoa: na planta é uma caixa; no 3D entra o arquivo. */
 const OWN: CatalogItem = { type: 'modelo', name: 'Modelo próprio', group: 'Decoração', w: 100, d: 100, h: 100, color: '#cfc3ae', build: (w, d, h) => [box(0, 0, 0, w, d, h)] };
-export const itemDef = (type: string) => (type === 'modelo' ? OWN : byType.get(type)) ?? CATALOG[0];
-export const nameOf = (i: Pick<Item, 'type' | 'label'>) => i.label || itemDef(i.type).name;
+/** Módulo de cozinha planejada: quem desenha é model/kitchen, conforme `mod`. */
+const PLANNED: CatalogItem = { type: 'planejado', name: 'Módulo planejado', group: 'Cozinha', w: 60, d: 60, h: 90, color: '#e8e4da', wall: true, build: (w, d, h) => buildModule({ kind: 'porta' }, w, d, h) };
+export const itemDef = (type: string) => (type === 'modelo' ? OWN : type === 'planejado' ? PLANNED : byType.get(type)) ?? CATALOG[0];
+export const nameOf = (i: Pick<Item, 'type' | 'label' | 'mod'>) => i.label || (i.mod ? MODS[i.mod.kind].name : itemDef(i.type).name);
 
 /** Peças de um móvel já no tamanho dele. Usado na planta e no 3D. */
-export function partsOf(i: Pick<Item, 'type' | 'w' | 'd' | 'h' | 'flip'>): Part[] {
+export function partsOf(i: Pick<Item, 'type' | 'w' | 'd' | 'h' | 'flip' | 'mod'>): Part[] {
   const def = itemDef(i.type);
-  let parts = def.build(i.w, i.d, i.h);
+  let parts = i.mod ? buildModule(i.mod, i.w, i.d, i.h) : def.build(i.w, i.d, i.h);
   if (i.flip) parts = parts.map((p) => ({ ...p, x: -p.x, r: p.r && -p.r }));
   if (!def.round || i.w === i.d) return parts;
   const k = i.d / i.w;
@@ -339,6 +342,7 @@ export const LINES: Record<LineKind, { name: string; color: string; w: number; h
   cerca: { name: 'Cerca de madeira', color: '#a9794f', w: 6, h: 120 },
   guardaCorpo: { name: 'Guarda-corpo', color: '#8d9499', w: 5, h: 105 },
   cercaViva: { name: 'Cerca viva', color: '#4f7f4a', w: 50, h: 130 },
+  seta: { name: 'Seta', color: '#b3372f', w: 4, h: 0 },
 };
 export const ROOF_COLORS = ['#a9573f', '#8a4636', '#6b4a33', '#59646e', '#33383d', '#cfc3ae', '#7f9a86'];
 

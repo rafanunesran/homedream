@@ -1,7 +1,8 @@
 /** Camadas da planta que não são parede nem móvel: áreas livres, linhas, cotas, textos, notas e fundo. */
-import type { Area, Backdrop, Dim, Floor, Label, Line, LineKind, Pt, Selection } from '../model/types';
+import type { Area, Backdrop, Room, Wall, Dim, Floor, Label, Line, LineKind, Pt, Selection } from '../model/types';
 import { AREAS, LINES } from '../model/catalog';
-import { dist, inside, lerp, project as onto, signedArea, unit } from '../model/geometry';
+import { dist, inside, lerp, project as onto, signedArea, unit, type Face } from '../model/geometry';
+import { shrink, spans } from '../model/soffit';
 import { floorUrl } from '../model/textures';
 import { meters, sqm } from '../ui/format';
 import { soften } from './ItemSymbol';
@@ -15,6 +16,26 @@ export function BackdropLayer({ b }: { b: Backdrop }) {
   return <image href={b.src} width={b.pw} height={b.ph} opacity={b.opacity} transform={`translate(${b.x} ${b.y}) rotate(${b.rot}) scale(${b.scale}) translate(${-b.pw / 2} ${-b.ph / 2})`} />;
 }
 
+/** Trama das paredes novas em uma reforma. */
+export const WallHatch = () => <pattern id="parede-nova" width={12} height={12} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width={12} height={12} fill="#fff" /><path d="M0 0V12" stroke="#1f4fbf" strokeWidth={8} /></pattern>;
+export const wallLook = (s: NonNullable<Wall['state']>, theme: Theme) => (s === 'nova' ? { fill: 'url(#parede-nova)', stroke: theme.mono ? theme.ink : '#1f4fbf', strokeWidth: 2 } : { fill: theme.room, stroke: theme.mono ? theme.ink : RED, strokeWidth: 2, strokeDasharray: '9 6' });
+
+/** Desenho do forro na planta, tracejado como em um projeto. */
+export function SoffitMarks({ faces, theme }: { faces: { room: Room; face: Face }[]; theme: Theme }) {
+  return <g data-aux fill="none" stroke={theme.quiet} strokeWidth={1.6} strokeDasharray="7 6" opacity={0.75} pointerEvents="none">{faces.map(({ room, face }) => {
+    const s = room.soffit;
+    if (!s || room.noCeiling) return null;
+    if (s.kind === 'sanca' || s.kind === 'invertida') { const r = shrink(face.inner, s.band); return r && <path key={room.id} d={pathD(r, true)} />; }
+    if (s.kind !== 'vigas') return null;
+    const axis = (s.turn ?? 0) % 2 ? 'x' : 'y', v = face.inner.map((p) => p[axis]), lo = Math.min(...v), span = Math.max(...v) - lo, n = Math.max(1, Math.round(span / Math.max(30, s.band)) - 1);
+    return <path key={room.id} d={Array.from({ length: n }, (_, i) => lo + (span * (i + 1)) / (n + 1)).flatMap((c) => spans(face, axis, c).map(([a, b]) => (axis === 'x' ? `M${c} ${a}V${b}` : `M${a} ${c}H${b}`))).join('')} />;
+  })}</g>;
+}
+/** Janelas, chaminés e outras peças do telhado, vistas por baixo. */
+export function RoofMarks({ floor, theme }: { floor: Floor; theme: Theme }) {
+  return <g data-aux fill="none" stroke={theme.mono ? theme.ink : '#a9573f'} strokeWidth={2} strokeDasharray="10 6" pointerEvents="none">{floor.roof?.extras?.map((e) => <g key={e.id} transform={`translate(${e.x} ${e.y})`}><rect x={-e.w / 2} y={-e.d / 2} width={e.w} height={e.d} />{e.kind !== 'solar' && <path d={`M${-e.w / 2} ${-e.d / 2}L${e.w / 2} ${e.d / 2}M${e.w / 2} ${-e.d / 2}L${-e.w / 2} ${e.d / 2}`} strokeWidth={1} />}</g>)}</g>;
+}
+
 export function AreaShape({ a, theme, on, px, names = true }: { a: Area; theme: Theme; on?: boolean; px: number; names?: boolean }) {
   const def = AREAS[a.kind] ?? AREAS.marca, color = a.color ?? def.color, d = pathD(a.pts, true), c = centerOf(a.pts);
   const line = a.kind === 'lote' || a.kind === 'vao' || a.kind === 'marca';
@@ -23,6 +44,8 @@ export function AreaShape({ a, theme, on, px, names = true }: { a: Area; theme: 
     <g>
       <path d={d} fill={fill} fillOpacity={a.kind === 'marca' ? 0.35 : 1} stroke={theme.mono?.stroke ?? (line ? color === '#ffffff' ? theme.ink : color : '#6d7b70')} strokeWidth={a.kind === 'lote' ? 5 : 2} strokeDasharray={line ? '22 12' : undefined} />
       {a.kind === 'vao' && a.pts.length > 3 && <path d={`M${a.pts[0].x} ${a.pts[0].y}L${a.pts[2].x} ${a.pts[2].y}M${a.pts[1].x} ${a.pts[1].y}L${a.pts[3].x} ${a.pts[3].y}`} stroke={theme.quiet} strokeWidth={1} strokeDasharray="8 6" />}
+      {a.kind === 'lote' && !!a.setback && (() => { const r = shrink(a.pts, a.setback); return r && <path d={pathD(r, true)} fill="none" stroke={theme.mono?.stroke ?? color} strokeWidth={2.5} strokeDasharray="8 8" opacity={0.8} />; })()}
+      {a.dome && [0.12, 0.24].map((k) => { const b = shrink(a.pts, k * Math.min(Math.max(...a.pts.map((p) => p.x)) - Math.min(...a.pts.map((p) => p.x)), Math.max(...a.pts.map((p) => p.y)) - Math.min(...a.pts.map((p) => p.y)))); return b && <path key={k} d={pathD(b, true)} fill="none" stroke={theme.mono?.stroke ?? '#6d7b70'} strokeWidth={1.2} strokeLinejoin="round" />; })}
       {on && <path data-aux d={d} fill={theme.blue} fillOpacity={0.14} stroke={theme.blue} strokeWidth={2 * px} />}
       {names && a.name && <text x={c.x} y={a.kind === 'lote' ? Math.min(...a.pts.map((p) => p.y)) + 16 * px : c.y} textAnchor="middle" fontSize={11.5 * px} fontWeight={600} fill={theme.ink} stroke={theme.room} strokeWidth={3 * px} paintOrder="stroke">{a.name} · {sqm(Math.abs(signedArea(a.pts)))}</text>}
     </g>
@@ -34,7 +57,8 @@ export function LineShape({ l, theme, on, px }: { l: Line; theme: Theme; on?: bo
   return (
     <g fill="none" strokeLinejoin={l.kind === 'cercaViva' ? 'round' : 'miter'} strokeLinecap={l.kind === 'cercaViva' ? 'round' : 'butt'}>
       {on && <path data-aux d={d} stroke={theme.blue} strokeWidth={l.w + 8 * px} opacity={0.35} />}
-      <path d={d} stroke={color} strokeWidth={solid ? l.w : l.kind === 'linha' || l.kind === 'tracejada' ? l.w : 2.5} strokeDasharray={l.kind === 'tracejada' ? '14 9' : undefined} />
+      <path d={d} stroke={color} strokeWidth={solid ? l.w : l.kind === 'linha' || l.kind === 'tracejada' || l.kind === 'seta' ? l.w : 2.5} strokeDasharray={l.kind === 'tracejada' ? '14 9' : undefined} />
+      {l.kind === 'seta' && l.pts.length > 1 && (() => { const p = l.pts.at(-1)!, u = unit(l.pts.at(-2)!, p), s = 10 + l.w * 3; return <path d={`M${p.x + u.x * s * 0.4} ${p.y + u.y * s * 0.4}L${p.x - u.x * s - u.y * s * 0.5} ${p.y - u.y * s + u.x * s * 0.5}L${p.x - u.x * s + u.y * s * 0.5} ${p.y - u.y * s - u.x * s * 0.5}Z`} fill={color} />; })()}
       {(l.kind === 'cerca' || l.kind === 'guardaCorpo') && <path d={d} stroke={color} strokeWidth={9} strokeDasharray={l.kind === 'cerca' ? '3 27' : '4 86'} />}
     </g>
   );
@@ -73,7 +97,7 @@ export function NotePins({ floor, sel, px }: { floor: Floor; sel: Selection; px:
   return <g data-aux>{floor.notes?.map((n, i) => (
     <g key={n.id} transform={`translate(${n.x} ${n.y}) scale(${px})`} opacity={n.done ? 0.55 : 1}>
       <path d="M0 0L-7 -10A13 13 0 1 1 7 -10Z" fill={n.done ? '#4f7f4a' : '#f2b632'} stroke={sel?.id === n.id ? RED : '#1b2733'} strokeWidth={sel?.id === n.id ? 3 : 1.4} />
-      <text y={-16} textAnchor="middle" fontSize={13} fontWeight={700} fill={n.done ? '#fff' : '#1b2733'}>{n.done ? '✓' : i + 1}</text>
+      <text y={-16} textAnchor="middle" fontSize={13} fontWeight={700} fill={n.done ? '#fff' : '#1b2733'}>{n.done ? '✓' : i + 1}</text>{n.img && <circle cx={11} cy={-31} r={5} fill="#1f4fbf" stroke="#fff" strokeWidth={1.4} />}
     </g>))}</g>;
 }
 

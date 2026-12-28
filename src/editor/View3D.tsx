@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Footprints, Home, LogOut, PanelBottomClose, PanelTop, SunMedium } from 'lucide-react';
 import { beginGesture, editFloor, endGesture, pickItems, select, useEditor } from '../store';
 import { shoot } from '../ui/shots';
+import { MiniMap } from './MiniMap';
 import { setLook, stage, useLook } from './look';
 import { HouseScene } from './scene';
 
@@ -13,6 +14,8 @@ export default function View3D() {
   const panel = useEditor((s) => s.panel);
   const look = useLook();
   const { walking, go, fov, job } = look;
+  // A posição no passeio muda a cada quadro e não mexe na cena.
+  const shown = useMemo(() => look, [look.walls, look.roof, look.all, look.flat, look.cut, look.eye]);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -29,13 +32,14 @@ export default function View3D() {
           Object.assign(i, i.group ? { x: to.x, y: to.y } : to);
         }),
         onCenter: (center) => useEditor.setState({ center }),
+        onWalk: (me) => setLook({ me }),
       });
     } catch { setFailed(true); return; }
-    return () => { endGesture(); stage.scene?.dispose(); stage.scene = null; setLook({ walking: false, go: null, job: null }); };
+    return () => { endGesture(); stage.scene?.dispose(); stage.scene = null; setLook({ walking: false, me: null, go: null, job: null }); };
   }, []);
 
-  useEffect(() => { stage.scene?.walk(walking); }, [walking]);
-  useEffect(() => { stage.scene?.update(project, floorId, selection?.type === 'item' ? selection.id : null, look); }, [project, floorId, selection, look]);
+  useEffect(() => { stage.scene?.walk(walking); if (!walking) setLook({ me: null }); }, [walking]);
+  useEffect(() => { stage.scene?.update(project, floorId, selection?.type === 'item' ? selection.id : null, shown); }, [project, floorId, selection, shown, walking]);
   useEffect(() => { stage.scene?.setFov(fov); }, [fov]);
   useEffect(() => { if (go) { stage.scene?.goCam(go); setLook({ go: null }); } }, [go]);
 
@@ -45,6 +49,7 @@ export default function View3D() {
     <div className="view3d">
       <canvas ref={canvas} aria-label="Casa em 3D" />
       {walking && !job && <p className="tip">Toque no chão para andar e arraste para olhar</p>}
+      {walking && !job && <MiniMap />}
       {job && <div className="job" role="status"><p>{job.name}</p><progress value={job.at} /><small>Deixe esta tela aberta até terminar.</small></div>}
       {!panel && !job && <div className="float3d">
         {walking
