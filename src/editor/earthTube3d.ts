@@ -32,7 +32,7 @@ export function buildEarthTube(l: Line) {
     k.position.copy(from).addScaledVector(d, 0.5);
     k.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
     k.renderOrder = 5;
-    k.userData.own = true;
+    k.userData.own = k.userData.buried = true;
     g.add(k);
   };
   const v = (p: Pt, h: number) => new THREE.Vector3(p.x * M, h * M, p.y * M);

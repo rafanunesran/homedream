@@ -263,13 +263,13 @@ export function Plan2D() {
     return off('externo') ? null : hitArea(floor, p, pad, false);
   }
 
-  const snapDraw = (p: Pt, from: Pt | null, touch: boolean) => {
+  const snapDraw = (p: Pt, from: Pt | null, touch: boolean, walls = tool === 'linha' && lineKind === 'canadense' ? [] : floor.walls) => {
     const axisFrom = tool === 'comodo' ? null : from, tol = prefs.snap ? px(touch ? 18 : 11) : 0.01;
     // Os pontos já marcados e as outras áreas também servem de encaixe.
     const more = [...trail, ...(floor.areas ?? []).flatMap((a) => a.pts), ...(floor.lines ?? []).flatMap((a) => a.pts)].filter((q) => !from || !same(q, from));
     const hit = more.find((q) => dist(q, p) < tol);
     if (hit && tool !== 'comodo' && tool !== 'parede') return { p: { ...hit }, kind: 'quina', guides: [] } as Snap;
-    return snapPoint(p, floor.walls, tol, axisFrom);
+    return snapPoint(p, walls, tol, axisFrom);
   };
 
   function down(e: React.PointerEvent) {
@@ -426,7 +426,8 @@ export function Plan2D() {
       it.y = g.fixed.y + (it.w / 2) * n + (it.d / 2) * c;
     });
     if (g.kind === 'vertex' || g.kind === 'dimEnd') {
-      const at = snapDraw(p, null, touch).p;
+      const tube = floor.lines?.some((k) => k.id === g.id && k.kind === 'canadense');
+      const at = snapDraw(p, null, touch, tube ? [] : floor.walls).p;
       editFloor((f) => {
         if (g.kind === 'dimEnd') { const d = f.dims?.find((k) => k.id === g.id); if (d && dist(at, d[g.e === 'a' ? 'b' : 'a']) > 5) d[g.e] = at; return; }
         const l = (g.type === 'line' ? f.lines : f.areas)?.find((k) => k.id === g.id);

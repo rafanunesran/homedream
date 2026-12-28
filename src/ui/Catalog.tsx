@@ -86,7 +86,7 @@ export function Catalog() {
   const only = !find && chip ? new RegExp(CHIPS[group]?.[chip] ?? '') : null;
   const pass = (name: string) => !only || only.test(plain(name));
   const doors = replacing ? [] : ALL_OPENINGS.filter((o) => (find ? has(o.name, o.tab, o.tags) : group === o.tab && pass(o.name)));
-  const vented = !replacing && (find ? has('cobogo elemento vazado parede inteira') : group === 'Cobogó');
+  const vented = replacing || (!find && group !== 'Cobogó') ? [] : Object.entries(COBOGOS).filter(([, m]) => !find || has('parede inteira de cobogo elemento vazado', m.name));
   const tube = !replacing && (find ? has('poco canadense ponto de resfriamento canadense provencal tubo enterrado geotermico') : (group === 'Serviço' || group === 'Externo') && !chip);
   const start = (v: Partial<ReturnType<typeof useEditor.getState>>) => useEditor.setState({ view: '2d', selection: null, panel: null, ...v });
   const list = group === 'favoritos' ? stars : group === 'recentes' ? loadList('recentes') : group === 'planta' ? [...new Set(floor.items.map((i) => i.type))] : null;
@@ -110,7 +110,7 @@ export function Catalog() {
       </div>}
       {!find && CHIPS[group] && <div className="chips" role="group" aria-label="Filtrar">{Object.keys(CHIPS[group]!).map((k) => <button key={k} aria-pressed={chip === k} onClick={() => setChip(chip === k ? '' : k)}>{k}</button>)}</div>}
       <div className="grid" key={group + chip}>
-        {vented && <><h3>Parede inteira</h3>{Object.entries(COBOGOS).map(([k, m]) => <button key={k} onClick={() => start({ tool: 'abertura', cobogo: k, openingStyle: undefined })}><span className="thumb"><CobogoIcon model={k} /></span>Parede de cobogó {m.name.toLowerCase()}</button>)}{!find && <h3>Só um trecho</h3>}</>}
+        {vented.length > 0 && <><h3>Parede inteira</h3>{vented.map(([k, m]) => <button key={k} onClick={() => start({ tool: 'abertura', cobogo: k, openingStyle: undefined })}><span className="thumb"><CobogoIcon model={k} /></span>Parede de cobogó {m.name.toLowerCase()}</button>)}{!find && <h3>Só um trecho</h3>}</>}
         {tube && <button className="feature" onClick={() => start({ tool: 'linha', lineKind: 'canadense' })}><span className="thumb" style={{ color: LINES.canadense.color }}><Wind size={44} strokeWidth={1.4} /></span>Ponto de resfriamento canadense (com o tubo)</button>}
         {doors.map((o) => (
           <button key={o.style ?? o.kind} onClick={() => start({ tool: 'abertura', openingKind: o.kind, openingStyle: o.style, cobogo: undefined })}>
@@ -119,10 +119,10 @@ export function Catalog() {
         ))}
         {items.map((c) => <Tile key={c.type} c={c} star={stars.includes(c.type)} onStar={() => star(c.type)} />)}
         {(group === 'Decoração' || find === 'modelo') && <button onClick={() => file.current!.click()}><Box size={44} strokeWidth={1.2} />Trazer meu modelo 3D (GLB, OBJ ou STL)</button>}
-        {!doors.length && !items.length && !vented && !tube && <p className="quiet">{find ? `Nada encontrado para “${q}”.` : group === 'favoritos' ? 'Toque na estrela de um item para guardar aqui.' : 'Nenhum item aqui ainda.'}</p>}
+        {!doors.length && !items.length && !vented.length && !tube && <p className="quiet">{find ? `Nada encontrado para “${q}”.` : group === 'favoritos' ? 'Toque na estrela de um item para guardar aqui.' : 'Nenhum item aqui ainda.'}</p>}
       </div>
       <input ref={file} type="file" accept=".glb,.obj,.stl,model/gltf-binary,model/obj,model/stl" aria-label="Modelo 3D" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void own(f); }} />
-      {view === '3d' && (doors.length > 0 || vented) && <p className="quiet">Portas, janelas e cobogós são colocados na planta 2D.</p>}
+      {view === '3d' && (doors.length > 0 || vented.length > 0) && <p className="quiet">Portas, janelas e cobogós são colocados na planta 2D.</p>}
     </section>
   );
 }

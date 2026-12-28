@@ -72,7 +72,7 @@ function EarthTube({ l, theme, on, px }: { l: Line; theme: Theme; on?: boolean; 
       <circle cx={a.x} cy={a.y} r={22} fill={theme.room} strokeWidth={2.4} /><path d={`M${a.x} ${a.y - 13}V${a.y + 11}m-8 -8l8 8l8 -8`} strokeWidth={2.4} />
       <rect x={box.x - 15} y={box.y - 15} width={30} height={30} fill={theme.room} strokeWidth={2} /><path d={`M${box.x - 15} ${box.y - 15}l30 30m0 -30l-30 30`} strokeWidth={1.2} />
       <g transform={`translate(${z.x} ${z.y}) rotate(${turn - 90})`}><rect x={-25} y={-13} width={50} height={26} fill={theme.room} strokeWidth={2.4} /><path d="M-17 -5H17M-17 0H17M-17 5H17M-12 18v14m-4 -5l4 5l4 -5M12 18v14m-4 -5l4 5l4 -5" strokeWidth={1.6} /></g>
-      <g stroke="none">{tag(a, -30, 'Entrada de ar')}{tag(z, -30, 'Ponto canadense')}{tag(along(l.pts, 0.45), -14 * px - wide / 2, `Ø ${Math.round(l.w)} cm, a ${meters(l.h)}`)}</g>
+      <g stroke="none">{tag(a, -Math.max(28, 17 * px), 'Entrada de ar')}{tag(z, Math.max(46, 25 * px), 'Ponto canadense')}{tag(along(l.pts, 0.45), -14 * px - wide / 2, `Ø ${Math.round(l.w)} cm, a ${meters(l.h)}`)}</g>
     </g>
   );
 }
