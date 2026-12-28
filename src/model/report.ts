@@ -1,8 +1,10 @@
 /** Quantidades, custos e arquivos de troca (CSV e DXF). */
 import type { Floor, Project } from './types';
 import { AREAS, colorName, FLOORS, itemDef, OPENINGS } from './catalog';
+import { MODS } from './kitchen';
 import { lerp, roomFaces, signedArea, unit, wallLen, wallShape } from './geometry';
 import { corners } from './arrange';
+import { SOFFITS } from './soffit';
 
 export interface Row { key: string; name: string; group: string; qty: number; unit: string; note?: string }
 const add = (m: Map<string, Row>, r: Row) => { const o = m.get(r.key); if (o) o.qty += r.qty; else m.set(r.key, { ...r }); };
@@ -24,18 +26,19 @@ export function quantities(p: Project) {
   const items = new Map<string, Row>(), works = new Map<string, Row>();
   const rooms: { floor: string; name: string; area: number; perimeter: number; walls: number }[] = [];
   for (const f of p.floors) {
-    for (const i of f.items) { const d = itemDef(i.type); add(items, { key: i.type === 'modelo' ? `modelo:${i.label ?? ''}` : i.type, name: i.type === 'modelo' ? i.label || d.name : d.name, group: d.group, qty: 1, unit: 'un', note: `${Math.round(i.w)} × ${Math.round(i.d)} × ${Math.round(i.h)} cm` }); }
+    for (const i of f.items) { const d = itemDef(i.type); add(items, { key: i.type === 'modelo' ? `modelo:${i.label ?? ''}` : i.mod ? `mod:${i.mod.kind}:${Math.round(i.w)}` : i.type, name: i.type === 'modelo' ? i.label || d.name : i.mod ? `${MODS[i.mod.kind].name} planejado` : d.name, group: d.group, qty: 1, unit: 'un', note: `${Math.round(i.w)} × ${Math.round(i.d)} × ${Math.round(i.h)} cm` }); }
     for (const o of f.openings) if (o.kind !== 'vao' && o.kind !== 'arco') add(works, { key: `ab:${o.kind}:${Math.round(o.width)}x${Math.round(o.height)}`, name: `${OPENINGS[o.kind].name} ${Math.round(o.width)} × ${Math.round(o.height)} cm`, group: 'Portas e janelas', qty: 1, unit: 'un' });
     for (const { room, face } of roomFaces(f)) {
       const w = wallArea(f, face);
       rooms.push({ floor: f.name, name: room.name, area: face.area / 1e4, perimeter: w.perimeter / 100, walls: w.area / 1e4 });
       // 10% a mais para recortes e perdas.
       add(works, { key: `piso:${room.floor}`, name: `Piso: ${FLOORS[room.floor].name}`, group: 'Revestimentos', qty: (face.area / 1e4) * 1.1, unit: 'm²', note: 'com 10% de sobra' });
+      if (room.soffit) add(works, { key: `forro:${room.soffit.kind}`, name: `Forro: ${SOFFITS[room.soffit.kind].toLowerCase()}`, group: 'Revestimentos', qty: face.area / 1e4, unit: 'm²' });
       if (room.baseboard) add(works, { key: 'rodape', name: 'Rodapé', group: 'Revestimentos', qty: w.perimeter / 100, unit: 'm' });
       add(works, { key: `tinta:${room.wallColor}`, name: `Tinta de parede ${colorName(room.wallColor)}`, group: 'Pintura', qty: ((w.area / 1e4) * 2) / 11, unit: 'L', note: 'duas demãos, 11 m² por litro' });
       if (!room.noCeiling) add(works, { key: 'forro', name: 'Pintura de teto', group: 'Pintura', qty: ((face.area / 1e4) * 2) / 11, unit: 'L', note: 'duas demãos' });
     }
-    for (const w of f.walls) if (!w.hidden) add(works, { key: w.glass ? 'vidro' : `parede:${w.thickness}`, name: w.glass ? 'Parede de vidro' : `Parede de ${w.thickness} cm`, group: 'Paredes', qty: (wallLen(w) * (((w.height ?? f.height) + (w.heightB ?? w.height ?? f.height)) / 2)) / 1e4, unit: 'm²', note: 'sem descontar vãos' });
+    for (const w of f.walls) if (!w.hidden) add(works, { key: w.state === 'demolir' ? 'demolir' : w.glass ? 'vidro' : `parede:${w.thickness}`, name: w.state === 'demolir' ? 'Demolir parede' : w.glass ? 'Parede de vidro' : `Parede de ${w.thickness} cm`, group: 'Paredes', qty: (wallLen(w) * (((w.height ?? f.height) + (w.heightB ?? w.height ?? f.height)) / 2)) / 1e4, unit: 'm²', note: 'sem descontar vãos' });
     for (const a of f.areas ?? []) if (AREAS[a.kind].floor || a.kind === 'agua') add(works, { key: `area:${a.kind}`, name: AREAS[a.kind].name, group: 'Área externa', qty: Math.abs(signedArea(a.pts)) / 1e4, unit: 'm²' });
   }
   const sort = (m: Map<string, Row>) => [...m.values()].sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));

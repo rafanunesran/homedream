@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Copy, Download, Share2, Trash2 } from 'lucide-react';
+import { Copy, Download, Share2, SlidersHorizontal, Trash2 } from 'lucide-react';
 import type { Project } from '../model/types';
 import { uid } from '../model/types';
 import { dropBlob, listBlobs, putBlob, type Shot, type Version } from '../storage/blobs';
@@ -8,6 +8,9 @@ import { editProject, useEditor } from '../store';
 import { AccountDialog } from './Account';
 import { flash, show, useDialog } from './dialog';
 import { Elevation } from './Elevation';
+import { Board, CheckPlan, Objects, Repeat, Tasks } from './Extras';
+import { Kitchen } from './Kitchen';
+import { Retouch } from './Retouch';
 import { Dialog } from './fields';
 import { download, fileName } from './files';
 import { Costs, Report } from './Report';
@@ -29,7 +32,10 @@ const Media = ({ s, big }: { s: Shot; big?: boolean }) => {
 function ShotView() {
   const { shot, kept } = useShot();
   const name = useEditor((s) => s.project?.name ?? 'casa');
+  const [edit, setEdit] = useState(false);
+  useEffect(() => setEdit(false), [shot]);
   if (!shot) return null;
+  if (edit) return <Retouch shot={shot} onClose={() => setEdit(false)} />;
   const close = () => useShot.setState({ shot: null, kept: true });
   const file = `${fileName(name)}-${fileName(shot.name)}.${ext(shot.blob)}`;
   const share = async () => {
@@ -43,6 +49,7 @@ function ShotView() {
       <p className="quiet">{kept ? 'Guardada na galeria deste aparelho.' : 'Não coube na galeria deste aparelho. Baixe para não perder.'}{shot.name === 'Foto 360°' ? ' Abra em um visualizador de fotos 360° para olhar em volta.' : ''}</p>
       <div className="row wrap">
         <button className="btn" onClick={async () => { await dropBlob('fotos', shot.id).catch(() => undefined); close(); }}><Trash2 size={17} />Excluir</button>
+        {shot.blob.type.startsWith('image/') && <button className="btn" onClick={() => setEdit(true)}><SlidersHorizontal size={17} />Retocar</button>}
         {can && <button className="btn" onClick={share}><Share2 size={17} />Enviar</button>}
         <button className="btn main" onClick={() => download(shot.blob, file)}><Download size={17} />Baixar</button>
       </div>
@@ -136,6 +143,12 @@ export function Dialogs() {
     {open === 'galeria' && <Gallery project={project} onClose={close} />}
     {open === 'atalhos' && <Keys onClose={close} />}
     {open === 'elevacao' && <Elevation wall={wall} onClose={close} />}
+    {open === 'cozinha' && <Kitchen target={wall} onClose={close} />}
+    {open === 'repetir' && <Repeat onClose={close} />}
+    {open === 'conferir' && <CheckPlan onClose={close} />}
+    {open === 'objetos' && <Objects onClose={close} />}
+    {open === 'tarefas' && <Tasks onClose={close} />}
+    {open === 'quadro' && <Board onClose={close} />}
     <ShotView />
     {note && <p className="flash" role="status">{note}</p>}
   </>;

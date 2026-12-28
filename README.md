@@ -33,6 +33,10 @@ Um andar novo nasce das paredes do andar de baixo (`src/model/newFloor.ts`): con
 - 3D: `src/editor/build3d.ts` monta as malhas, `scene.ts` cuida de luz, câmera, fotos, vídeo e exportação, `look.ts` guarda o que a vista mostra.
 - Contas: `src/model/arrange.ts` (alinhar, encaixar, curvar parede), `generate.ts` (gerar planta, mobiliar, estilos), `roof.ts`, `report.ts` (quantidades, CSV e DXF).
 - Painéis: `src/ui/Panels.tsx` (Mais, Exibir, Cena, Menu), `Inspector.tsx` e `InspectExtras.tsx` (ajustes do que está escolhido), `Dialogs.tsx` (galeria, versões, link).
+- Cozinha planejada: `src/model/kitchen.ts` (módulos, encaixe na parede, em linha ou em L) e `src/ui/Kitchen.tsx`. Cada módulo é um móvel com o campo `mod`, todos no mesmo grupo.
+- Forro: `src/model/soffit.ts`. Conferência da planta: `src/model/check.ts`. Repetir, objetos, tarefas e quadro de ideias: `src/ui/Extras.tsx`.
+- Fundo em PDF e DXF: `src/ui/planFile.ts` e `src/model/dxfIn.ts`. O leitor de PDF (pdf.js) só é baixado quando alguém abre um PDF.
+- Realidade aumentada: `ar()` em `scene.ts`, por WebXR. O botão só aparece em aparelhos compatíveis.
 - Fotos, versões e modelos GLB ficam no IndexedDB do aparelho (`src/storage/blobs.ts`). O link compartilhado leva a planta comprimida no próprio endereço (`share.ts`), sem servidor.
 
 Campos novos do modelo são sempre opcionais, para os projetos antigos continuarem abrindo.

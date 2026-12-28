@@ -49,11 +49,11 @@ export function Catalog() {
 
   const own = async (f: File) => {
     try {
-      const { sizeOf } = await import('../editor/ownModel');
-      const data = await f.arrayBuffer(), s = await sizeOf(data), id = uid(), name = f.name.replace(/\.\w+$/, '').slice(0, 40);
+      const { sizeOf, toGlb } = await import('../editor/ownModel');
+      const data = await toGlb(f), s = await sizeOf(data), id = uid(), name = f.name.replace(/\.\w+$/, '').slice(0, 40);
       await putBlob('modelos', { id, name, data, at: Date.now() });
       addItem('modelo', { asset: id, label: name, w: s.w, d: s.d, h: s.h });
-    } catch { flash('Não consegui abrir este modelo. Use um arquivo GLB.'); }
+    } catch { flash('Não consegui abrir este modelo. Use um arquivo GLB, OBJ ou STL.'); }
   };
   return (
     <section className="panel catalog" aria-label="Catálogo">
@@ -69,10 +69,10 @@ export function Catalog() {
           </button>
         ))}
         {items.map((c) => <Tile key={c.type} c={c} star={stars.includes(c.type)} onStar={() => star(c.type)} />)}
-        {(group === 'Decoração' || find === 'modelo') && <button onClick={() => file.current!.click()}><Box size={44} strokeWidth={1.2} />Trazer meu modelo 3D (GLB)</button>}
+        {(group === 'Decoração' || find === 'modelo') && <button onClick={() => file.current!.click()}><Box size={44} strokeWidth={1.2} />Trazer meu modelo 3D (GLB, OBJ ou STL)</button>}
         {!doors.length && !items.length && <p className="quiet">{find ? `Nada encontrado para “${q}”.` : group === 'favoritos' ? 'Toque na estrela de um item para guardar aqui.' : 'Nenhum item aqui ainda.'}</p>}
       </div>
-      <input ref={file} type="file" accept=".glb,model/gltf-binary" aria-label="Modelo 3D" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void own(f); }} />
+      <input ref={file} type="file" accept=".glb,.obj,.stl,model/gltf-binary,model/obj,model/stl" aria-label="Modelo 3D" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void own(f); }} />
       {view === '3d' && doors.length > 0 && <p className="quiet">Portas e janelas são colocadas na planta 2D.</p>}
     </section>
   );

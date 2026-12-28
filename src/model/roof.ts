@@ -1,6 +1,6 @@
 /** Telhado sobre o contorno do andar. */
-import type { Floor, Pt, Roof } from './types';
-import { detectFaces, inFace } from './geometry';
+import type { Floor, Pt, Roof, RoofExtra } from './types';
+import { detectFaces, inFace, inside } from './geometry';
 
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
 export type P3 = [number, number, number];
@@ -49,7 +49,14 @@ export function roofFaces(floor: Floor, roof: Roof, wall = 10) {
     } else {
       const h = (S / 2) * k, e = -o * k;
       rise = Math.max(rise, h);
-      if (roof.kind === 'duas') {
+      if (roof.kind === 'mansarda') {
+        // Duas inclinações: a de baixo quase em pé, a de cima suave.
+        const m = S * 0.2, h1 = m * Math.max(1.6, k * 2.2), h2 = h1 + (S / 2 - m) * k * 0.6, eo = Math.min(o, 60);
+        rise = Math.max(rise, h2);
+        top.push([P(-o, -eo * 0.5, -eo), P(L + o, -eo * 0.5, -eo), P(L + o, h1, m), P(-o, h1, m)], [P(-o, h1, m), P(L + o, h1, m), P(L + o, h2, S / 2), P(-o, h2, S / 2)],
+          [P(L + o, -eo * 0.5, S + eo), P(-o, -eo * 0.5, S + eo), P(-o, h1, S - m), P(L + o, h1, S - m)], [P(L + o, h1, S - m), P(-o, h1, S - m), P(-o, h2, S / 2), P(L + o, h2, S / 2)]);
+        for (const u of [0, L]) gable.push([P(u, 0, 0), P(u, 0, S), P(u, h1, S - m), P(u, h2, S / 2), P(u, h1, m)]);
+      } else if (roof.kind === 'duas') {
         top.push([P(-o, e, -o), P(L + o, e, -o), P(L + o, h, S / 2), P(-o, h, S / 2)], [P(L + o, e, S + o), P(-o, e, S + o), P(-o, h, S / 2), P(L + o, h, S / 2)]);
         gable.push([P(0, 0, 0), P(0, 0, S), P(0, h, S / 2)], [P(L, 0, 0), P(L, 0, S), P(L, h, S / 2)]);
       } else {
@@ -62,3 +69,22 @@ export function roofFaces(floor: Floor, roof: Roof, wall = 10) {
   }
   return { top, gable, rise };
 }
+
+/** Ponto do telhado acima de (x, y): qual face está por cima, a altura e a direção de subida. */
+export function roofAt(top: P3[][], x: number, y: number) {
+  let best: { face: P3[]; z: number; up: Pt; slope: number } | null = null;
+  for (const f of top) {
+    const [a, b] = f, c = f.at(-1)!, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if (Math.abs(n[1]) < 1e-6 || !inside({ x, y }, f.map((p) => ({ x: p[0], y: p[2] })))) continue;
+    const gx = -n[0] / n[1], gy = -n[2] / n[1], z = a[1] + gx * (x - a[0]) + gy * (y - a[2]), slope = Math.hypot(gx, gy);
+    if (!best || z > best.z) best = { face: f, z, slope, up: slope > 1e-4 ? { x: gx / slope, y: gy / slope } : { x: 0, y: -1 } };
+  }
+  return best;
+}
+export const ROOF_EXTRAS: Record<RoofExtra['kind'], { name: string; w: number; d: number; h: number }> = {
+  janela: { name: 'Janela de telhado', w: 80, d: 120, h: 10 },
+  lucarna: { name: 'Lucarna', w: 160, d: 120, h: 130 },
+  chamine: { name: 'Chaminé', w: 70, d: 50, h: 110 },
+  solar: { name: 'Painéis solares', w: 330, d: 170, h: 12 },
+};

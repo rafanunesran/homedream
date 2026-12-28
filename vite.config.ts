@@ -8,7 +8,7 @@ function offline(): Plugin {
     name: 'offline',
     apply: 'build',
     generateBundle(_, bundle) {
-      const files = Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f) || /latin-wght.*woff2$/.test(f)).map((f) => `/${f}`);
+      const files = Object.keys(bundle).filter((f) => (/\.(js|css)$/.test(f) && !/pdf/.test(f)) || /latin-wght.*woff2$/.test(f)).map((f) => `/${f}`);
       const version = createHash('sha1').update(files.join()).digest('hex').slice(0, 10);
       this.emitFile({
         type: 'asset', fileName: 'sw.js', source: `const CACHE = 'homedream-${version}';
