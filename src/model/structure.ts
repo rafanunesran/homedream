@@ -4,6 +4,7 @@
  */
 import type { Area, Floor, Item, Opening, Project, Pt, Selection, StructOpts, Wall } from './types';
 import { corners } from './arrange';
+import { beamUse, BEAMS, beamWeight, FCD, pillarCap, PILLARS, slenderness } from './beams';
 import { itemDef, nameOf } from './catalog';
 import { detectFaces, dist, inFace, inside, lerp, project as onto, roomFaces, unit, wallLen } from './geometry';
 import { NU, solvePlate, spotAt, valueAt, type Plate, type Spot } from './plate';
@@ -12,25 +13,25 @@ export const STRUCT: StructOpts = { slab: 12, bearing: 'todas', cover: 'laje' };
 
 /** Pesos em kN/m² (ou kN/m³), concreto em kN/m². Valores usuais das normas brasileiras de cargas e de concreto. */
 const LOAD = { concrete: 25, finish: 1.2, live: 1.5, terrace: 2.5, coverLive: 0.5, tiles: 1.2, flat: 1.5, light: 0.8, water: 10, soil: 18 };
-const EC = 24.1e6, FCTM = 2565, FCD = 25000 / 1.4;
+const EC = 24.1e6, FCTM = 2565;
 /** Quanto a flecha cresce com os anos (deformação lenta). */
 const CREEP = 2.32;
 /** Fração do peso de uso que fica sempre lá. */
 const ALWAYS = 0.3;
-const PILLARS = ['coluna', 'pilar', 'colunaGrega', 'pilarMetalico', 'pilarMadeira'];
-const BEAMS = ['vigaMadeira', 'vigaMetalica', 'trelica'];
 /** Objetos pesados: quanto da caixa deles é água, e a profundidade quando o desenho só mostra a borda. */
 const WET: Record<string, { fill: number; deep?: number }> = {
   piscina: { fill: 0.9, deep: 120 }, piscinaRedonda: { fill: 0.75, deep: 120 }, piscinaRaia: { fill: 0.9, deep: 120 }, piscinaPrainha: { fill: 0.85, deep: 120 }, piscinaOrganica: { fill: 0.7, deep: 120 }, piscinaInflavel: { fill: 0.7 },
   jacuzzi: { fill: 0.6 }, hidromassagem: { fill: 0.5 }, ofuro: { fill: 0.7 }, caixaDagua: { fill: 0.7 }, cisterna: { fill: 0.9 }, lagoCarpas: { fill: 0.7, deep: 50 }, aquario: { fill: 0.4 }, boiler: { fill: 0.6 },
 };
 
-export type StructKind = 'laje' | 'balanco' | 'apoio' | 'paredeSolta' | 'abertura' | 'parede' | 'pilar' | 'telhado';
+export type StructKind = 'laje' | 'balanco' | 'apoio' | 'paredeSolta' | 'abertura' | 'parede' | 'pilar' | 'viga' | 'telhado';
 export interface StructIssue { key: string; n: number; level: 'erro' | 'aviso' | 'dica'; kind: StructKind; floorId: string; title: string; text: string; fix: string; sel: Selection; at: Pt;
   /** Andar em que `sel` está, quando não é o do problema. */
-  selFloor?: string }
+  selFloor?: string;
+  /** Trechos sem apoio, ou paredes envolvidas, para a correção automática. */
+  runs?: [Pt, Pt][]; walls?: string[] }
 /** Trecho que segura a laje. `use` é o esforço dividido pelo que se costuma aceitar. */
-export interface Hold { id: string; type: 'wall' | 'pillar' | 'beam'; a: Pt; b: Pt; thick: number; load: number; use: number }
+export interface Hold { id: string; type: 'wall' | 'pillar' | 'beam'; a: Pt; b: Pt; thick: number; load: number; use: number; /** Maior momento da viga, em kNm. */ moment?: number }
 /** Laje sobre um andar, com a descida final de cada nó da malha em cm. */
 export interface Level {
   floorId: string; name: string; top: boolean; solid: boolean;
@@ -55,9 +56,9 @@ interface Force { x: number; y: number; /** Peso fixo e peso total, em kN. */ g:
 const alive = (w: Wall) => !w.hidden && w.state !== 'demolir' && wallLen(w) > 5;
 const tall = (w: Wall, f: Floor) => Math.min(w.height ?? f.height, w.heightB ?? w.height ?? f.height) >= f.height - 10;
 /** Parede que pode segurar uma laje: inteira, de alvenaria e da altura do andar. */
-const strong = (w: Wall, f: Floor, o: StructOpts) => alive(w) && !w.glass && !w.cobogo && w.thickness >= 9 && tall(w, f) && (o.bearing === 'todas' || !!w.bearing);
-const hopeful = (i: Item) => !i.hidden && PILLARS.includes(i.type) && i.elev < 30;
-const reaches = (i: Item, f: Floor) => i.elev + i.h >= f.height - 15;
+export const strong = (w: Wall, f: Floor, o: StructOpts) => alive(w) && !w.glass && !w.cobogo && w.thickness >= 9 && tall(w, f) && (o.bearing === 'todas' || !!w.bearing);
+export const hopeful = (i: Item) => !i.hidden && PILLARS.includes(i.type) && i.elev < 30;
+export const reaches = (i: Item, f: Floor) => i.elev + i.h >= f.height - 15;
 
 /** Peso da parede em kN por metro, já descontando portas e janelas. */
 function wallWeight(w: Wall, f: Floor) {
@@ -69,7 +70,7 @@ function wallWeight(w: Wall, f: Floor) {
 
 const sortRank = { erro: 0, aviso: 1, dica: 2 };
 
-export async function simulate(p: Project, opts: StructOpts, step: (name: string, done: number) => Promise<void> | void = () => undefined): Promise<StructResult> {
+export async function simulate(p: Project, opts: StructOpts, step: (name: string, done: number) => Promise<void> | void = () => undefined, mesh = 2600): Promise<StructResult> {
   const { floors } = p, issues: Omit<StructIssue, 'n'>[] = [], levels: Level[] = [];
   const t = opts.slab / 100, D0 = (EC * t ** 3) / 12 / (1 - NU * NU), crackM = (1.5 * FCTM * t * t) / 6, maxM = 0.251 * Math.max(0.04, t - 0.03) ** 2 * FCD;
   let down: Force[] = [], tons = 0;
@@ -92,7 +93,7 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
     const own = (w: Wall) => wallWeight(w, f);
     if (!pts.length) { down = f.walls.filter(alive).flatMap((w) => spread(w.a, w.b, own(w), own(w))); continue; }
     const x0 = Math.min(...pts.map((q) => q.x)), y0 = Math.min(...pts.map((q) => q.y)), W = Math.max(50, Math.max(...pts.map((q) => q.x)) - x0), H = Math.max(50, Math.max(...pts.map((q) => q.y)) - y0);
-    const cell = Math.max(22, Math.sqrt((W * H) / 2600)), nx = Math.max(2, Math.round(W / cell)), ny = Math.max(2, Math.round(H / cell));
+    const cell = Math.max(22, Math.sqrt((W * H) / mesh)), nx = Math.max(2, Math.round(W / cell)), ny = Math.max(2, Math.round(H / cell));
     const plate: Plate = { nx, ny, hx: W / nx / 100, hy: H / ny / 100, on: new Uint8Array(nx * ny) };
     const centre = (e: number): Pt => ({ x: x0 + ((e % nx) + 0.5) * plate.hx * 100, y: y0 + (Math.floor(e / nx) + 0.5) * plate.hy * 100 });
     for (let e = 0; e < nx * ny; e++) plate.on[e] = Number(covers(centre(e)));
@@ -110,24 +111,26 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
       rest(hold, Array.from({ length: k + 1 }, (_, i) => i / k).filter((u) => !gaps.some(([a, b]) => u > a + 0.001 && u < b - 0.001)).map((u) => lerp(w.a, w.b, u)));
     }
     const pillars = f.items.filter(hopeful);
+    const beams = f.items.filter((i) => !i.hidden && BEAMS.includes(i.type) && i.elev + i.h >= f.height - 25).map((i) => { const c = corners({ ...i, d: 0 }); return { i, a: c[0], b: c[1] }; });
     for (const i of pillars) {
       if (!reaches(i, f)) { issues.push({ key: `pilarBaixo:${i.id}`, level: 'dica', kind: 'pilar', floorId: f.id, title: `${nameOf(i)} não chega ao teto`, text: `Tem ${cm(i.elev + i.h)} de altura e o teto fica a ${cm(f.height)}. Por isso a simulação não conta com ele.`, fix: 'Se ele sustenta a laje, aumente a altura até o teto.', sel: { type: 'item', id: i.id }, at: i }); continue; }
       const hold: Hold = { id: i.id, type: 'pillar', a: i, b: i, thick: Math.min(i.w, i.d), load: 0, use: 0 };
       level.holds.push(hold);
       rest(hold, [{ x: i.x, y: i.y }]);
     }
-    const firm = [...rests];
+    // Viga entre dois pilares por cima de uma parede: quem segura é a viga, e a parede só fecha o vão.
+    const posts = rests.filter((r) => r.hold.type === 'pillar'), framed = beams.filter((k) => [k.a, k.b].every((q) => posts.some((r) => dist(r.at, q) < 30)));
+    const relieved = (r: Rest) => r.hold.type === 'wall' && framed.some((k) => { const d = unit(k.a, k.b), e = unit(r.hold.a, r.hold.b); return Math.abs(d.x * e.y - d.y * e.x) < 0.05 && onto(r.at, k.a, k.b).d < 12; });
+    const firm = rests.filter((r) => !relieved(r));
+    rests.splice(0, rests.length, ...firm);
     const ends = new Map<Hold, Rest[]>();
-    for (const i of f.items) {
-      if (i.hidden || !BEAMS.includes(i.type) || i.elev + i.h < f.height - 25) continue;
-      const c = corners({ ...i, d: 0 }), a = c[0], b = c[1];
-      const by = [a, b].map((q) => firm.filter((r) => dist(r.at, q) < cell + 25).sort((r, s) => dist(r.at, q) - dist(s.at, q))[0]);
-      if (!by[0] || !by[1]) { issues.push({ key: `vigaSolta:${i.id}`, level: 'aviso', kind: 'apoio', floorId: f.id, title: `${nameOf(i)} sem apoio nas pontas`, text: 'Uma viga só ajuda se cada ponta chegar a uma parede que sustenta ou a um pilar.', fix: 'Estique a viga até as paredes ou ponha um pilar em cada ponta.', sel: { type: 'item', id: i.id }, at: i }); continue; }
-      const hold: Hold = { id: i.id, type: 'beam', a, b, thick: i.d, load: 0, use: i.w / i.h / (i.type === 'vigaMadeira' ? 15 : 20) }, k = Math.max(2, Math.ceil(i.w / cell));
+    for (const { i, a, b } of beams) {
+      const by = [a, b].map((q) => firm.filter((r) => dist(r.at, q) < cell + 25).sort((r, s) => dist(r.at, q) - (r.hold.type === 'pillar' ? 30 : 0) - dist(s.at, q) + (s.hold.type === 'pillar' ? 30 : 0))[0]);
+      if (!by[0] || !by[1]) { issues.push({ key: `vigaSolta:${i.id}`, level: 'aviso', kind: 'apoio', floorId: f.id, title: `${nameOf(i)} sem apoio nas pontas`, text: 'Uma viga só ajuda se cada ponta chegar a uma parede que sustenta ou a um pilar.', fix: 'Estique a viga até as paredes ou ponha um pilar em cada ponta.', sel: { type: 'item', id: i.id }, at: { x: i.x, y: i.y }, runs: [[a, b]] }); continue; }
+      const hold: Hold = { id: i.id, type: 'beam', a, b, thick: i.d, load: 0, use: 0 }, k = Math.max(2, Math.ceil(i.w / cell));
       level.holds.push(hold);
       ends.set(hold, by);
       rest(hold, Array.from({ length: k + 1 }, (_, j) => lerp(a, b, j / k)));
-      if (hold.use > 1) issues.push({ key: `vigaFina:${i.id}`, level: 'aviso', kind: 'apoio', floorId: f.id, title: `${nameOf(i)} baixa para o vão`, text: `Ela vence ${cm(i.w)} com ${Math.round(i.h)} cm de altura. Pela regra de partida, pediria uns ${Math.ceil(i.w / (i.type === 'vigaMadeira' ? 15 : 20))} cm.`, fix: 'Aumente a altura da viga ou ponha um pilar no meio.', sel: { type: 'item', id: i.id }, at: i });
     }
 
     /* ---------- Pesos ---------- */
@@ -142,6 +145,7 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
     }
     const drop = (q: Pt, g: number, l = g) => { const s = spot(q, 0.4); if (s) put(s, g, l); return !!s; };
     for (const k of down) if (!drop(k, k.g, k.q)) tons += k.q / 10;
+    for (const { i, a, b } of beams) for (const k of spread(a, b, beamWeight(i), beamWeight(i))) drop(k, k.g);
     // Água e terra: pesam muito mais que os móveis, que já entram no peso de uso.
     const wet = [...(above?.items.filter((i) => i.elev < above.height - 60) ?? []), ...f.items.filter((i) => i.elev >= f.height - 60)].filter((i) => !i.hidden && WET[i.type]);
     for (const i of wet) { const k = WET[i.type]; inBox(i).forEach((q, _, l) => drop(q, (((i.w * i.d) / 1e4) * ((k.deep ?? i.h) / 100) * k.fill * LOAD.water) / l.length)); }
@@ -160,9 +164,14 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
     /* ---------- Quem segura o quê ---------- */
     const force = rests.map((r, k) => ({ ...r, g: out.r[0][k], q: out.r[1][k] }));
     for (const [hold, by] of ends) {
-      const mine = force.filter((k) => k.hold === hold), g = mine.reduce((s, k) => s + k.g, 0), q = mine.reduce((s, k) => s + k.q, 0);
+      const mine = force.filter((k) => k.hold === hold), L = dist(hold.a, hold.b) / 100, i = f.items.find((k) => k.id === hold.id)!;
+      const at = mine.map((k) => ({ s: onto(k.at, hold.a, hold.b).t * L, g: k.g, q: k.q })), g = at.reduce((s, k) => s + k.g, 0), q = at.reduce((s, k) => s + k.q, 0);
+      const farG = at.reduce((s, k) => s + (k.g * k.s) / L, 0), farQ = at.reduce((s, k) => s + (k.q * k.s) / L, 0);
       hold.load = q;
-      for (const b of by) force.push({ ...b, g: g / 2, q: q / 2 });
+      hold.moment = Math.max(0, ...at.map((c) => (q - farQ) * c.s - at.reduce((s, k) => s + (k.s < c.s ? k.q * (c.s - k.s) : 0), 0)));
+      hold.use = beamUse(i, hold.moment);
+      force.push({ ...by[0], g: g - farG, q: q - farQ }, { ...by[1], g: farG, q: farQ });
+      if (hold.use > 1) issues.push({ key: `vigaFina:${i.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', kind: 'viga', floorId: f.id, title: `${nameOf(i)} fraca para o vão`, text: `Ela vence ${cm(i.w)} com ${Math.round(i.d)} × ${Math.round(i.h)} cm e segura ${tonText(Math.max(0, q))}. Só pelo tamanho do vão, pediria uns ${Math.ceil(i.w / slenderness(i.type))} cm de altura.`, fix: 'Aumente a viga ou ponha um pilar no meio.', sel: { type: 'item', id: i.id }, at: { x: i.x, y: i.y } });
     }
     const onWalls = force.filter((k) => k.hold.type !== 'beam');
     for (const k of onWalls) k.hold.load += k.q;
@@ -246,12 +255,13 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
         const seat = (q: Pt) => level.holds.some((h) => onto(q, h.a, h.b).d < 22 + (h.type === 'pillar' ? h.thick / 2 : 0)) && under.some((r) => dist(r, q) < cell + 25);
         const earth = (q: Pt) => !!f.sub && !faces.some((c) => inFace(q, c));
         let run = 0, best = 0, mid = 0, from = 0;
-        pts.forEach((q, i) => { if (seat(q) || earth(q)) { run = 0; return; } if (!run) from = i; run++; if (run > best) { best = run; mid = (from + i) / 2; } });
+        const all: number[][] = [];
+        pts.forEach((q, i) => { if (seat(q) || earth(q)) { run = 0; return; } if (!run) all.push([from = i, i]); run++; all.at(-1)![1] = i; if (run > best) { best = run; mid = (from + i) / 2; } });
         const free = Math.min(L, best * (L / k));
         if (free < 90) continue;
         const at = lerp(w.a, w.b, mid / k), carried = down.filter((q) => onto(q, w.a, w.b).d < 3).reduce((s, q) => s + q.q, 0) / (L / 100), s = spot(at, 0.4), v = s ? valueAt(level.sink, s) : 99;
         const lost = !s, lv = lost || (free > 250 && carried > 12) || v > 2 ? 'erro' : 'aviso';
-        issues.push({ key: `solta:${w.id}`, level: lv, kind: 'paredeSolta', floorId: above.id, title: `Parede ${wallName(above, w, upRooms)} sem parede embaixo`, text: lost ? `Ela fica no ar: não há laje nem parede embaixo em ${cm(free)}.` : `São ${cm(free)} apoiados só na laje, com ${tonText(carried)} por metro.`, fix: `Costuma resolver: uma viga embaixo dela, em ${f.name}, ou alinhar com uma parede de baixo.`, sel: { type: 'wall', id: w.id }, at });
+        issues.push({ key: `solta:${w.id}`, level: lv, kind: 'paredeSolta', floorId: above.id, title: `Parede ${wallName(above, w, upRooms)} sem parede embaixo`, text: lost ? `Ela fica no ar: não há laje nem parede embaixo em ${cm(free)}.` : `São ${cm(free)} apoiados só na laje, com ${tonText(carried)} por metro.`, fix: `Costuma resolver: uma viga embaixo dela, em ${f.name}, ou alinhar com uma parede de baixo.`, sel: { type: 'wall', id: w.id }, at, runs: all.filter(([a, b]) => ((b - a + 1) * L) / k >= 90).map(([a, b]) => [lerp(w.a, w.b, Math.max(0, a - 1) / k), lerp(w.a, w.b, Math.min(k, b + 1) / k)] as [Pt, Pt]) });
       }
       for (const i of above.items.filter((k) => hopeful(k) && reaches(k, above))) if (!level.holds.some((h) => onto(i, h.a, h.b).d < h.thick / 2 + 25) && !(f.sub && !faces.some((c) => inFace(i, c)))) {
         const load = levels[1]?.holds.find((h) => h.id === i.id)?.load ?? 0;
@@ -268,20 +278,20 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
         const cap = 500 * Math.max(0.15, 1 - (slim / 40) ** 3), stress = N / (net * tk);
         hold.use = stress / cap;
         if (hold.load < 1) continue;
-        if (hold.use > 1) issues.push({ key: `carga:${w.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', kind: 'parede', floorId: f.id, title: `Parede ${wallName(f, w, rooms)} com muito peso`, text: `Ela recebe ${tonText(N)}${ops.length ? ` e, tirando portas e janelas, sobram só ${cm(net * 100)} de parede para segurar` : ''}. É ${hold.use.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} vez${hold.use >= 2 ? 'es' : ''} o que um bloco comum costuma aguentar.`, fix: 'Costuma resolver: pilares e viga, bloco estrutural mais resistente, ou aberturas menores.', sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
+        if (hold.use > 1) issues.push({ key: `carga:${w.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', kind: 'parede', floorId: f.id, title: `Parede ${wallName(f, w, rooms)} com muito peso`, text: `Ela recebe ${tonText(N)}${ops.length ? ` e, tirando portas e janelas, sobram só ${cm(net * 100)} de parede para segurar` : ''}. É ${hold.use.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} vez${hold.use >= 2 ? 'es' : ''} o que um bloco comum costuma aguentar.`, fix: 'Costuma resolver: pilares e viga, bloco estrutural mais resistente, ou aberturas menores.', walls: [w.id], sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
         if (w.thickness < (above ? 14 : 11.5) || slim > 24) thin.push(w);
         for (const { o, a, b } of ops) checkOpening(w, o, a, b, L);
-        for (let k = 1; k < ops.length; k++) { const gap = ops[k].a - ops[k - 1].b; if (gap < 40 && gap > -1 && ops[k].o.width + ops[k - 1].o.width > 200) issues.push({ key: `pilarete:${ops[k].o.id}`, level: 'aviso', kind: 'abertura', floorId: f.id, title: `Pouca parede entre duas aberturas ${wallName(f, w, rooms)}`, text: `Sobram ${Math.max(0, Math.round(gap))} cm para receber o peso dos dois lados.`, fix: 'Afaste as aberturas ou preveja um pilar entre elas.', sel: { type: 'opening', id: ops[k].o.id }, at: lerp(w.a, w.b, (ops[k].a + ops[k - 1].b) / 2 / L) }); }
+        for (let k = 1; k < ops.length; k++) { const gap = ops[k].a - ops[k - 1].b, c = lerp(w.a, w.b, (ops[k].a + ops[k - 1].b) / 2 / L); if (pillars.some((i) => dist(i, c) < 25)) continue; if (gap < 40 && gap > -1 && ops[k].o.width + ops[k - 1].o.width > 200) issues.push({ key: `pilarete:${ops[k].o.id}`, level: 'aviso', kind: 'abertura', floorId: f.id, title: `Pouca parede entre duas aberturas ${wallName(f, w, rooms)}`, text: `Sobram ${Math.max(0, Math.round(gap))} cm para receber o peso dos dois lados.`, fix: 'Afaste as aberturas ou preveja um pilar entre elas.', sel: { type: 'opening', id: ops[k].o.id }, at: lerp(w.a, w.b, (ops[k].a + ops[k - 1].b) / 2 / L) }); }
       }
       if (thin.length) {
         const w = thin.reduce((a, b) => (a.thickness <= b.thickness ? a : b));
-        issues.push({ key: `fina:${f.id}`, level: above ? 'aviso' : 'dica', kind: 'parede', floorId: f.id, title: thin.length === 1 ? `Parede fina segurando peso em ${f.name}` : `${thin.length} paredes finas segurando peso em ${f.name}`, text: `A mais fina tem ${Math.round(w.thickness)} cm para ${cm(f.height)} de altura. Parede que sustenta costuma ter 14 cm ou mais, e altura de até 24 vezes a espessura.`, fix: 'Engrosse essas paredes ou sustente a laje com pilares e vigas.', sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
+        issues.push({ key: `fina:${f.id}`, level: above ? 'aviso' : 'dica', kind: 'parede', floorId: f.id, title: thin.length === 1 ? `Parede fina segurando peso em ${f.name}` : `${thin.length} paredes finas segurando peso em ${f.name}`, text: `A mais fina tem ${Math.round(w.thickness)} cm para ${cm(f.height)} de altura. Parede que sustenta costuma ter 14 cm ou mais, e altura de até 24 vezes a espessura.`, fix: 'Engrosse essas paredes ou sustente a laje com pilares e vigas.', walls: thin.map((k) => k.id), sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
       }
     }
 
     /** Altura de viga que a abertura pede, comparada com a que cabe acima dela. */
     function checkOpening(w: Wall, o: Opening, a: number, b: number, L: number) {
-      if (o.width < 90) return;
+      if (o.width < 90 || framed.some((k) => onto(lerp(w.a, w.b, a / L), k.a, k.b).d < 15 && onto(lerp(w.a, w.b, b / L), k.a, k.b).d < 15)) return;
       const room = f.height - o.sill - o.height, span = o.width / 100, at = lerp(w.a, w.b, o.t);
       const over = room < 10 ? 0 : onWalls.filter((k) => k.hold.id === w.id && (() => { const s = onto(k.at, w.a, w.b).t * L; return s >= a - 5 && s <= b + 5; })()).reduce((s, k) => s + Math.max(0, k.q), 0) / span + 2;
       const M = (1.4 * over * span * span) / 8, need = Math.max(o.width / 12, Math.sqrt(M / (0.251 * (Math.min(w.thickness, 20) / 100) * FCD)) * 100 + 4), fit = Math.max(0, room) + (solid ? opts.slab : 0);
@@ -293,13 +303,11 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
 
     function checkPillars() {
       for (const hold of level.holds.filter((h) => h.type === 'pillar')) {
-        const i = f.items.find((k) => k.id === hold.id)!, steel = i.type === 'pilarMetalico', wood = i.type === 'pilarMadeira', A = (i.w * i.d) / 1e4, slim = f.height / hold.thick;
-        // Metálico: conta só o aço das abas, perto de 10% da caixa.
-        const cap = (steel ? 0.1 * 120e3 : wood ? 5e3 : 7e3) * A * Math.max(0.15, 1 - (slim / 45) ** 2);
-        hold.use = Math.max(0, hold.load) / cap;
+        const i = f.items.find((k) => k.id === hold.id)!, soft = i.type === 'pilarMetalico' || i.type === 'pilarMadeira';
+        hold.use = Math.max(0, hold.load) / pillarCap(i, f.height);
         const base = { kind: 'pilar', floorId: f.id, sel: { type: 'item', id: i.id }, at: { x: i.x, y: i.y } } as const;
         if (hold.use > 1) issues.push({ ...base, key: `pilar:${i.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', title: `${nameOf(i)} com muito peso`, text: `Recebe ${tonText(hold.load)} com ${Math.round(i.w)} × ${Math.round(i.d)} cm.`, fix: 'Aumente o pilar ou divida o peso com outro.' });
-        else if (!steel && !wood && hold.thick < 19) issues.push({ ...base, key: `pilarFino:${i.id}`, level: hold.thick < 14 ? 'aviso' : 'dica', title: `${nameOf(i)} fino`, text: `O lado menor tem ${Math.round(hold.thick)} cm. Pilar de concreto parte de 19 cm. Entre 14 e 19 cm, só com conta reforçada.`, fix: 'Use 19 cm ou mais no lado menor.' });
+        else if (!soft && hold.thick < 19) issues.push({ ...base, key: `pilarFino:${i.id}`, level: hold.thick < 14 ? 'aviso' : 'dica', title: `${nameOf(i)} fino`, text: `O lado menor tem ${Math.round(hold.thick)} cm. Pilar de concreto parte de 19 cm. Entre 14 e 19 cm, só com conta reforçada.`, fix: 'Use 19 cm ou mais no lado menor.' });
       }
     }
 
