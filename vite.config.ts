@@ -18,8 +18,8 @@ self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => 
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  if (e.request.mode === 'navigate') e.respondWith(fetch(e.request).catch(() => caches.match('/')));
-  else e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
+  if (e.request.mode === 'navigate') e.respondWith(fetch(e.request).catch(() => caches.match('/', { ignoreVary: true })));
+  else e.respondWith(caches.match(e.request, { ignoreVary: true }).then((r) => r || fetch(e.request)));
 });
 `,
       });
