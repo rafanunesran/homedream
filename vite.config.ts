@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
-/** Gera o sw.js com a lista de arquivos do build, para o app abrir sem internet. */
+/**
+ * Gera o sw.js com a lista de arquivos do build, para o app abrir sem internet.
+ * Guarda também as duas versões anteriores: quem está com o app aberto ainda usa os arquivos delas.
+ */
 function offline(): Plugin {
   return {
     name: 'offline',
@@ -14,11 +17,11 @@ function offline(): Plugin {
         type: 'asset', fileName: 'sw.js', source: `const CACHE = 'homedream-${version}';
 const FILES = ${JSON.stringify(['/', ...files])};
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
-self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).slice(0, -2).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  if (e.request.mode === 'navigate') e.respondWith(fetch(e.request).catch(() => caches.match('/', { ignoreVary: true })));
+  if (e.request.mode === 'navigate') e.respondWith(fetch(e.request).catch(() => caches.open(CACHE).then((c) => c.match('/', { ignoreVary: true }))));
   else e.respondWith(caches.match(e.request, { ignoreVary: true }).then((r) => r || fetch(e.request)));
 });
 `,

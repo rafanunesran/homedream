@@ -9,6 +9,7 @@ import { saveProject, startAccount, startAutosave, useAccount } from './storage/
 import { flag, setFlag } from './storage/local';
 import { LoginForm } from './ui/Account';
 import { Editor } from './ui/Editor';
+import { resume3D } from './ui/Open3D';
 import { Projects } from './ui/Projects';
 
 startAccount();
@@ -26,6 +27,7 @@ async function openLink() {
     openProject(p);
   } catch { useAccount.setState({ problem: 'Este link de planta está incompleto. Peça para enviarem de novo.' }); setFlag('visto'); }
 }
+resume3D();
 void openLink();
 addEventListener('hashchange', () => void openLink());
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* segue sem uso offline */ });
