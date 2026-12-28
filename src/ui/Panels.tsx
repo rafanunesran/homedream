@@ -10,7 +10,7 @@ import { syncRooms } from '../model/geometry';
 import { floorBounds } from '../editor/Plan2D';
 import { setLook, stage, useLook, type Flat, type Look } from '../editor/look';
 import { useAccount } from '../storage/sync';
-import { addBasement, addFloor, copyFloor, editFloor, editProject, editQuiet, moveFloor, removeFloor, select, setPrefs, setTool, useEditor, useFloor, usePrefs } from '../store';
+import { addBasement, copyFloor, editFloor, editProject, editQuiet, moveFloor, removeFloor, select, setPrefs, setTool, showFloor, useEditor, useFloor, usePrefs } from '../store';
 import { STATUS } from './Account';
 import { flash, show } from './dialog';
 import { Check, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
@@ -90,15 +90,15 @@ export function MorePanel() {
     </div>
     <Shapes />
     <Fold title="Área externa e lajes">
-      <div className="chips wide">{(Object.keys(AREAS) as AreaKind[]).map((k) => <button key={k} className="btn" onClick={() => go('area', { areaKind: k })}><i style={{ background: AREAS[k].color }} />{AREAS[k].name}</button>)}</div>
+      <div className="tags wide">{(Object.keys(AREAS) as AreaKind[]).map((k) => <button key={k} className="btn" onClick={() => go('area', { areaKind: k })}><i style={{ background: AREAS[k].color }} />{AREAS[k].name}</button>)}</div>
       <p className="quiet wide">Arraste para um retângulo, ou toque em cada ponto para outra forma.</p>
     </Fold>
     <Fold title="Muros, cercas e linhas">
-      <div className="chips wide">{(Object.keys(LINES) as LineKind[]).map((k) => <button key={k} className="btn" onClick={() => go('linha', { lineKind: k })}><i style={{ background: LINES[k].color }} />{LINES[k].name}</button>)}</div>
+      <div className="tags wide">{(Object.keys(LINES) as LineKind[]).map((k) => <button key={k} className="btn" onClick={() => go('linha', { lineKind: k })}><i style={{ background: LINES[k].color }} />{LINES[k].name}</button>)}</div>
     </Fold>
     <Fold title="Mobiliar e decorar o andar">
       <button className="btn wide" disabled={!floor.rooms.length} onClick={() => { let n = 0; editFloor((f) => { n = f.items.length; furnishFloor(f, seed); n = f.items.length - n; }); setSeed(seed + 1); flash(n ? `${n} móveis colocados. Dá para voltar com Desfazer.` : 'Nada a mobiliar: os cômodos já têm móveis, ou os nomes não dizem o tipo (Quarto, Cozinha, Sala).'); }}><Sofa size={17} />Mobiliar cômodos vazios</button>
-      <span className="field wide"><span>Estilo do andar inteiro</span><span className="chips">{Object.entries(STYLES).map(([k, s]) => <button key={k} className="btn" onClick={() => { editFloor((f) => applyStyle(f, s)); flash(`Estilo ${s.name} aplicado. Dá para voltar com Desfazer.`); }}><i style={{ background: s.accent }} />{s.name}</button>)}</span></span>
+      <span className="field wide"><span>Estilo do andar inteiro</span><span className="tags">{Object.entries(STYLES).map(([k, s]) => <button key={k} className="btn" onClick={() => { editFloor((f) => applyStyle(f, s)); flash(`Estilo ${s.name} aplicado. Dá para voltar com Desfazer.`); }}><i style={{ background: s.accent }} />{s.name}</button>)}</span></span>
     </Fold>
     <BackdropFields b={floor.backdrop} />
     <Fold title="Girar ou espelhar o andar">
@@ -186,7 +186,7 @@ export function ScenePanel() {
 
 /* ---------- Menu do projeto ---------- */
 
-export function MenuPanel() {
+export function MenuPanel({ onNewFloor }: { onNewFloor: () => void }) {
   const project = useEditor((s) => s.project!);
   const view = useEditor((s) => s.view);
   const floor = useFloor();
@@ -201,9 +201,9 @@ export function MenuPanel() {
     <p className="quiet wide">{STATUS[status]}{problem ? `. ${problem}` : ''}</p>
     <h3>Andares</h3>
     <div className="floors wide">
-      {[...project.floors].reverse().map((f) => <button key={f.id} className="btn" aria-pressed={f.id === floor.id} onClick={() => useEditor.setState({ floorId: f.id, selection: null })}>{f.name}</button>)}
+      {[...project.floors].reverse().map((f) => <button key={f.id} className="btn" aria-pressed={f.id === floor.id} onClick={() => showFloor(f.id)}>{f.name}</button>)}
     </div>
-    <button className="btn" onClick={addFloor}><Plus size={17} />Andar</button>
+    <button className="btn" onClick={onNewFloor}><Plus size={17} />Novo andar</button>
     <button className="btn" disabled={project.floors.some((f) => f.sub)} onClick={addBasement}><Plus size={17} />Subsolo</button>
     <Fold title={`Ajustar ${floor.name}`}>
       <label className="field"><span>Nome do andar</span><input value={floor.name} maxLength={30} onChange={(e) => editFloor((f) => { f.name = e.target.value; })} /></label>

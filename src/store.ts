@@ -336,15 +336,16 @@ export function moveFloor(id: string, by: 1 | -1) {
   });
 }
 
-export function addFloor() {
-  const p = get().project!;
-  const base = p.floors.at(-1)!;
-  const f = newFloor(`${p.floors.filter((k) => !k.sub).length}º andar`);
-  f.exteriorColor = base.exteriorColor;
-  // O telhado sobe junto com o último andar.
-  f.roof = base.roof;
-  editProject((d) => { delete d.floors.at(-1)!.roof; d.floors.push(f); });
-  set({ floorId: f.id, selection: null });
+export const showFloor = (floorId: string) => set({ floorId, selection: null });
+
+/** Põe o andar no topo da casa e abre a planta dele. O telhado sobe junto. */
+export function addFloor(f: Floor) {
+  editProject((d) => {
+    const base = d.floors.at(-1)!, roof = base.roof;
+    delete base.roof;
+    d.floors.push(roof ? { ...f, roof } : f);
+  });
+  set({ floorId: f.id, view: '2d', tool: 'mover', selection: null, panel: null });
 }
 
 export function removeFloor(id: string) {

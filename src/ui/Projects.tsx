@@ -129,7 +129,7 @@ export function Projects() {
       {(problem || note) && <p className="note" role="status">{note || problem}</p>}
       <datalist id="pastas">{folders.map((f) => <option key={f} value={f} />)}</datalist>
       {projects.length > 3 && <div className="search"><Search size={17} /><input type="search" placeholder="Buscar projeto" aria-label="Buscar projeto" value={q} onChange={(e) => setQ(e.target.value)} /></div>}
-      {folders.length > 0 && <div className="chips"><button className="btn" aria-pressed={!inside} onClick={() => setFolder('')}>Todos</button>{folders.map((f) => <button key={f} className="btn" aria-pressed={f === inside} onClick={() => setFolder(f)}><Folder size={16} />{f}</button>)}</div>}
+      {folders.length > 0 && <div className="tags"><button className="btn" aria-pressed={!inside} onClick={() => setFolder('')}>Todos</button>{folders.map((f) => <button key={f} className="btn" aria-pressed={f === inside} onClick={() => setFolder(f)}><Folder size={16} />{f}</button>)}</div>}
       {projects.length > 0 && !shown.length && <p className="quiet">Nenhum projeto com esse nome.</p>}
       {projects.length ? <ul className="cards">{shown.map((s) => <Card key={s.project.id} s={s} />)}</ul>
         : <div className="empty"><p><b>Nenhum projeto ainda.</b><br />Comece com uma planta em branco ou com a casa de exemplo.</p></div>}

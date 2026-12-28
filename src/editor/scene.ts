@@ -4,7 +4,7 @@ import type { Cam, Floor, Item, Project, Pt, Sun } from '../model/types';
 import { SUN } from '../model/types';
 import { inFace, roomFaces, snapItemToWall } from '../model/geometry';
 import { itemDef } from '../model/catalog';
-import { buildCeiling, buildFloors, buildItem, buildOutside, buildRoof, buildWalls, drop, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
+import { buildCeiling, buildFloors, buildItem, buildOutside, buildRoof, buildTopSlab, buildWalls, drop, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
 import { LOOK, type Look } from './look';
 
 const LOW = 110;
@@ -126,7 +126,8 @@ export class HouseScene {
       const mode = floor.id === floorId && !this.walking && !look.flat ? look.walls : 'cheias';
       const cut = mode === 'baixas' ? Math.min(LOW, floor.height) : 1e4, last = n === shown.length - 1;
       const holes = slabHoles(floor, below);
-      const key = `${cut}|${n}|${mode}|${last}|${JSON.stringify(holes)}`;
+      const above = shown[n + 1], open = above ? slabHoles(above, floor) : [];
+      const key = `${JSON.stringify(open)}|${cut}|${n}|${mode}|${last}|${JSON.stringify(holes)}`;
       const l: Level = old ?? { floor, y, key: '', root: new THREE.Group(), walls: new THREE.Group(), ceiling: new THREE.Group(), roof: new THREE.Group(), outside: new THREE.Group(), items: new Map() };
       if (!old) this.scene.add(l.root);
       const p = l.floor, rooms = roomFaces(floor);
@@ -135,6 +136,7 @@ export class HouseScene {
         drop(l.walls); drop(l.ceiling);
         l.walls = buildWalls(floor, rooms, cut, mode);
         l.walls.add(buildFloors(rooms, n > 0, holes));
+        if (above) l.walls.add(buildTopSlab(rooms, floor.height, open));
         l.ceiling = buildCeiling(rooms, floor.height);
         l.root.add(l.walls, l.ceiling);
         shadows = true;

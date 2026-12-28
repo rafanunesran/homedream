@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, Fullscreen, Layers, Menu, MousePointer2, Plus, Redo2, Shapes, Sofa, Square, Undo2 } from 'lucide-react';
 import { Plan2D } from '../editor/Plan2D';
 import { setLook, useLook } from '../editor/look';
@@ -9,6 +9,7 @@ import {
 } from '../store';
 import { Catalog } from './Catalog';
 import { dailyVersion, Dialogs } from './Dialogs';
+import { FloorSwitch, NewFloorDialog } from './Floors';
 import { Inspector } from './Inspector';
 import { MenuPanel, MorePanel, ScenePanel, ViewPanel } from './Panels';
 
@@ -33,6 +34,7 @@ export function Editor() {
   const { view, tool, panel, selection, past, future, openingKind, lineKind, areaKind } = useEditor();
   const floor = useFloor();
   const name = useEditor((s) => s.project!.name);
+  const [newFloor, setNewFloor] = useState(false);
   const busy = useLook((s) => !!s.job);
 
   useEffect(() => { void dailyVersion(useEditor.getState().project!); }, []);
@@ -84,13 +86,14 @@ export function Editor() {
       </header>
       <div className="stage">
         {view === '2d' ? <Plan2D key="p" /> : <Suspense fallback={<div className="empty"><p>Abrindo o 3D</p></div>}><View3D /></Suspense>}
+        {!hint && !busy && <FloorSwitch onNew={() => setNewFloor(true)} />}
         {hint && <p className="tip">{hint}<button onClick={() => setTool('mover')}>Concluir</button></p>}
         {empty && <div className="starter"><p>A planta está vazia.</p><button className="btn main" onClick={() => setTool('comodo')}><Square size={18} />Desenhar um cômodo</button><button className="btn" onClick={() => toggle('mais')}><Plus size={18} />Usar uma forma pronta ou uma foto</button></div>}
         {view === '2d' && !panel && <div className="fit"><button className="btn icon" aria-label="Exibir: camadas e estilo" onClick={() => toggle('exibir')}><Layers size={19} /></button>
           <button className="btn icon" aria-label="Enquadrar a planta" onClick={() => dispatchEvent(new Event('homedream:enquadrar'))}><Fullscreen size={19} /></button></div>}
       </div>
       {panel === 'catalogo' && <Catalog />}
-      {panel === 'menu' && <MenuPanel />}
+      {panel === 'menu' && <MenuPanel onNewFloor={() => setNewFloor(true)} />}
       {panel === 'mais' && <MorePanel />}
       {panel === 'exibir' && <ViewPanel />}
       {panel === 'cena' && view === '3d' && <ScenePanel />}
@@ -102,6 +105,7 @@ export function Editor() {
         <button aria-pressed={panel === 'catalogo' || tool === 'abertura'} onClick={() => toggle('catalogo')}><Sofa size={21} />Itens</button>
         <button aria-pressed={panel === 'mais' || !['mover', 'comodo', 'parede', 'abertura'].includes(tool)} onClick={() => toggle('mais')}><Shapes size={21} />Mais</button>
       </nav>
+      {newFloor && <NewFloorDialog onClose={() => setNewFloor(false)} />}
       <Dialogs />
     </div>
   );

@@ -378,6 +378,22 @@ export function buildFloors(rooms: Rooms, upper: boolean, holes: Pt[][]) {
   return g;
 }
 
+/** Laje em cima de um andar coberto por outro. Onde o de cima não chega, ela é o piso da varanda. */
+export function buildTopSlab(rooms: Rooms, h: number, holes: Pt[][]) {
+  const g = new THREE.Group();
+  for (const { room, face } of rooms) {
+    if (room.noCeiling) continue;
+    // Um pouco mais baixa que a laje do andar de cima, para as duas não brigarem pelo mesmo plano.
+    const geo = new THREE.ExtrudeGeometry(toShape(face, holes), { depth: (SLAB - 0.4) * M, bevelEnabled: false });
+    geo.rotateX(Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat('#d9d5ca'));
+    m.position.y = (h + SLAB - 0.4) * M;
+    m.castShadow = m.receiveShadow = m.userData.own = true;
+    g.add(m);
+  }
+  return g;
+}
+
 export function buildCeiling(rooms: Rooms, h: number) {
   const g = new THREE.Group();
   for (const { room, face } of rooms) {
