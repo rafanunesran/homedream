@@ -4,7 +4,7 @@ import type { Floor, OpeningKind, Project, Selection } from './model/types';
 import { uid } from './model/types';
 import { syncRooms } from './model/geometry';
 import { editCopy, removeRoom } from './model/edit';
-import { newFloor, newItem } from './model/templates';
+import { newItem } from './model/templates';
 
 export type Tool = 'mover' | 'comodo' | 'parede' | 'abertura';
 export type Panel = 'catalogo' | 'menu' | null;
@@ -134,13 +134,12 @@ export function rotateSelected(deg: number) {
   editFloor((f) => { const i = f.items.find((k) => k.id === s.id); if (i) i.rot = (i.rot + deg + 360) % 360; });
 }
 
-export function addFloor() {
-  const p = get().project!;
-  const base = p.floors.at(-1)!;
-  const f = newFloor(`${p.floors.length}º andar`);
-  f.exteriorColor = base.exteriorColor;
+export const showFloor = (floorId: string) => set({ floorId, selection: null });
+
+/** Põe o andar no topo da casa e abre a planta dele. */
+export function addFloor(f: Floor) {
   editProject((d) => { d.floors.push(f); });
-  set({ floorId: f.id, selection: null });
+  set({ floorId: f.id, view: '2d', tool: 'mover', selection: null, panel: null });
 }
 
 export function removeFloor(id: string) {
