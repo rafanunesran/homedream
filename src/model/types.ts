@@ -138,9 +138,9 @@ export interface Area { id: string; pts: Pt[]; kind: AreaKind; name: string; h: 
   setback?: number }
 
 export type RoofKind = 'plana' | 'uma' | 'duas' | 'quatro' | 'mansarda';
-export type RoofExtraKind = 'janela' | 'lucarna' | 'chamine' | 'solar';
-/** Peça sobre o telhado. x/y é o ponto na planta; `d` corre pela inclinação e `h` é a altura. */
-export interface RoofExtra { id: string; kind: RoofExtraKind; x: number; y: number; w: number; d: number; h: number }
+export type RoofExtraKind = 'claraboia' | 'cupula' | 'janela' | 'solar' | 'aquecedor' | 'exaustor' | 'chamine' | 'caixa' | 'antena' | 'lucarna';
+/** Peça sobre o telhado. x/y é o ponto na planta; `d` corre pela inclinação, `h` é a altura e `rot` gira sobre a água, em graus. */
+export interface RoofExtra { id: string; kind: RoofExtraKind; x: number; y: number; w: number; d: number; h: number; rot?: number }
 export interface Roof { kind: RoofKind; pitch: number; over: number; color: string; turn: boolean; extras?: RoofExtra[]; /** Platibanda: mureta em volta do telhado. */ parapet?: number }
 /** Imagem de fundo para desenhar por cima. `scale` = cm por pixel. */
 export interface Backdrop { src: string; pw: number; ph: number; x: number; y: number; scale: number; rot: number; opacity: number; hidden?: boolean; /** Espelhada junto com a planta. */ flip?: boolean }
@@ -210,7 +210,7 @@ export interface Project {
 
 export type ExtraKind = 'label' | 'note' | 'dim' | 'line' | 'area';
 export type Selection =
-  | { type: 'wall' | 'opening' | 'item' | 'room' | ExtraKind; id: string; ids?: undefined }
+  | { type: 'wall' | 'opening' | 'item' | 'room' | 'roof' | ExtraKind; id: string; ids?: undefined }
   | { type: 'many'; id: string; ids: string[] }
   | null;
 

@@ -6,7 +6,7 @@ import type { HouseScene } from './scene';
 /** Vistas sem perspectiva; `iso` é a inclinada, no estilo maquete. */
 export type Flat = 'iso' | 'topo' | 'frente' | 'fundos' | 'esquerda' | 'direita';
 /** O que a vista 3D mostra. Não faz parte do projeto. */
-export interface Look { walls: WallMode; roof: boolean; all: boolean; flat: Flat | null; cut: { axis: 'x' | 'z'; at: number } | null; eye: number }
+export interface Look { walls: WallMode; roof: boolean; all: boolean; flat: Flat | null; cut: { axis: 'x' | 'z'; at: number } | null; eye: number; /** Vista do telhado: tocar escolhe e coloca peças. */ roofing?: boolean }
 export const LOOK: Look = { walls: 'cheias', roof: true, all: false, flat: null, cut: null, eye: 160 };
 
 interface Stage extends Look {
@@ -16,10 +16,12 @@ interface Stage extends Look {
   fov: number;
   /** Câmera salva que a cena deve assumir assim que estiver pronta. */
   go: Cam | null;
+  /** Vista do telhado reta, de cima, ou solta para girar. */
+  above: boolean;
   /** Trabalho demorado em andamento (foto realista, vídeo). */
   job: { name: string; at: number } | null;
 }
-export const useLook = create<Stage>(() => ({ ...LOOK, walking: false, me: null, fov: 45, go: null, job: null }));
+export const useLook = create<Stage>(() => ({ ...LOOK, walking: false, me: null, fov: 45, go: null, above: false, job: null }));
 export const setLook = useLook.setState;
 /** Cena aberta no momento, para os painéis pedirem fotos, vídeo e arquivos. */
 export const stage: { scene: HouseScene | null } = { scene: null };

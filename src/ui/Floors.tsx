@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, Layers, Plus } from 'lucide-react';
+import { Check, ChevronDown, House, Layers, Plus } from 'lucide-react';
 import { wallShape, roomFaces } from '../model/geometry';
 import { floorAbove, floorArea, nextFloorName, type Front } from '../model/newFloor';
 import type { Floor, Pt } from '../model/types';
-import { addFloor, showFloor, useEditor, useFloor } from '../store';
+import { addFloor, openRoof, showFloor, useEditor, useFloor } from '../store';
 import { floorBounds } from '../editor/Plan2D';
 import { Dialog } from './fields';
 import { meters, sqm } from './format';
@@ -107,16 +107,18 @@ export function NewFloorDialog({ onClose }: { onClose: () => void }) {
 export function FloorSwitch({ onNew }: { onNew: () => void }) {
   const floors = useEditor((s) => s.project!.floors);
   const floor = useFloor();
+  const roofing = useEditor((s) => s.roofing), name = roofing ? 'Telhado' : floor.name;
   const [open, setOpen] = useState(false);
   return (
     <div className="floor-switch">
-      <button className="btn" aria-expanded={open} aria-label={`Andar atual: ${floor.name}. Trocar de andar`} onClick={() => setOpen(!open)}><Layers size={18} /><span>{floor.name}</span><ChevronDown size={16} /></button>
+      <button className="btn" aria-expanded={open} aria-label={`Andar atual: ${name}. Trocar de andar`} onClick={() => setOpen(!open)}>{roofing ? <House size={18} /> : <Layers size={18} />}<span>{name}</span><ChevronDown size={16} /></button>
       {open && <>
         <div className="away" onPointerDown={() => setOpen(false)} />
         <div className="list" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
+          <button aria-current={roofing} onClick={() => { openRoof(); setOpen(false); }}><span>Telhado<small>Claraboia, placas solares</small></span>{roofing && <Check size={18} />}</button>
           {[...floors].reverse().map((f) => {
-            const a = floorArea(f);
-            return <button key={f.id} aria-current={f.id === floor.id} onClick={() => { showFloor(f.id); setOpen(false); }}><span>{f.name}<small>{a ? sqm(a) : 'Sem cômodos'}</small></span>{f.id === floor.id && <Check size={18} />}</button>;
+            const on = !roofing && f.id === floor.id, a = floorArea(f);
+            return <button key={f.id} aria-current={on} onClick={() => { showFloor(f.id); setOpen(false); }}><span>{f.name}<small>{a ? sqm(a) : 'Sem cômodos'}</small></span>{on && <Check size={18} />}</button>;
           })}
           <button className="new" onClick={() => { setOpen(false); onNew(); }}><Plus size={18} />Novo andar</button>
         </div>

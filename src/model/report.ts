@@ -8,6 +8,7 @@ import { MODS } from './kitchen';
 import { lerp, roomFaces, signedArea, unit, wallLen, wallShape } from './geometry';
 import { corners } from './arrange';
 import { SOFFITS } from './soffit';
+import { fitsKind, panelGrid, ROOF_EXTRAS } from './roof';
 
 export interface Row { key: string; name: string; group: string; qty: number; unit: string; note?: string }
 const add = (m: Map<string, Row>, r: Row) => { const o = m.get(r.key); if (o) o.qty += r.qty; else m.set(r.key, { ...r }); };
@@ -48,6 +49,11 @@ export function quantities(p: Project) {
       // Desconta as peças que cairiam dentro das portas e janelas.
       const out = ops.reduce((n, o) => n + (o.width * Math.min(o.height, h - o.sill)) / (g.w * g.h), 0);
       add(works, { key: `cobogo:${w.cobogo.model}:${s}`, name: `Cobogó ${COBOGOS[w.cobogo.model].name.toLowerCase()} ${s} × ${s} cm`, group: 'Paredes', qty: Math.max(0, Math.ceil(g.nx * g.nz - out)), unit: 'un', note: 'sem sobra para quebras' });
+    }
+    for (const e of f.roof?.extras ?? []) if (fitsKind(f.roof!, e.kind)) {
+      const g = panelGrid(e), size = `${Math.round(e.w)} × ${Math.round(e.d)}`;
+      if (e.kind === 'solar') add(works, { key: 'telhado:solar', name: 'Placa solar', group: 'Telhado', qty: g.cols * g.rows, unit: 'un' });
+      else add(works, { key: `telhado:${e.kind}:${size}`, name: `${ROOF_EXTRAS[e.kind].name} ${size} cm`, group: 'Telhado', qty: 1, unit: 'un' });
     }
     for (const o of f.openings) { const c = styleOf(o)?.cobogo; if (c) vazado(c, o.width, o.height); }
     for (const l of f.lines ?? []) if (l.kind === 'canadense') {

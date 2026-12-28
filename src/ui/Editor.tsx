@@ -3,17 +3,19 @@ import { ArrowLeft, Columns2, Eye, Fullscreen, Menu, MousePointer2, Plus, Redo2,
 import { Plan2D } from '../editor/Plan2D';
 import { setLook, useLook } from '../editor/look';
 import { AREAS, LINES } from '../model/catalog';
+import { ROOF_EXTRAS } from '../model/roof';
 import { COBOGOS } from '../model/cobogo';
 import { openingName } from '../model/openings';
 import { uid } from '../model/types';
 import {
-  closeProject, closeSelected, copySelected, currentFloor, duplicateSelected, editItems, paste, pickItems, redo, removeSelected, rotateSelected, selectedItems, setTool, undo, useEditor, useFloor, type Panel, type Tool,
+  closeProject, closeRoof, closeSelected, copySelected, currentFloor, duplicateSelected, editItems, paste, pickItems, redo, removeSelected, rotateSelected, selectedItems, setTool, undo, useEditor, useFloor, type Panel, type Tool,
 } from '../store';
 import { Catalog } from './Catalog';
 import { dailyVersion, Dialogs } from './Dialogs';
 import { FloorSwitch, NewFloorDialog } from './Floors';
 import { Guard3D, View3D } from './Open3D';
 import { Inspector } from './Inspector';
+import { RoofInspector, RoofPanel } from './Roof';
 import { MenuPanel, MorePanel, ScenePanel, ViewPanel } from './Panels';
 
 const HINT: Partial<Record<Tool, string>> = {
@@ -40,11 +42,12 @@ function useWide() {
 }
 
 export function Editor() {
-  const { view, tool, panel, selection, past, future, openingKind, openingStyle, cobogo, lineKind, areaKind } = useEditor();
+  const { view, tool, panel, selection, past, future, openingKind, openingStyle, cobogo, lineKind, areaKind, roofing, roofKind } = useEditor();
   const floor = useFloor();
   const name = useEditor((s) => s.project!.name);
   const [newFloor, setNewFloor] = useState(false);
-  const busy = useLook((s) => !!s.job);
+  const busy = useLook((s) => !!s.job), walking = useLook((s) => s.walking);
+  const roofed = useEditor((s) => !!s.project!.floors.at(-1)!.roof);
   const split = useEditor((s) => s.split), wide = useWide(), both = split && wide && view === '2d';
 
   useEffect(() => { void dailyVersion(useEditor.getState().project!); }, []);
@@ -63,9 +66,9 @@ export function Editor() {
       else if (useLook.getState().walking) { if (k === 'escape') setLook({ walking: false }); }
       else if (k === 'delete' || k === 'backspace') removeSelected();
       else if (k === 'r') rotateSelected(e.shiftKey ? -45 : 45);
-      else if (k === 'escape') { if (s.tool === 'mover' && s.panel) useEditor.setState({ panel: null, replacing: null }); else closeSelected(); }
+      else if (k === 'escape') { if (s.tool === 'mover' && s.panel) useEditor.setState({ panel: null, replacing: null }); else if (s.roofing && !s.roofKind && !s.selection) closeRoof(); else closeSelected(); }
       else if (k === 'g' && s.selection?.type === 'many') { const l = currentFloor(s).items.filter((i) => selectedItems().includes(i.id)), g = l.every((i) => i.group && i.group === l[0].group) ? undefined : uid(); editItems((i) => { i.group = g; }); }
-      else if (KEYS[k]) { const [view, tool, panel] = KEYS[k]; useEditor.setState({ view: view ?? s.view, tool, panel: panel ?? null, selection: null, replacing: null }); setLook({ walking: k === '3' }); }
+      else if (KEYS[k]) { const [view, tool, panel] = KEYS[k]; useEditor.setState({ view: view ?? s.view, tool, panel: panel ?? null, selection: null, replacing: null, ...(view ? { roofing: false, roofKind: null } : {}) }); setLook({ walking: k === '3' }); }
       else if (k.startsWith('arrow') && selectedItems().length) {
         e.preventDefault();
         const n = e.shiftKey ? 10 : 1;
@@ -79,8 +82,8 @@ export function Editor() {
     return () => removeEventListener('keydown', key);
   }, []);
 
-  const show = (v: '2d' | '3d') => useEditor.setState({ view: v, tool: 'mover', panel: null, replacing: null, selection: v === '3d' && selection?.type !== 'item' && selection?.type !== 'room' && selection?.type !== 'many' ? null : selection });
-  const hint = tool === 'abertura' ? cobogo ? `Toque na parede que vai virar cobogó ${COBOGOS[cobogo].name.toLowerCase()}` : `Toque na parede onde vai ${openingName({ kind: openingKind, style: openingStyle }).toLowerCase()}` : tool === 'linha' ? lineKind === 'canadense' ? 'Poço canadense: comece na entrada de ar, lá fora, e termine no cômodo' : `${LINES[lineKind].name}: arraste, ou toque em cada ponto` : tool === 'area' ? `${AREAS[areaKind].name}: arraste, ou toque em cada ponto` : HINT[tool] ?? '';
+  const show = (v: '2d' | '3d') => useEditor.setState({ view: v, tool: 'mover', panel: null, replacing: null, roofing: false, roofKind: null, selection: v === '3d' && selection?.type !== 'item' && selection?.type !== 'room' && selection?.type !== 'many' ? null : selection });
+  const hint = roofKind && roofed ? `Toque no telhado onde vai ${ROOF_EXTRAS[roofKind].the}`.replace('vai as', 'vão as') : tool === 'abertura' ? cobogo ? `Toque na parede que vai virar cobogó ${COBOGOS[cobogo].name.toLowerCase()}` : `Toque na parede onde vai ${openingName({ kind: openingKind, style: openingStyle }).toLowerCase()}` : tool === 'linha' ? lineKind === 'canadense' ? 'Poço canadense: comece na entrada de ar, lá fora, e termine no cômodo' : `${LINES[lineKind].name}: arraste, ou toque em cada ponto` : tool === 'area' ? `${AREAS[areaKind].name}: arraste, ou toque em cada ponto` : HINT[tool] ?? '';
   const empty = view === '2d' && tool === 'mover' && !floor.walls.length && !floor.items.length && !floor.areas?.length && !floor.backdrop && !panel;
   const toggle = (p: Panel) => useEditor.setState({ panel: panel === p ? null : p, selection: null, replacing: null, tool: 'mover' });
 
@@ -98,7 +101,7 @@ export function Editor() {
         {view === '2d' && <Plan2D key="p" />}
         {(view === '3d' || both) && <Guard3D key="3d"><Suspense fallback={<div className="empty"><p>Abrindo o 3D</p></div>}><View3D /></Suspense></Guard3D>}
         {!hint && !busy && <FloorSwitch onNew={() => setNewFloor(true)} />}
-        {hint && <p className="tip">{hint}<button onClick={closeSelected}>Concluir</button></p>}
+        {hint && <p className="tip">{hint}<button onClick={closeSelected}>{roofKind ? 'Cancelar' : 'Concluir'}</button></p>}
         {empty && <div className="starter"><p>A planta está vazia.</p><button className="btn main" onClick={() => setTool('comodo')}><Square size={18} />Desenhar um cômodo</button><button className="btn" onClick={() => toggle('mais')}><Plus size={18} />Usar uma forma pronta ou uma foto</button></div>}
         {view === '2d' && !panel && <div className="fit strip"><button aria-label="Exibir: camadas e estilo" onClick={() => toggle('exibir')}><Eye size={19} />Exibir</button>
           <button aria-label="Enquadrar a planta" onClick={() => dispatchEvent(new Event('homedream:enquadrar'))}><Fullscreen size={19} />Enquadrar</button></div>}
@@ -108,9 +111,10 @@ export function Editor() {
       {panel === 'mais' && <MorePanel />}
       {panel === 'exibir' && <ViewPanel />}
       {panel === 'cena' && (view === '3d' || both) && <ScenePanel />}
-      {!panel && selection && <Inspector />}
+      {!panel && !roofing && selection && <Inspector />}
+      {!panel && roofing && !busy && !walking && (selection?.type === 'roof' ? <RoofInspector key={selection.id} id={selection.id} /> : <RoofPanel />)}
       <nav className="tools" aria-label="Ferramentas">
-        <button aria-pressed={tool === 'mover' && !panel} onClick={() => { show(view); }}><MousePointer2 size={21} />Mover</button>
+        <button aria-pressed={tool === 'mover' && !panel} onClick={() => { if (roofing) setTool('mover'); else show(view); }}><MousePointer2 size={21} />Mover</button>
         <button aria-pressed={tool === 'comodo'} onClick={() => { show('2d'); setTool('comodo'); }}><Square size={21} />Cômodo</button>
         <button aria-pressed={tool === 'parede'} onClick={() => { show('2d'); setTool('parede'); }}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 20V6h16" strokeWidth="4" /></svg>Parede</button>
         <button aria-pressed={panel === 'catalogo' || tool === 'abertura'} onClick={() => toggle('catalogo')}><Sofa size={21} />Itens</button>

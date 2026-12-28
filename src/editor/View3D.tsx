@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Footprints, Home, LogOut, PanelBottomClose, PanelTop, SunMedium } from 'lucide-react';
-import { beginGesture, editFloor, endGesture, pickItems, select, useEditor } from '../store';
+import { Box, Camera, Footprints, Home, LogOut, PanelBottomClose, PanelTop, SquareDashed, SunMedium } from 'lucide-react';
+import { addRoofExtra, beginGesture, closeRoof, editFloor, editRoofExtra, endGesture, openRoof, pickItems, select, useEditor } from '../store';
+import { ROOF_EXTRAS } from '../model/roof';
+import { flash } from '../ui/dialog';
 import { shoot } from '../ui/shots';
 import { MiniMap } from './MiniMap';
 import { setLook, stage, useLook } from './look';
@@ -14,9 +16,10 @@ export default function View3D() {
   const selection = useEditor((s) => s.selection);
   const panel = useEditor((s) => s.panel);
   const look = useLook();
-  const { walking, go, fov, job } = look;
+  const { walking, go, fov, job, above } = look;
+  const roofing = useEditor((s) => s.roofing) && !walking;
   // A posição no passeio muda a cada quadro e não mexe na cena.
-  const shown = useMemo(() => look, [look.walls, look.roof, look.all, look.flat, look.cut, look.eye]);
+  const shown = useMemo(() => (roofing ? { ...look, roofing, walls: 'cheias' as const, roof: true, all: true, flat: null, cut: null } : look), [roofing, look.walls, look.roof, look.all, look.flat, look.cut, look.eye]);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -34,6 +37,14 @@ export default function View3D() {
         }),
         onCenter: (center) => useEditor.setState({ center }),
         onWalk: (me) => setLook({ me }),
+        onRoof: (id, at) => {
+          const kind = useEditor.getState().roofKind;
+          if (!kind) { select(id ? { type: 'roof', id } : null); return; }
+          if (!at) flash('Toque em cima do telhado.');
+          else if (!addRoofExtra(kind, at)) flash(`Não há espaço para ${ROOF_EXTRAS[kind].the} em nenhum lado deste telhado.`);
+        },
+        onRoofMove: (id, to) => { editRoofExtra(id, (e) => { Object.assign(e, to); }); },
+        onRoofHint: (id) => { if (id) openRoof(null, id); else { select(null); flash('Para colocar itens aqui, toque no nome do andar e escolha Telhado.'); } },
       });
     } catch { setFailed(true); return; }
     const el = canvas.current!;
@@ -49,7 +60,15 @@ export default function View3D() {
     if (walked.current !== walking && !useLook.getState().go && stage.scene) setLook({ fov: stage.scene.fov });
     walked.current = walking;
   }, [walking]);
-  useEffect(() => { stage.scene?.update(project, floorId, selection?.type === 'item' ? selection.id : null, shown); }, [project, floorId, selection, shown, walking]);
+  useEffect(() => { stage.scene?.update(project, floorId, selection?.type === 'item' || selection?.type === 'roof' ? selection.id : null, shown); }, [project, floorId, selection, shown, walking]);
+  useEffect(() => { if (walking && useEditor.getState().roofing) useEditor.setState({ roofing: false, roofKind: null, selection: null }); }, [walking]);
+  // Muda o enquadramento também quando o telhado aparece ou troca de forma.
+  const shape = useEditor((s) => { const r = s.project!.floors.at(-1)!.roof; return r ? `${r.kind}${r.turn}` : ''; });
+  const roofed0 = useRef(false);
+  useEffect(() => {
+    if (roofing) stage.scene?.roofView(above); else if (roofed0.current) stage.scene?.leaveRoof();
+    roofed0.current = roofing;
+  }, [roofing, above, shape]);
   useEffect(() => { stage.scene?.setFov(fov); }, [fov]);
   useEffect(() => { if (go) { stage.scene?.goCam(go); setLook({ go: null }); } }, [go]);
 
@@ -62,7 +81,11 @@ export default function View3D() {
       {walking && !job && <MiniMap />}
       {job && <div className="job" role="status"><p>{job.name}</p><progress value={job.at} /><small>Deixe esta tela aberta até terminar.</small></div>}
       {!panel && !job && <div className="float3d"><div className="strip">
-        {walking
+        {roofing ? <>
+          <button aria-pressed={above} onClick={() => { setLook({ above: true }); stage.scene?.roofView(true); }}><SquareDashed size={19} />De cima</button>
+          <button aria-pressed={!above} onClick={() => { setLook({ above: false }); stage.scene?.roofView(false); }}><Box size={19} />Inclinada</button>
+          <button onClick={closeRoof}><LogOut size={19} />Sair do telhado</button>
+        </> : walking
           ? <button onClick={() => setLook({ walking: false })}><LogOut size={19} />Sair do passeio</button>
           : <>
             {roofed && look.walls === 'cheias'

@@ -2,18 +2,21 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Cam, Floor, Item, Project, Pt, Sun } from '../model/types';
 import { SUN } from '../model/types';
-import { inFace, roomFaces, snapItemToWall } from '../model/geometry';
+import { inFace, inside, roomFaces, snapItemToWall } from '../model/geometry';
+import { roofAt, roofTop, skyHoles } from '../model/roof';
 import { itemDef } from '../model/catalog';
 import { tubeHeights } from '../model/earthTube';
-import { buildCeiling, buildFloors, ceilingLights, buildItem, buildOutside, buildRoof, buildTopSlab, buildWalls, drop, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
+import { buildCeiling, buildFloors, ceilingLights, buildItem, buildOutside, buildRoof, buildTopSlab, buildWalls, roofHalo, drop, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
 import { LOOK, type Look } from './look';
 
 const LOW = 110;
 const GROUND = { grama: '#a9bd94', areia: '#dccba4', cimento: '#bfc1bf', branco: '#f1f1ee' };
 
-interface Level { floor: Floor; y: number; key: string; root: THREE.Group; walls: THREE.Group; ceiling: THREE.Group; roof: THREE.Group; outside: THREE.Group; tubes: string; items: Map<string, { g: THREE.Group; i: Item }>; }
+interface Level { floor: Floor; y: number; key: string; sky: string; root: THREE.Group; walls: THREE.Group; ceiling: THREE.Group; roof: THREE.Group; outside: THREE.Group; tubes: string; items: Map<string, { g: THREE.Group; i: Item }>; }
 
-export interface SceneEvents { onSelect(id: string | null, room: string | null): void; onMove(id: string, to: { x: number; y: number; rot?: number }): void; onMoveStart(): void; onMoveEnd(): void; onCenter(p: Pt): void; onWalk(at: { x: number; y: number; yaw: number }): void }
+export interface SceneEvents { onSelect(id: string | null, room: string | null): void; onMove(id: string, to: { x: number; y: number; rot?: number }): void; onMoveStart(): void; onMoveEnd(): void; onCenter(p: Pt): void; onWalk(at: { x: number; y: number; yaw: number }): void;
+  /** Toque na vista do telhado: na peça `id` ou no ponto `at`. */ onRoof(id: string | null, at: Pt | null): void; onRoofMove(id: string, to: Pt): void;
+  /** Toque no telhado fora da vista dele. */ onRoofHint(id: string | null): void }
 
 export class HouseScene {
   private renderer: THREE.WebGLRenderer;
@@ -38,6 +41,7 @@ export class HouseScene {
   private active = '';
   private selected: string | null = null;
   private outline = new THREE.Box3Helper(new THREE.Box3(), new THREE.Color('#c8481a'));
+  private halo = new THREE.Group();
   private frame = 0;
   private walking = false;
   private yaw = 0;
@@ -47,7 +51,7 @@ export class HouseScene {
   private last = 0;
   private ray = new THREE.Raycaster();
   private saved: { p: THREE.Vector3; t: THREE.Vector3 } | null = null;
-  private down: { x: number; y: number; id: number; drag: Item | null; off: Pt; moved: boolean } | null = null;
+  private down: { x: number; y: number; id: number; drag: Item | null; piece: string | null; off: Pt; moved: boolean } | null = null;
   private fingers = 0;
   private off: (() => void)[] = [];
 
@@ -70,7 +74,7 @@ export class HouseScene {
     ground.position.y = -0.02;
     ground.receiveShadow = true;
     ground.userData.ground = true;
-    this.scene.add(ground, this.outline);
+    this.scene.add(ground, this.outline, this.halo);
     this.outline.visible = false;
     this.orbit = new OrbitControls(this.camera, canvas);
     Object.assign(this.orbit, { enableDamping: false, maxPolarAngle: Math.PI / 2 - 0.03, minDistance: 1.5, maxDistance: 90 });
@@ -135,21 +139,22 @@ export class HouseScene {
       const holes = slabHoles(floor, below);
       const above = shown[n + 1], open = above ? slabHoles(above, floor) : [];
       const under = n > 0 ? SLAB : floor.sub ? 0 : base;
+      const holesUp = above ? open : skyHoles(floor), sky = JSON.stringify(holesUp);
       const key = `${under}|${JSON.stringify(open)}|${cut}|${n}|${mode}|${last}|${JSON.stringify(holes)}`;
-      const l: Level = old ?? { floor, y, key: '', root: new THREE.Group(), walls: new THREE.Group(), ceiling: new THREE.Group(), roof: new THREE.Group(), outside: new THREE.Group(), tubes: '', items: new Map() };
+      const l: Level = old ?? { floor, y, key: '', sky: '', root: new THREE.Group(), walls: new THREE.Group(), ceiling: new THREE.Group(), roof: new THREE.Group(), outside: new THREE.Group(), tubes: '', items: new Map() };
       if (!old) this.scene.add(l.root);
       const p = l.floor, rooms = roomFaces(floor);
       const rebuilt = !old || l.key !== key || p.walls !== floor.walls || p.openings !== floor.openings || p.rooms !== floor.rooms || p.exteriorColor !== floor.exteriorColor || p.height !== floor.height || (relit && floor.rooms.some((r) => r.soffit));
       if (rebuilt) {
-        drop(l.walls); drop(l.ceiling);
+        drop(l.walls);
         l.walls = buildWalls(floor, rooms, cut, mode);
         l.walls.add(buildFloors(rooms, under, holes));
         if (above) l.walls.add(buildTopSlab(rooms, floor.height, open));
-        l.ceiling = buildCeiling(rooms, floor.height, open, lit);
-        l.root.add(l.walls, l.ceiling);
+        l.root.add(l.walls);
         shadows = true;
       }
-      if (rebuilt || p.roof !== floor.roof) { drop(l.roof); l.roof = last ? buildRoof(floor) : new THREE.Group(); l.root.add(l.roof); shadows = true; }
+      if (rebuilt || l.sky !== sky) { drop(l.ceiling); l.ceiling = buildCeiling(rooms, floor.height, holesUp, lit); l.root.add(l.ceiling); }
+      if (rebuilt || p.roof !== floor.roof || p.rooms !== floor.rooms) { drop(l.roof); l.roof = last ? buildRoof(floor) : new THREE.Group(); l.root.add(l.roof); shadows = true; }
       // Os dutos passam do telhado do último andar, por isso mudam quando outro andar muda.
       const ducts = Object.fromEntries((floor.lines ?? []).filter((k) => k.kind === 'canadense').map((k) => [k.id, tubeHeights(project, floor, k, rooms)])), tubes = JSON.stringify(ducts);
       if (!old || p.areas !== floor.areas || p.lines !== floor.lines || l.tubes !== tubes) { drop(l.outside); l.outside = buildOutside(floor, ducts); l.root.add(l.outside); shadows = true; }
@@ -173,7 +178,7 @@ export class HouseScene {
         l.items.set(i.id, { g, i });
       }
       l.root.position.y = y * M;
-      Object.assign(l, { floor, y, key, tubes });
+      Object.assign(l, { floor, y, key, sky, tubes });
       y += floor.height + SLAB;
       return l;
     });
@@ -268,6 +273,9 @@ export class HouseScene {
   }
 
   private mark() {
+    drop(this.halo); this.halo = new THREE.Group(); this.scene.add(this.halo);
+    const f = this.level?.floor, e = this.look.roofing && !this.walking && f?.roof?.extras?.find((k) => k.id === this.selected), at = e && roofAt(roofTop(f), e.x, e.y);
+    if (e && at) { this.halo.add(roofHalo(e, at, '#c8481a')); this.halo.position.y = (this.level.y + f.height) * M; }
     const k = this.selected && this.level?.items.get(this.selected);
     this.outline.visible = !!k && !this.walking;
     if (k) { k.g.updateWorldMatrix(true, true); this.outline.box.setFromObject(k.g).expandByScalar(0.03); }
@@ -327,6 +335,56 @@ export class HouseScene {
     const p = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -h), new THREE.Vector3());
     return p && { x: p.x / M, y: p.z / M };
   }
+  /** Ponto do telhado sob o dedo, mesmo com uma peça na frente. */
+  private onRoof(e: PointerEvent): Pt | null {
+    this.cast(e, []);
+    const { origin, direction } = this.ray.ray, y0 = (this.level.y + this.level.floor.height) * M, v = () => new THREE.Vector3();
+    let best: { t: number; p: Pt } | null = null;
+    for (const f of roofTop(this.level.floor)) {
+      const [a, b, c] = [f[0], f[1], f.at(-1)!].map((p) => v().set(p[0] * M, p[1] * M + y0, p[2] * M)), n = b.sub(a).cross(c.sub(a)), k = n.dot(direction);
+      const t = Math.abs(k) < 1e-9 ? -1 : n.dot(a.sub(origin)) / k;
+      if (t <= 0 || (best && t >= best.t)) continue;
+      const p = { x: (origin.x + direction.x * t) / M, y: (origin.z + direction.z * t) / M };
+      if (inside(p, f.map((q) => ({ x: q[0], y: q[2] })))) best = { t, p };
+    }
+    return best && best.p;
+  }
+  /** Peça do telhado sob o dedo. No toque vale também a que estiver bem perto, porque muitas são pequenas. */
+  private pieceAt(e: PointerEvent): string | null {
+    for (let o: THREE.Object3D | null = this.cast(e, [this.level.root])[0]?.object ?? null; o; o = o.parent) if (o.userData.extra) return o.userData.extra as string;
+    if (e.pointerType === 'mouse' || !this.look.roofing) return null;
+    const r = this.canvas.getBoundingClientRect(), cam = this.eye(this.camera.aspect);
+    let best: string | null = null, near = 24;
+    for (const k of this.level.roof.children) if (k.userData.extra) {
+      const p = k.getWorldPosition(new THREE.Vector3()).project(cam), d = Math.hypot(((p.x + 1) / 2) * r.width + r.left - e.clientX, ((1 - p.y) / 2) * r.height + r.top - e.clientY);
+      if (d < near) { near = d; best = k.userData.extra as string; }
+    }
+    return best;
+  }
+  /** Enquadra o telhado: reto, de cima, ou inclinado. */
+  roofView(above: boolean) {
+    const b = new THREE.Box3().setFromObject(this.level.roof);
+    if (b.isEmpty()) b.copy(this.bounds());
+    const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), t = Math.tan((this.camera.fov * Math.PI) / 360), a = this.camera.aspect;
+    const o = this.orbit;
+    // De cima, um dedo arrasta a vista em vez de girar.
+    o.enableRotate = !above;
+    o.touches.ONE = above ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    o.mouseButtons.LEFT = above ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    o.target.copy(c);
+    // A barra de botões cobre o pé da tela: o telhado fica um pouco acima do meio.
+    if (!above) o.target.y -= s.y * 0.35 + 0.8;
+    if (above) this.camera.position.set(c.x, c.y + Math.max(s.x / 2 / (t * a), s.z / 2 / t) * 1.12 + s.y / 2, c.z + 0.001);
+    else this.camera.position.copy(o.target).add(new THREE.Vector3(0.42, 0.95, 0.9).normalize().multiplyScalar(Math.max((Math.hypot(s.x, s.z) / 2) * 1.02 / (t * Math.min(1, a)), 3) + s.y / 2));
+    o.update();
+    this.draw();
+  }
+  /** Volta ao jeito comum de girar a casa. */
+  leaveRoof() {
+    Object.assign(this.orbit, { enableRotate: true });
+    this.orbit.touches.ONE = THREE.TOUCH.ROTATE; this.orbit.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+    if (!this.walking) this.home();
+  }
   private itemAt(e: PointerEvent): string | null {
     const hit = this.cast(e, [this.level.root])[0];
     for (let o: THREE.Object3D | null = hit?.object ?? null; o; o = o.parent) if (o.userData.item) return o.userData.item as string;
@@ -336,9 +394,17 @@ export class HouseScene {
   private press = (e: PointerEvent) => {
     if (this.busy) return;
     this.fingers++;
-    if (this.fingers > 1) { if (this.down?.drag) { this.ev.onMoveEnd(); this.orbit.enabled = !this.walking; } this.down = null; return; }
-    this.down = { x: e.clientX, y: e.clientY, id: e.pointerId, drag: null, off: { x: 0, y: 0 }, moved: false };
+    if (this.fingers > 1) { if (this.down?.drag || this.down?.piece) { this.ev.onMoveEnd(); this.orbit.enabled = !this.walking; } this.down = null; return; }
+    this.down = { x: e.clientX, y: e.clientY, id: e.pointerId, drag: null, piece: null, off: { x: 0, y: 0 }, moved: false };
     if (this.walking) { this.canvas.setPointerCapture(e.pointerId); return; }
+    if (this.look.roofing) {
+      const id = e.button === 0 ? this.pieceAt(e) : null, k = id && this.level.floor.roof?.extras?.find((x) => x.id === id), p = k && (id === this.selected || e.pointerType === 'mouse') ? this.onRoof(e) : null;
+      if (!k || !p) return;
+      Object.assign(this.down, { piece: id, off: { x: k.x - p.x, y: k.y - p.y } });
+      this.orbit.enabled = false;
+      this.canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     const id = e.button === 0 && !this.look.flat ? this.itemAt(e) : null;
     if (id && (id === this.selected || e.pointerType === 'mouse')) {
       const i = this.level.items.get(id)!.i;
@@ -356,6 +422,7 @@ export class HouseScene {
     if (!d || d.id !== e.pointerId) return;
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < (e.pointerType === 'mouse' ? 4 : 9)) return;
     if (!d.moved && d.drag) { this.ev.onSelect(d.drag.id, null); this.ev.onMoveStart(); }
+    if (!d.moved && d.piece) { this.ev.onRoof(d.piece, null); this.ev.onMoveStart(); }
     d.moved = true;
     if (this.walking) {
       const k = 0.0042;
@@ -363,6 +430,9 @@ export class HouseScene {
       this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + (e.clientY - d.y) * k));
       d.x = e.clientX; d.y = e.clientY;
       this.draw();
+    } else if (d.piece) {
+      const p = this.onRoof(e);
+      if (p) this.ev.onRoofMove(d.piece, { x: Math.round((p.x + d.off.x) / 5) * 5, y: Math.round((p.y + d.off.y) / 5) * 5 });
     } else if (d.drag) {
       const p = this.onFloor(e, (this.level.y + d.drag.elev) * M);
       if (!p) return;
@@ -377,9 +447,13 @@ export class HouseScene {
     const d = this.down;
     if (!d || d.id !== e.pointerId) return;
     this.down = null;
-    if (d.drag) { if (d.moved) this.ev.onMoveEnd(); this.orbit.enabled = !this.walking; }
+    if (d.drag || d.piece) { if (d.moved) this.ev.onMoveEnd(); this.orbit.enabled = !this.walking; }
     if (d.moved || e.type === 'pointercancel') return;
+    if (this.look.roofing && !this.walking) { this.ev.onRoof(this.pieceAt(e), this.onRoof(e)); return; }
     if (!this.walking) {
+      let up: THREE.Object3D | null = this.cast(e, [this.level.root])[0]?.object ?? null;
+      while (up && up !== this.level.roof) up = up.parent;
+      if (up) { this.ev.onRoofHint(this.pieceAt(e)); return; }
       const id = this.itemAt(e), hit = id ? null : this.cast(e, [this.level.root])[0]?.object.userData.room as string | undefined;
       this.ev.onSelect(id, hit ?? null);
       return;
@@ -497,7 +571,7 @@ export class HouseScene {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.busy = true;
-    this.outline.visible = false;
+    this.outline.visible = this.halo.visible = false;
     const ratio = this.renderer.getPixelRatio();
     try {
       this.renderer.setPixelRatio(1);
@@ -669,7 +743,7 @@ export class HouseScene {
     ring.visible = false; ring.matrixAutoUpdate = false;
     this.scene.add(place, ring);
     const back = this.scene.background, fog = this.scene.fog, shadow = this.sun.castShadow;
-    this.scene.background = null; this.scene.fog = null; this.ground.visible = false; this.outline.visible = false; this.sun.castShadow = false;
+    this.scene.background = null; this.scene.fog = null; this.ground.visible = false; this.outline.visible = this.halo.visible = false; this.sun.castShadow = false;
     this.renderer.clippingPlanes = [];
     let source: XRHitTestSource | null = null;
     const finish = () => {
