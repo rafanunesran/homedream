@@ -1,6 +1,7 @@
 import type { Floor, Item, Opening, OpeningKind, Project, Pt } from './types';
 import { uid } from './types';
 import { itemDef, OPENINGS } from './catalog';
+import { styleOf } from './openings';
 import { project as onto, syncRooms } from './geometry';
 
 export function newFloor(name: string): Floor {
@@ -12,9 +13,9 @@ export function newItem(type: string, x: number, y: number, rot = 0): Item {
   return { id: uid(), type, x, y, rot, w: c.w, d: c.d, h: c.h, elev: c.elev ?? 0, color: c.color };
 }
 
-export function newOpening(kind: OpeningKind, wallId: string, t: number): Opening {
-  const { width, height, sill } = OPENINGS[kind];
-  return { id: uid(), wallId, kind, t, width, height, sill, flipSide: false, flipHinge: false };
+export function newOpening(kind: OpeningKind, wallId: string, t: number, style?: string): Opening {
+  const { width, height, sill } = styleOf({ style }) ?? OPENINGS[kind];
+  return { id: uid(), wallId, kind, t, width, height, sill, flipSide: false, flipHinge: false, ...(style && { style }) };
 }
 
 export function blankProject(name: string): Project {

@@ -9,7 +9,7 @@ import { flash } from './dialog';
  * Em centímetros vira polegadas, e em metros vira pés, quando o projeto usa pés.
  */
 export function NumField({ label, value, unit = 'cm', min = 1, max = 5000, onChange }: {
-  label: string; value: number; unit?: 'cm' | 'm' | '°' | '%' | 'm²' | 'R$' | 'un'; min?: number; max?: number; onChange: (v: number) => void;
+  label: string; value: number; unit?: 'cm' | 'm' | '°' | '°C' | '%' | 'm²' | 'R$' | 'un'; min?: number; max?: number; onChange: (v: number) => void;
 }) {
   const ft = isFeet(), k = unit === 'm' ? (ft ? 30.48 : 100) : unit === 'cm' && ft ? 2.54 : 1;
   const name = unit === 'm' && ft ? 'pés' : unit === 'cm' && ft ? 'pol' : unit;

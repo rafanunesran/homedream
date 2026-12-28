@@ -22,7 +22,7 @@ npm run build    # confere tipos e gera dist/
 | `src/storage` | Gravação no aparelho (`local`), Firebase (`cloud`) e a sincronização entre os dois (`sync`) |
 | `src/style.css` | Cores e fonte, definidas em `:root` |
 
-Um móvel novo é uma entrada em `src/model/catalog.ts`: as mesmas peças viram o símbolo da planta e o modelo 3D.
+Um móvel novo é uma entrada no arquivo do ambiente dele em `src/model/catalog/`: as mesmas peças viram o símbolo da planta e o modelo 3D.
 Os cômodos não são desenhados à parte: o app acha os contornos fechados pelas paredes e guarda só nome, piso e cor.
 
 Um andar novo nasce das paredes do andar de baixo (`src/model/newFloor.ts`): contorno inteiro, só alguns cômodos, com recuo para varanda ou em branco. Móveis nunca são copiados.
@@ -35,6 +35,7 @@ Um andar novo nasce das paredes do andar de baixo (`src/model/newFloor.ts`): con
 - Painéis: `src/ui/Panels.tsx` (Mais, Exibir, Cena, Menu), `Inspector.tsx` e `InspectExtras.tsx` (ajustes do que está escolhido), `Dialogs.tsx` (galeria, versões, link).
 - Cozinha planejada: `src/model/kitchen.ts` (módulos, encaixe na parede, em linha ou em L) e `src/ui/Kitchen.tsx`. Cada módulo é um móvel com o campo `mod`, todos no mesmo grupo.
 - Forro: `src/model/soffit.ts`. Conferência da planta: `src/model/check.ts`. Repetir, objetos, tarefas e quadro de ideias: `src/ui/Extras.tsx`.
+- Modelos de portas e janelas: `src/model/openings.ts`. Cobogós: `src/model/cobogo.ts`. Poço canadense: `src/model/earthTube.ts` (contas, só estimativa) e `src/editor/earthTube3d.ts`. Miniaturas 3D do catálogo: `src/editor/thumbs.ts`.
 - Fundo em PDF e DXF: `src/ui/planFile.ts` e `src/model/dxfIn.ts`. O leitor de PDF (pdf.js) só é baixado quando alguém abre um PDF.
 - Realidade aumentada: `ar()` em `scene.ts`, por WebXR. O botão só aparece em aparelhos compatíveis.
 - Fotos, versões e modelos GLB ficam no IndexedDB do aparelho (`src/storage/blobs.ts`). O link compartilhado leva a planta comprimida no próprio endereço (`share.ts`), sem servidor.

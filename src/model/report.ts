@@ -1,6 +1,9 @@
 /** Quantidades, custos e arquivos de troca (CSV e DXF). */
 import type { Floor, Project } from './types';
-import { AREAS, colorName, FLOORS, itemDef, OPENINGS } from './catalog';
+import { AREAS, colorName, FLOORS, itemDef } from './catalog';
+import { cobogoGrid, COBOGOS } from './cobogo';
+import { earthTube } from './earthTube';
+import { openingName, styleOf } from './openings';
 import { MODS } from './kitchen';
 import { lerp, roomFaces, signedArea, unit, wallLen, wallShape } from './geometry';
 import { corners } from './arrange';
@@ -27,7 +30,7 @@ export function quantities(p: Project) {
   const rooms: { floor: string; name: string; area: number; perimeter: number; walls: number }[] = [];
   for (const f of p.floors) {
     for (const i of f.items) { const d = itemDef(i.type); add(items, { key: i.type === 'modelo' ? `modelo:${i.label ?? ''}` : i.mod ? `mod:${i.mod.kind}:${Math.round(i.w)}` : i.type, name: i.type === 'modelo' ? i.label || d.name : i.mod ? `${MODS[i.mod.kind].name} planejado` : d.name, group: d.group, qty: 1, unit: 'un', note: `${Math.round(i.w)} × ${Math.round(i.d)} × ${Math.round(i.h)} cm` }); }
-    for (const o of f.openings) if (o.kind !== 'vao' && o.kind !== 'arco') add(works, { key: `ab:${o.kind}:${Math.round(o.width)}x${Math.round(o.height)}`, name: `${OPENINGS[o.kind].name} ${Math.round(o.width)} × ${Math.round(o.height)} cm`, group: 'Portas e janelas', qty: 1, unit: 'un' });
+    for (const o of f.openings) if (o.kind !== 'vao' && o.kind !== 'arco') add(works, { key: `ab:${o.style ?? o.kind}:${Math.round(o.width)}x${Math.round(o.height)}`, name: `${openingName(o)} ${Math.round(o.width)} × ${Math.round(o.height)} cm`, group: 'Portas e janelas', qty: 1, unit: 'un' });
     for (const { room, face } of roomFaces(f)) {
       const w = wallArea(f, face);
       rooms.push({ floor: f.name, name: room.name, area: face.area / 1e4, perimeter: w.perimeter / 100, walls: w.area / 1e4 });
@@ -38,7 +41,19 @@ export function quantities(p: Project) {
       add(works, { key: `tinta:${room.wallColor}`, name: `Tinta de parede ${colorName(room.wallColor)}`, group: 'Pintura', qty: ((w.area / 1e4) * 2) / 11, unit: 'L', note: 'duas demãos, 11 m² por litro' });
       if (!room.noCeiling) add(works, { key: 'forro', name: 'Pintura de teto', group: 'Pintura', qty: ((face.area / 1e4) * 2) / 11, unit: 'L', note: 'duas demãos' });
     }
-    for (const w of f.walls) if (!w.hidden) add(works, { key: w.state === 'demolir' ? 'demolir' : w.glass ? 'vidro' : `parede:${w.thickness}`, name: w.state === 'demolir' ? 'Demolir parede' : w.glass ? 'Parede de vidro' : `Parede de ${w.thickness} cm`, group: 'Paredes', qty: (wallLen(w) * (((w.height ?? f.height) + (w.heightB ?? w.height ?? f.height)) / 2)) / 1e4, unit: 'm²', note: 'sem descontar vãos' });
+    for (const w of f.walls) if (!w.hidden) add(works, { key: w.state === 'demolir' ? 'demolir' : w.cobogo ? 'cobogo' : w.glass ? 'vidro' : `parede:${w.thickness}`, name: w.state === 'demolir' ? 'Demolir parede' : w.cobogo ? 'Parede de cobogó' : w.glass ? 'Parede de vidro' : `Parede de ${w.thickness} cm`, group: 'Paredes', qty: (wallLen(w) * (((w.height ?? f.height) + (w.heightB ?? w.height ?? f.height)) / 2)) / 1e4, unit: 'm²', note: 'sem descontar vãos' });
+    const vazado = (model: string, w: number, h: number, size?: number) => { const c = { model, size }, g = cobogoGrid(w, h, c), s = size ?? COBOGOS[model].size; if (w > 5 && h > 5) add(works, { key: `cobogo:${model}:${s}`, name: `Cobogó ${COBOGOS[model].name.toLowerCase()} ${s} × ${s} cm`, group: 'Paredes', qty: g.nx * g.nz, unit: 'un', note: 'sem sobra para quebras' }); };
+    for (const w of f.walls) if (w.cobogo && !w.hidden && w.state !== 'demolir') {
+      const L = wallLen(w), h = w.height ?? f.height, ops = f.openings.filter((o) => o.wallId === w.id), s = w.cobogo.size ?? COBOGOS[w.cobogo.model].size, g = cobogoGrid(L, h, w.cobogo);
+      // Desconta as peças que cairiam dentro das portas e janelas.
+      const out = ops.reduce((n, o) => n + (o.width * Math.min(o.height, h - o.sill)) / (g.w * g.h), 0);
+      add(works, { key: `cobogo:${w.cobogo.model}:${s}`, name: `Cobogó ${COBOGOS[w.cobogo.model].name.toLowerCase()} ${s} × ${s} cm`, group: 'Paredes', qty: Math.max(0, Math.ceil(g.nx * g.nz - out)), unit: 'un', note: 'sem sobra para quebras' });
+    }
+    for (const o of f.openings) { const c = styleOf(o)?.cobogo; if (c) vazado(c, o.width, o.height); }
+    for (const l of f.lines ?? []) if (l.kind === 'canadense') {
+      add(works, { key: `tubo:${l.w}`, name: `Tubo enterrado Ø ${Math.round(l.w)} cm`, group: 'Poço canadense', qty: earthTube(l).total, unit: 'm', note: 'com as duas subidas' });
+      add(works, { key: 'poco:kit', name: 'Entrada de ar com filtro, caixa de condensado, ventilador e saída', group: 'Poço canadense', qty: 1, unit: 'un' });
+    }
     for (const a of f.areas ?? []) if (AREAS[a.kind].floor || a.kind === 'agua') add(works, { key: `area:${a.kind}`, name: AREAS[a.kind].name, group: 'Área externa', qty: Math.abs(signedArea(a.pts)) / 1e4, unit: 'm²' });
   }
   const sort = (m: Map<string, Row>) => [...m.values()].sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));

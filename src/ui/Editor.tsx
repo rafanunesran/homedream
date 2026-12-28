@@ -2,7 +2,9 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, Columns2, Fullscreen, Layers, Menu, MousePointer2, Plus, Redo2, Shapes, Sofa, Square, Undo2 } from 'lucide-react';
 import { Plan2D } from '../editor/Plan2D';
 import { setLook, useLook } from '../editor/look';
-import { AREAS, LINES, OPENINGS } from '../model/catalog';
+import { AREAS, LINES } from '../model/catalog';
+import { COBOGOS } from '../model/cobogo';
+import { openingName } from '../model/openings';
 import { uid } from '../model/types';
 import {
   closeProject, copySelected, currentFloor, duplicateSelected, editItems, paste, pickItems, redo, removeSelected, rotateSelected, select, selectedItems, setTool, undo, useEditor, useFloor, type Panel, type Tool,
@@ -38,7 +40,7 @@ function useWide() {
 }
 
 export function Editor() {
-  const { view, tool, panel, selection, past, future, openingKind, lineKind, areaKind } = useEditor();
+  const { view, tool, panel, selection, past, future, openingKind, openingStyle, cobogo, lineKind, areaKind } = useEditor();
   const floor = useFloor();
   const name = useEditor((s) => s.project!.name);
   const [newFloor, setNewFloor] = useState(false);
@@ -78,7 +80,7 @@ export function Editor() {
   }, []);
 
   const show = (v: '2d' | '3d') => useEditor.setState({ view: v, tool: 'mover', panel: null, replacing: null, selection: v === '3d' && selection?.type !== 'item' && selection?.type !== 'room' && selection?.type !== 'many' ? null : selection });
-  const hint = tool === 'abertura' ? `Toque na parede onde vai ${OPENINGS[openingKind].name.toLowerCase()}` : tool === 'linha' ? `${LINES[lineKind].name}: arraste, ou toque em cada ponto` : tool === 'area' ? `${AREAS[areaKind].name}: arraste, ou toque em cada ponto` : HINT[tool] ?? '';
+  const hint = tool === 'abertura' ? cobogo ? `Toque na parede que vai virar cobogó ${COBOGOS[cobogo].name.toLowerCase()}` : `Toque na parede onde vai ${openingName({ kind: openingKind, style: openingStyle }).toLowerCase()}` : tool === 'linha' ? lineKind === 'canadense' ? 'Poço canadense: comece na entrada de ar, lá fora, e termine no cômodo' : `${LINES[lineKind].name}: arraste, ou toque em cada ponto` : tool === 'area' ? `${AREAS[areaKind].name}: arraste, ou toque em cada ponto` : HINT[tool] ?? '';
   const empty = view === '2d' && tool === 'mover' && !floor.walls.length && !floor.items.length && !floor.areas?.length && !floor.backdrop && !panel;
   const toggle = (p: Panel) => useEditor.setState({ panel: panel === p ? null : p, selection: null, replacing: null, tool: 'mover' });
 

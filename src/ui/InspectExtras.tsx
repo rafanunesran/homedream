@@ -2,10 +2,11 @@ import { Bookmark, Grid3x3, AlignCenterHorizontal, AlignCenterVertical, AlignEnd
 import type { Area, AreaKind, Dim, Floor, Label, Line, LineKind, Note, Selection } from '../model/types';
 import { uid } from '../model/types';
 import { AREAS, ITEM_COLORS, LINES } from '../model/catalog';
+import { earthTube, TUBE, tubeNotes } from '../model/earthTube';
 import { align, distribute, type Align } from '../model/arrange';
 import { dist, signedArea } from '../model/geometry';
 import { editFloor, editItems, hasLook, pasteLook, select } from '../store';
-import { Check, ImageButton, NumField, Select, Swatches } from './fields';
+import { Check, Fold, ImageButton, NumField, Select, Swatches } from './fields';
 import { saveSet } from './sets';
 import { show } from './dialog';
 import { meters, sqm } from './format';
@@ -72,6 +73,29 @@ export function ExtraFields({ floor, sel }: { floor: Floor; sel: NonNullable<Sel
   if (dim) return <><NumField label="Afastamento" min={-500} max={500} value={dim.off} onChange={(off) => put<Dim>('dims', { off })} /><p className="quiet wide">Arraste a cota para afastar da parede.</p></>;
   if (line) {
     const total = line.pts.slice(1).reduce((s, p, i) => s + dist(p, line.pts[i]), 0);
+    if (line.kind === 'canadense') {
+      const e = earthTube(line), set = (v: Partial<Line>) => put<Line>('lines', v);
+      return <>
+        <NumField label="Diâmetro do tubo" min={5} max={60} value={line.w} onChange={(w) => set({ w })} />
+        <NumField label="Profundidade" unit="m" min={50} max={600} value={line.h} onChange={(h) => set({ h })} />
+        <NumField label="Tubos lado a lado" unit="un" min={1} max={8} value={line.tubes ?? 1} onChange={(v) => set({ tubes: Math.round(v) })} />
+        <NumField label="Ar lá fora no calor" unit="°C" min={15} max={50} value={line.air ?? TUBE.air} onChange={(air) => set({ air })} />
+        <NumField label="Média do ano na cidade" unit="°C" min={5} max={32} value={line.ground ?? TUBE.ground} onChange={(ground) => set({ ground })} />
+        <dl className="facts wide">
+          <div><dt>Ar entra na casa perto de</dt><dd>{Math.round(e.out)} °C</dd></div>
+          <div><dt>Refresca cerca de</dt><dd>{Math.round(e.drop)} °C</dd></div>
+          <div><dt>Tubo enterrado</dt><dd>{meters(e.total * 100)}</dd></div>
+          <div><dt>Vazão de ar</dt><dd>{Math.round(e.flow / 10) * 10} m³/h</dd></div>
+        </dl>
+        {tubeNotes(line).map((t) => <p key={t} className="quiet wide">{t}</p>)}
+        <Fold title="O que o projeto precisa">
+          <ul className="list wide"><li>Entrada de ar com filtro e tela, longe de lixo, fossa e escapamento.</li><li>Tubo de PEAD com paredes lisas, com caimento de 2% até a caixa de condensado.</li><li>Caixa de condensado com dreno, para a água não ficar parada no tubo.</li><li>Ventilador que mantenha o ar entre 1,5 e 3,5 m/s.</li><li>Sondagem do solo e do lençol freático antes de cavar.</li></ul>
+          <p className="quiet wide">Os números são uma estimativa para comparar opções. O projeto precisa de um engenheiro.</p>
+        </Fold>
+        <Check label="Mostrar o tubo enterrado no 3D" value={!line.buried} onChange={(v) => set({ buried: v ? undefined : true })} />
+        <Swatches label="Cor" colors={ITEM_COLORS} value={line.color} onChange={(color) => set({ color })} />
+      </>;
+    }
     return <>
       <Select wide label="Tipo" value={line.kind} options={LINE_NAMES} onChange={(kind) => put<Line>('lines', { kind, color: LINES[kind].color, w: LINES[kind].w, h: LINES[kind].h })} />
       <NumField label="Espessura" min={1} max={200} value={line.w} onChange={(w) => put<Line>('lines', { w })} />

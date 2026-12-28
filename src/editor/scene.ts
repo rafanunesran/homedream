@@ -151,6 +151,8 @@ export class HouseScene {
       // As áreas externas do térreo ficam no terreno, mesmo com a casa elevada.
       l.outside.position.y = n === 0 && !floor.sub ? -base * M : 0;
       l.ceiling.visible = this.walking || !!look.cut;
+      // O tubo do poço canadense aparece através do chão; no passeio atrapalharia a vista.
+      for (const o of l.outside.children) for (const k of o.children) if (k.userData.buried) k.visible = !this.walking;
       const roof = look.roof && mode === 'cheias' && look.flat !== 'topo';
       if (l.roof.visible !== roof) { l.roof.visible = roof; shadows = true; }
       const alive = new Set(floor.items.map((i) => i.id));

@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { CATALOG, GROUPS, partsOf } from './catalog';
+import { SALA } from './catalog/sala';
+import { QUARTO } from './catalog/quarto';
+import { COZINHA } from './catalog/cozinha';
+import { BANHEIRO } from './catalog/banheiro';
+import { SERVICO } from './catalog/servico';
+import { DECORACAO } from './catalog/decoracao';
+import { ESTRUTURA } from './catalog/estrutura';
+import { ELETRICA } from './catalog/eletrica';
+import { EXTERNO } from './catalog/externo';
+import { COBOGOS, cobogoGrid, cobogoPath } from './cobogo';
+import { earthTube, tubeNotes } from './earthTube';
+import { openingName, STYLES, styleKey, styleOf } from './openings';
+import { newItem, newOpening } from './templates';
+import type { Line } from './types';
+
+const NEW = { SALA, QUARTO, COZINHA, BANHEIRO, SERVICO, DECORACAO, ESTRUTURA, ELETRICA, EXTERNO };
+
+describe('catálogo', () => {
+  it('tem pelo menos 30 itens novos em cada ambiente', () => { for (const [k, l] of Object.entries(NEW)) expect(l.length, k).toBeGreaterThanOrEqual(30); });
+  it('não repete tipo nem nome', () => {
+    for (const l of [CATALOG.map((c) => c.type), CATALOG.map((c) => `${c.group}: ${c.name}`)]) expect(l.filter((v, i) => l.indexOf(v) !== i)).toEqual([]);
+    for (const c of CATALOG) expect(GROUPS).toContain(c.group);
+  });
+  it('desenha cada item dentro da medida, no tamanho normal e em outros', () => {
+    const bad: string[] = [];
+    for (const c of Object.values(NEW).flat()) for (const k of [1, 0.7, 1.6]) {
+      const i = { ...newItem(c.type, 0, 0), id: 'x', w: c.w * k, d: c.d * k, h: c.h * k }, l = partsOf(i);
+      if (l.length < Math.min(2, partsOf({ ...i, w: c.w, d: c.d, h: c.h }).length)) bad.push(`${c.type} vazio`);
+      for (const p of l) {
+        if (![p.x, p.y, p.z, p.w, p.d, p.h].every(Number.isFinite)) bad.push(`${c.type} número`);
+        else if (p.w <= 0 || p.d <= 0 || p.h <= 0) bad.push(`${c.type} ×${k} peça sem tamanho ${JSON.stringify(p)}`);
+        else if (k === 1 && (Math.abs(p.x) > i.w * 0.9 + 25 || Math.abs(p.y) > i.d * 0.9 + 45 || p.z + p.h > i.h * 1.3 + 30 + (/rampa/i.test(c.type) ? 100 : 0))) bad.push(`${c.type} ×${k} peça fora ${JSON.stringify(p)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+  it('tem as coleções pedidas', () => {
+    const n = (r: RegExp) => CATALOG.filter((c) => r.test(c.name)).length;
+    expect(n(/cristaleira/i)).toBeGreaterThanOrEqual(8);
+    expect(n(/estante/i)).toBeGreaterThanOrEqual(10);
+    expect(n(/lareira/i)).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe('portas e janelas', () => {
+  it('tem pelo menos 30 modelos de cada, sem repetir', () => {
+    expect(STYLES.filter((s) => s.group === 'Portas').length).toBeGreaterThanOrEqual(30);
+    expect(STYLES.filter((s) => s.group === 'Janelas').length).toBeGreaterThanOrEqual(30);
+    const keys = STYLES.map(styleKey), names = STYLES.map((s) => s.name);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(names.filter((v, i) => names.indexOf(v) !== i)).toEqual([]);
+  });
+  it('coloca o modelo com a medida dele e o desenha por inteiro', () => {
+    for (const s of STYLES) {
+      const o = { ...newOpening(s.kind, 'w', 0.5, styleKey(s)), id: 'o' };
+      expect(styleOf(o)).toBe(s);
+      expect(openingName(o)).toBe(s.name);
+      expect([o.width, o.height, o.sill]).toEqual([s.width, s.height, s.sill]);
+      for (const k of [1, 0.6, 1.8]) for (const l of s.leaves(o.width * k, o.height, 15)) for (const p of l.parts ?? []) expect([p.x, p.y, p.z, p.w, p.d, p.h].every(Number.isFinite) && p.w > 0 && p.h > 0 && p.d > 0, `${s.id} ×${k} ${JSON.stringify(p)}`).toBe(true);
+      expect(s.plan(o.width, 7.5).length, s.id).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('cobogó', () => {
+  it('preenche a parede com peças inteiras perto da medida pedida', () => {
+    for (const model of Object.keys(COBOGOS)) {
+      const g = cobogoGrid(400, 260, { model, size: 25 });
+      expect(g.nx * g.w).toBeCloseTo(400);
+      expect(g.nz * g.h).toBeCloseTo(260);
+      expect(cobogoPath(model)).toMatch(/^M.+Z$/s);
+    }
+    expect(cobogoGrid(400, 260, { model: 'quadrado', size: 25 }).nx).toBe(16);
+  });
+});
+
+describe('poço canadense', () => {
+  const line = (v: Partial<Line> = {}): Line => ({ id: 'l', kind: 'canadense', pts: [{ x: 0, y: 0 }, { x: 3000, y: 0 }], color: '#000', w: 20, h: 200, ...v });
+  it('esfria o ar sem passar da temperatura do solo', () => {
+    const e = earthTube(line());
+    expect(e.out).toBeLessThan(34);
+    expect(e.out).toBeGreaterThanOrEqual(e.soil);
+    expect(e.total).toBeGreaterThan(30);
+  });
+  it('tubo mais comprido esfria mais; mais tubos levam mais ar', () => {
+    expect(earthTube(line({ pts: [{ x: 0, y: 0 }, { x: 6000, y: 0 }] })).out).toBeLessThan(earthTube(line()).out);
+    expect(earthTube(line({ tubes: 2 })).flow).toBeCloseTo(earthTube(line()).flow * 2);
+  });
+  it('avisa quando o tubo é curto', () => expect(tubeNotes(line({ pts: [{ x: 0, y: 0 }, { x: 300, y: 0 }] })).length).toBeGreaterThan(0));
+});
