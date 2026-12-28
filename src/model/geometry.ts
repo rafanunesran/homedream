@@ -1,6 +1,8 @@
 import type { Floor, Opening, Pt, Wall } from './types';
 import { uid } from './types';
 
+/** Espessura da laje entre os andares, em cm. */
+export const SLAB = 15;
 export const sub = (a: Pt, b: Pt): Pt => ({ x: a.x - b.x, y: a.y - b.y });
 export const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 export const lerp = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });

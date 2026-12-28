@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { Floor, Pt } from '../model/types';
 import { roomFaces, wallShape } from '../model/geometry';
 import { AREAS, FLOORS, itemDef } from '../model/catalog';
+import { ventAt } from '../model/earthTube';
 import { meters, sqm } from '../ui/format';
 import { ItemSymbol, soften } from './ItemSymbol';
 import { AreaShape, DimShape, LabelShape, LineShape, WallHatch, wallLook } from './layers2D';
@@ -26,7 +27,7 @@ export function PlanSheet({ floor, scale }: { floor: Floor; scale: number | null
       {floor.walls.map((k) => <polygon key={k.id} points={pts(wallShape(k, floor.walls).poly)} fill={k.hidden ? 'none' : k.glass || k.cobogo ? '#bcdbe6' : theme.ink} stroke={k.hidden ? theme.quiet : 'none'} strokeDasharray="8 6" {...(k.state ? wallLook(k.state, theme) : {})} />)}
       {floor.walls.map((k) => k.cobogo && !k.hidden && <CobogoMarks key={k.id} w={k} color={theme.ink} />)}
       {floor.openings.map((o) => { const k = floor.walls.find((q) => q.id === o.wallId); return k && <OpeningSymbol key={o.id} o={o} wall={k} on={false} theme={theme} />; })}
-      {floor.lines?.map((l) => <LineShape key={l.id} l={l} theme={theme} px={px} />)}
+      {floor.lines?.map((l) => <LineShape key={l.id} l={l} theme={theme} px={px} vent={l.kind === 'canadense' ? ventAt(l, faces) : null} />)}
       {faces.map(({ room, face }) => <g key={room.id} textAnchor="middle" fill={theme.ink} stroke="#fff" strokeWidth={3 * px} paintOrder="stroke"><text x={room.x} y={room.y} fontSize={12 * px} fontWeight={700}>{room.name}</text><text x={room.x} y={room.y + 14 * px} fontSize={11 * px}>{sqm(face.area)}</text></g>)}
       {floor.dims?.map((d) => <DimShape key={d.id} d={d} theme={theme} px={px} />)}
       {floor.labels?.map((l) => <LabelShape key={l.id} l={l} theme={theme} px={px} />)}

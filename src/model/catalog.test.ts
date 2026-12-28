@@ -10,10 +10,12 @@ import { ESTRUTURA } from './catalog/estrutura';
 import { ELETRICA } from './catalog/eletrica';
 import { EXTERNO } from './catalog/externo';
 import { COBOGOS, cobogoGrid, cobogoPath } from './cobogo';
-import { earthTube, tubeNotes } from './earthTube';
+import { earthTube, tubeHeights, tubeNotes } from './earthTube';
 import { openingName, STYLES, styleKey, styleOf } from './openings';
-import { newItem, newOpening } from './templates';
+import { newItem, newOpening, sampleHouse } from './templates';
 import type { Line } from './types';
+import { inFace, roomFaces, SLAB } from './geometry';
+import { roofFaces } from './roof';
 
 const NEW = { SALA, QUARTO, COZINHA, BANHEIRO, SERVICO, DECORACAO, ESTRUTURA, ELETRICA, EXTERNO };
 
@@ -89,4 +91,19 @@ describe('poço canadense', () => {
     expect(earthTube(line({ tubes: 2 })).flow).toBeCloseTo(earthTube(line()).flow * 2);
   });
   it('avisa quando o tubo é curto', () => expect(tubeNotes(line({ pts: [{ x: 0, y: 0 }, { x: 300, y: 0 }] })).length).toBeGreaterThan(0));
+  it('leva a saída e a captação para acima do telhado do último andar, mesmo desenhadas no térreo', () => {
+    const p = sampleHouse('x'), low = p.floors[0];
+    p.floors = [low, { ...low, id: 'cima', height: 300, lines: [], roof: { kind: 'duas', pitch: 30, over: 50, color: '#a55', turn: false } }];
+    const l = line({ pts: [{ x: 2500, y: 200 }, { x: 540, y: 600 }] }), t = tubeHeights(p, low, l);
+    const under = low.height + SLAB + 300;
+    expect(t.intake).toBeNull();
+    expect(t.vent!.from).toBe(low.height);
+    expect(t.vent!.to).toBeGreaterThan(under + 50);
+    expect(roomFaces(low).some((r) => inFace(t.vent!.at, r.face) && inFace(l.pts[1], r.face))).toBe(true);
+    const ridge = under + roofFaces(p.floors[1], p.floors[1].roof!).rise;
+    expect(tubeHeights(p, low, { ...l, high: true }).intake!).toBeGreaterThan(ridge);
+    expect(tubeHeights({ ...p, floors: [low] }, low, l).vent!.to).toBeLessThan(under);
+    expect(tubeHeights(p, low, { ...l, vent: null }).vent).toBeNull();
+    expect(tubeHeights({ ...p, base: 60 }, low, l).vent!.to).toBe(t.vent!.to + 60);
+  });
 });

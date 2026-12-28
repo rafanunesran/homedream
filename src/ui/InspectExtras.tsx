@@ -2,11 +2,11 @@ import { Bookmark, Grid3x3, AlignCenterHorizontal, AlignCenterVertical, AlignEnd
 import type { Area, AreaKind, Dim, Floor, Label, Line, LineKind, Note, Selection } from '../model/types';
 import { uid } from '../model/types';
 import { AREAS, ITEM_COLORS, LINES } from '../model/catalog';
-import { earthTube, TUBE, tubeNotes } from '../model/earthTube';
+import { earthTube, TUBE, tubeHeights, ventAt, tubeNotes } from '../model/earthTube';
 import { align, distribute, type Align } from '../model/arrange';
-import { dist, signedArea } from '../model/geometry';
-import { editFloor, editItems, hasLook, pasteLook, select } from '../store';
-import { Check, Fold, ImageButton, NumField, Select, Swatches } from './fields';
+import { dist, roomFaces, signedArea } from '../model/geometry';
+import { useEditor, editFloor, editItems, hasLook, pasteLook, select } from '../store';
+import { Check, Fold, ImageButton, NumField, Segment, Select, Swatches } from './fields';
 import { saveSet } from './sets';
 import { show } from './dialog';
 import { meters, sqm } from './format';
@@ -74,8 +74,12 @@ export function ExtraFields({ floor, sel }: { floor: Floor; sel: NonNullable<Sel
   if (line) {
     const total = line.pts.slice(1).reduce((s, p, i) => s + dist(p, line.pts[i]), 0);
     if (line.kind === 'canadense') {
-      const e = earthTube(line), set = (v: Partial<Line>) => put<Line>('lines', v);
+      const project = useEditor.getState().project!, t = tubeHeights(project, floor, line), e = earthTube(line), set = (v: Partial<Line>) => put<Line>('lines', v);
       return <>
+        <Segment label="Entrada de ar" value={line.high ? 'alto' : 'chao'} options={{ chao: 'Perto do chão', alto: 'Acima do telhado' }} onChange={(k) => set({ high: k === 'alto' || undefined })} />
+        <p className="quiet wide">{t.intake ? `O duto sobe ${meters(t.intake)} e passa do telhado do último andar.` : 'O usual: ar mais fresco, na sombra, a uns 1,4 m do chão ou mais.'}</p>
+        <Check label="Saída de ar quente pelo telhado" value={!!t.vent} onChange={(v) => set({ vent: !v ? null : ventAt({ ...line, vent: undefined }, roomFaces(floor)) ? undefined : line.pts.at(-1) })} />
+        {t.vent && <p className="quiet wide">Sai do teto deste andar e termina a {meters(t.vent.to)} do chão, acima do telhado do último andar. Arraste o círculo na planta para mudar de lugar.</p>}
         <NumField label="Diâmetro do tubo" min={5} max={60} value={line.w} onChange={(w) => set({ w })} />
         <NumField label="Profundidade" unit="m" min={50} max={600} value={line.h} onChange={(h) => set({ h })} />
         <NumField label="Tubos lado a lado" unit="un" min={1} max={8} value={line.tubes ?? 1} onChange={(v) => set({ tubes: Math.round(v) })} />
