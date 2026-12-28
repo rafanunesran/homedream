@@ -62,7 +62,7 @@ export const around = (n: number, r: number, f: (x: number, y: number, k: number
 
 export const WOOD = '#a9794f', DARK = '#33383d', METAL = '#b9c0c5', WHITE = '#f3f3f0', STONE = '#4a4d50', GLASS = '#bcdbe6', LEAF = '#4f7f4a', LEAF2 = '#639757', MIRROR = '#c9dbe3', BLACK = '#26292c', WATER = '#4fb0c6', CREAM = '#f2e2b8', DIRT = '#5b4636', BRICK = '#a9573f';
 
-export const legs = (w: number, d: number, h: number, t: number, c: string, m = 4): Part[] =>
+export const legs = (w: number, d: number, h: number, t: number, c = 'c', m = 4): Part[] =>
   [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => box(i * (w / 2 - t / 2 - m), j * (d / 2 - t / 2 - m), 0, t, t, h, c));
 
 export const sofa = (seats: number): Build => (w, d, h) => {

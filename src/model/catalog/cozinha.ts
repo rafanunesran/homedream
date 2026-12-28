@@ -1,4 +1,4 @@
-import { around, ball, box, cabinet, chair, cup, cyl, doorsFront, glassDoors, into, legs, rep, rim, shade, shelves, shift, table, tap, tilted, tubeX, tubeY, BLACK, BRICK, DARK, GLASS, LEAF, LEAF2, METAL, STONE, WHITE, WOOD, type Build, type Part } from './parts';
+import { ball, box, cabinet, chair, cup, cyl, doorsFront, glassDoors, into, legs, rep, rim, shade, shelves, shift, table, tap, tilted, tubeX, tubeY, BLACK, BRICK, DARK, GLASS, LEAF, LEAF2, METAL, STONE, WHITE, WOOD, type Build, type Part } from './parts';
 
 const i = into('Cozinha');
 const base = (n: number, top = STONE): Build => (w, d, h) => [box(0, -2, 0, w, d - 8, 10, DARK), ...shift(cabinet(n)(w, d - 3, h - 14), 0, -1.5, 10), box(0, 0, h - 4, w, d, 4, top)];
@@ -65,6 +65,6 @@ export const COZINHA = [
   i('mesaCopa', 'Mesa pequena com 2 cadeiras', 70, 170, 76, WHITE, (w, d, h) => [...table(4, 5)(w, 70, h), ...shift(chair(42, 42, 86), 0, -d / 2 + 22), ...chair(42, 42, 86).map((p) => ({ ...p, x: -p.x, y: d / 2 - 22 - p.y }))], { tags: 'copa' }),
   i('hortinha', 'Hortinha de cozinha', 60, 16, 28, WOOD, (w, d, h) => [box(0, 0, 0, w, d, 3), ...rep(4, (k) => { const x = -w / 2 + 8 + k * ((w - 16) / 3); return [cup(x, 0, 3, 12, 11, WHITE), ball(x, 0, 12, 13, h - 13, k % 2 ? LEAF : LEAF2)]; })], { elev: 90, tags: 'temperos plantas' }),
   i('galaoAgua', 'Bebedouro de galão', 32, 34, 130, WHITE, (w, d, h) => [box(0, 0, 0, w, d, h - 38), box(0, d / 2, h - 62, w - 8, 1.5, 16, DARK), ...[-1, 1].map((k) => box(k * 5, d / 2 + 2, h - 50, 3, 5, 4, k > 0 ? '#c33a32' : '#2f5d9b')), cup(0, 0, h - 38, 25, 8, GLASS), cyl(0, 0, h - 30, 26, 30, '#a8cfe0')], { tags: 'água' }),
-  i('pratosParede', 'Pendente de cozinha industrial', 40, 40, 90, '#26292c', (w, _d, h) => [cyl(0, 0, h - 3, 10, 3), cyl(0, 0, 26, 1.5, h - 29), shade(0, 0, 0, w, 24), cyl(0, 0, 23, 8, 5, METAL), ball(0, 0, -2, 12, 12, '#f7f2e2')], { round: true, light: true, elev: 170, tags: 'luminária' }),
-  i('tabuaAzulejo', 'Tábuas de corte', 40, 12, 36, WOOD, (w, d, h) => [tilted(box(-6, 0, 0, w * 0.6, 2, h), -6), tilted(box(8, 4, 0, w * 0.56, 2, h * 0.76, '#d3b48a'), -6), cyl(-6, d / 2 - 2, h * 0.86, 2, 0.5, DARK)], { elev: 90 }),
+  i('pendenteCozinha', 'Pendente de cozinha industrial', 40, 40, 90, '#26292c', (w, _d, h) => [cyl(0, 0, h - 3, 10, 3), cyl(0, 0, 26, 1.5, h - 29), shade(0, 0, 0, w, 24), cyl(0, 0, 23, 8, 5, METAL), ball(0, 0, -2, 12, 12, '#f7f2e2')], { round: true, light: true, elev: 170, tags: 'luminária' }),
+  i('tabuasCorte', 'Tábuas de corte', 40, 12, 36, WOOD, (w, d, h) => [tilted(box(-6, 0, 0, w * 0.6, 2, h), -6), tilted(box(8, 4, 0, w * 0.56, 2, h * 0.76, '#d3b48a'), -6), cyl(-6, d / 2 - 2, h * 0.86, 2, 0.5, DARK)], { elev: 90 }),
 ];

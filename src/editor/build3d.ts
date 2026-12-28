@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Area, Floor, FloorMaterial, Item, Line, Opening, Pt, Room, Sun, Wall, WallMaterial } from '../model/types';
 import { inFace, inside, onBody, project as onto, unit, wallLen, wallShape, type Face } from '../model/geometry';
-import { AREAS, itemDef, partsOf } from '../model/catalog';
+import { AREAS, itemDef, partsOf, type Part } from '../model/catalog';
 import { roofFaces } from '../model/roof';
 import { corners } from '../model/arrange';
 import { floorCanvas, TILE_CM, wallCanvas } from '../model/textures';
@@ -75,8 +75,14 @@ const WEDGE = (() => {
   const s = new THREE.Shape([new THREE.Vector2(-0.5, -0.5), new THREE.Vector2(0.5, -0.5), new THREE.Vector2(0.5, 0.5)]);
   return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(Math.PI / 2);
 })();
-const GEO = { caixa: BOX, cilindro: CYL, esfera: BALL, cone: CONE, rampa: WEDGE };
+const GEO: Record<Part['s'], THREE.BufferGeometry> = {
+  caixa: BOX, cilindro: CYL, esfera: BALL, cone: CONE, rampa: WEDGE,
+  cupula: new THREE.CylinderGeometry(0.34, 0.5, 1, 28), taca: new THREE.CylinderGeometry(0.5, 0.33, 1, 28),
+  tuboX: CYL.clone().rotateZ(Math.PI / 2), tuboY: CYL.clone().rotateX(Math.PI / 2),
+};
 const GLASS = '#bcdbe6';
+/** Cores que só aparecem em lâmpada, vela e fogo. */
+const BRIGHT = new Set(['#f7f2e2', '#f2e2b8', '#f7e6b8', '#e08a3c', '#f0cd5a']);
 
 function part(g: THREE.Group, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
   const k = new THREE.Mesh(geo, m);
@@ -128,10 +134,12 @@ export function buildItem(i: Item, lit: boolean) {
     });
   }
   const glow = !!def.light && lit && !i.off;
-  for (const p of partsOf(i)) {
-    const c = partColor(i, p.c), shade = glow && (p.c === 'c' || p.c === '#f7f2e2');
+  const parts = partsOf(i), lamp = parts.some((p) => BRIGHT.has(p.c));
+  for (const p of parts) {
+    const c = partColor(i, p.c), shade = glow && (lamp ? BRIGHT.has(p.c) : p.c === 'c');
     const k = part(g, GEO[p.s], mat(c, shade ? 'luz' : p.c === GLASS && p.h > 40 ? 'vidro' : 'liso'), p.x, p.z, p.y, p.w, p.h, p.d);
-    if (p.r) k.rotation.y = (-p.r * Math.PI) / 180;
+    // Primeiro inclina, depois gira no piso.
+    k.rotation.set(((p.tilt ?? 0) * Math.PI) / 180, (-(p.r ?? 0) * Math.PI) / 180, 0, 'YXZ');
     if (shade) k.castShadow = false;
   }
   if (i.img && i.type === 'quadro') {
