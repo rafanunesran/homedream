@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, Columns2, Fullscreen, Layers, Menu, MousePointer2, Plus, Redo2, Shapes, Sofa, Square, Undo2 } from 'lucide-react';
+import { ArrowLeft, Columns2, Eye, Fullscreen, Menu, MousePointer2, Plus, Redo2, Shapes, Sofa, Square, Undo2 } from 'lucide-react';
 import { Plan2D } from '../editor/Plan2D';
 import { setLook, useLook } from '../editor/look';
 import { AREAS, LINES } from '../model/catalog';
@@ -100,8 +100,8 @@ export function Editor() {
         {!hint && !busy && <FloorSwitch onNew={() => setNewFloor(true)} />}
         {hint && <p className="tip">{hint}<button onClick={() => setTool('mover')}>Concluir</button></p>}
         {empty && <div className="starter"><p>A planta está vazia.</p><button className="btn main" onClick={() => setTool('comodo')}><Square size={18} />Desenhar um cômodo</button><button className="btn" onClick={() => toggle('mais')}><Plus size={18} />Usar uma forma pronta ou uma foto</button></div>}
-        {view === '2d' && !panel && <div className="fit"><button className="btn icon" aria-label="Exibir: camadas e estilo" onClick={() => toggle('exibir')}><Layers size={19} /></button>
-          <button className="btn icon" aria-label="Enquadrar a planta" onClick={() => dispatchEvent(new Event('homedream:enquadrar'))}><Fullscreen size={19} /></button></div>}
+        {view === '2d' && !panel && <div className="fit strip"><button aria-label="Exibir: camadas e estilo" onClick={() => toggle('exibir')}><Eye size={19} />Exibir</button>
+          <button aria-label="Enquadrar a planta" onClick={() => dispatchEvent(new Event('homedream:enquadrar'))}><Fullscreen size={19} />Enquadrar</button></div>}
       </div>
       {panel === 'catalogo' && <Catalog />}
       {panel === 'menu' && <MenuPanel onNewFloor={() => setNewFloor(true)} />}

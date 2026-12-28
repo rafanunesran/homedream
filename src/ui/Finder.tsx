@@ -1,0 +1,70 @@
+import { Search } from 'lucide-react';
+import { setLook } from '../editor/look';
+import type { AreaKind, LineKind } from '../model/types';
+import { AREAS, LINES } from '../model/catalog';
+import { setTool, useEditor, type Panel, type Tool } from '../store';
+import { preset } from './Catalog';
+import { flash, show, type Open } from './dialog';
+
+const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Abre o painel e leva até o grupo ou campo com este nome. */
+function reveal(panel: Panel, title: string) {
+  useEditor.setState({ panel, selection: null, tool: 'mover', ...(panel === 'cena' ? { view: '3d' as const } : panel === 'exibir' ? { view: '2d' as const } : {}) });
+  let tries = 0;
+  const look = () => {
+    const box = document.querySelector('.panel.menu > .fields');
+    const hit = [...(box?.querySelectorAll('summary, h3, .btn, .check, .field > span:first-child') ?? [])].find((e) => e.textContent!.startsWith(title));
+    // O 3D pode demorar a abrir na primeira vez.
+    if (!hit) { if (tries++ < 40) setTimeout(look, 50); return; }
+    for (let d = hit.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+    const spot = hit.closest<HTMLElement>('details, .field, .check, .btn, h3')!;
+    spot.scrollIntoView({ block: 'start' });
+    spot.classList.add('here');
+    setTimeout(() => spot.classList.remove('here'), 2500);
+  };
+  setTimeout(look, 30);
+}
+
+interface Entry { name: string; where: string; words?: string; run: () => void }
+const tool = (name: string, t: Tool, words = '', more = {}): Entry => ({ name, where: 'Ferramenta', words, run: () => { useEditor.setState({ view: '2d', panel: null, ...more }); setTool(t); } });
+const open = (name: string, k: Open, words = ''): Entry => ({ name, where: 'Planejar', words, run: () => { useEditor.setState({ panel: null }); show(k); } });
+const at = (name: string, panel: Panel, title: string, words = ''): Entry => ({ name, where: { menu: 'Menu do projeto', cena: 'Cena 3D', exibir: 'Exibir', mais: 'Mais' }[panel as string] ?? '', words, run: () => reveal(panel, title) });
+/** Funções que dependem de algo escolhido na planta: explica onde tocar. */
+const tip = (name: string, what: string, words = ''): Entry => ({ name, where: 'Como fazer', words, run: () => { useEditor.setState({ view: '2d', panel: null, selection: null }); setTool('mover'); flash(what); } });
+
+const ENTRIES: Entry[] = [
+  tool('Desenhar cômodo', 'comodo', 'quarto sala novo'), tool('Desenhar parede', 'parede'), tool('Escolher vários móveis', 'varios', 'selecionar alinhar agrupar'),
+  tool('Trena', 'trena', 'medir distancia'), tool('Cota', 'cota', 'medida fixa'), tool('Texto na planta', 'texto', 'escrever'), tool('Nota', 'nota', 'lembrete anotar'),
+  ...(Object.keys(AREAS) as AreaKind[]).map((k) => tool(AREAS[k].name, 'area', 'area externa quintal terreno', { areaKind: k })),
+  ...(Object.keys(LINES) as LineKind[]).map((k) => tool(LINES[k].name, 'linha', 'muro cerca linha', { lineKind: k })),
+  open('Cozinha planejada', 'cozinha', 'armario modulo bancada'), open('Conferir planta', 'conferir', 'erros problemas acessibilidade'), open('Lista e custos', 'custos', 'orcamento preco material quanto custa'),
+  open('Lista de objetos', 'objetos', 'esconder travar achar'), open('Tarefas da obra', 'tarefas', 'cronograma prazo reforma'), open('Quadro de ideias', 'quadro', 'referencia inspiracao cores'),
+  open('Link para compartilhar', 'link', 'enviar whatsapp mandar'), open('Versões', 'versoes', 'historico voltar antiga backup'), open('Relatório em PDF', 'relatorio', 'imprimir impressao'), open('Galeria de fotos', 'galeria', 'video imagens'), open('Conta', 'conta', 'entrar login nuvem google'),
+  at('Cômodo pronto', 'mais', 'Cômodo pronto', 'forma l t u redondo hexagono'), at('Mobiliar o andar', 'mais', 'Mobiliar e decorar', 'moveis automatico estilo decorar'), at('Meus conjuntos', 'mais', 'Meus conjuntos', 'guardar moveis'),
+  at('Desenhar por cima de foto, PDF ou DXF', 'mais', 'Desenhar por cima', 'fundo imagem planta escaneada importar autocad'), at('Girar ou espelhar o andar', 'mais', 'Girar ou espelhar', 'virar inverter'),
+  at('Andares', 'menu', 'Andares', 'piso segundo sobrado'), at('Subsolo', 'menu', 'Subsolo', 'porao garagem'), at('Pé-direito e cor de fora', 'menu', 'Ajustar', 'altura parede fachada pintura copiar andar excluir'), at('Altura da casa acima do terreno', 'menu', 'Altura da casa'),
+  at('Telhado', 'menu', 'Telhado', 'aguas laje claraboia janela solar chamine beiral platibanda'), at('Baixar arquivos', 'menu', 'Baixar arquivos', 'png svg dxf cad copia exportar imagem salvar'),
+  at('Estilo do desenho', 'exibir', 'Estilo do desenho', 'preto branco tecnico colorido'), at('Mostrar ou esconder camadas', 'exibir', 'Mostrar', 'grade medidas nomes norte eletrica hidraulica'), at('Metros ou pés', 'exibir', 'Medidas em', 'unidade'), at('Espessura das paredes novas', 'exibir', 'Espessura'), at('Travar paredes ou móveis', 'exibir', 'Travar', 'bloquear prender'), at('Encaixar na grade', 'exibir', 'Encaixar', 'ima alinhar'),
+  at('Sol, hora do dia e nuvens', 'cena', 'Sol e luz', 'noite luz mes norte ceu terreno sombra luminaria'), at('Vistas retas, corte e raio X', 'cena', 'Como ver a casa', 'fachada frente cima maquete cortar paredes baixas'), at('Câmeras salvas', 'cena', 'Câmeras salvas', 'vista guardar'),
+  at('Foto realista, 360° e vídeo', 'cena', 'Fotos e vídeo', 'render filme gravar panorama'), at('Baixar em 3D', 'cena', 'Baixar em 3D', 'glb obj stl impressao'),
+  { name: 'Passear pela casa', where: 'Cena 3D', words: 'andar caminhar dentro primeira pessoa', run: () => { useEditor.setState({ view: '3d', panel: null, selection: null, tool: 'mover' }); setLook({ walking: true, flat: null }); } },
+  tip('Pintar paredes ou pôr revestimento', 'Toque no meio de um cômodo e abra os ajustes dele. A cor e o revestimento ficam lá.', 'cor tinta azulejo papel de parede rodape'), tip('Trocar o piso', 'Toque no meio de um cômodo e abra os ajustes dele. O piso está logo depois das medidas.', 'chao madeira ceramica porcelanato teto'),
+  tip('Forro, sanca e vigas', 'Toque no meio de um cômodo, abra os ajustes e procure “Forro”.', 'gesso teto spots led'), tip('Parede curva, meia parede ou de vidro', 'Toque em uma parede, abra os ajustes e procure “Altura e forma”.', 'mureta divisoria arredondada'),
+  tip('Parede de cobogó', 'Toque em uma parede, abra os ajustes e procure “Parede de cobogó”.', 'elemento vazado'), tip('Demolir ou marcar parede nova', 'Toque em uma parede e abra os ajustes: “Na reforma” fica no começo.', 'reforma estrutural'), tip('Ver a parede de frente', 'Toque em uma parede, abra os ajustes e toque em “Ver a parede de frente”.', 'elevacao'),
+  tip('Trocar, girar ou duplicar um móvel', 'Toque no móvel. Girar e duplicar ficam na barra, e “Trocar” fica nos ajustes.', 'substituir copiar rotacionar'),
+];
+
+/** Busca por qualquer função do app, com as palavras que a pessoa usaria. */
+export function Finder({ q, setQ }: { q: string; setQ: (q: string) => void }) {
+  const words = plain(q).split(/\s+/).filter((w, _, l) => w.length > 2 || l.length === 1).map((w) => (w.length > 4 ? w.replace(/s$/, '') : w));
+  const rank = (e: Entry) => (plain(e.name).startsWith(words[0] ?? '') ? 0 : words.every((w) => plain(e.name).includes(w)) ? 1 : 2);
+  const found = q.trim() ? ENTRIES.filter((e) => { const s = plain(`${e.name} ${e.words}`); return words.every((w) => s.includes(w)); }).sort((a, b) => rank(a) - rank(b)).slice(0, 12) : [];
+  return <>
+    <label className="finder wide"><Search size={17} /><input type="search" aria-label="Buscar função" placeholder="Buscar função: telhado, foto" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+    {q.trim() && <ul className="found wide">
+      {found.map((e) => <li key={e.where + e.name}><button onClick={() => { setQ(''); e.run(); }}>{e.name}<small>{e.where}</small></button></li>)}
+      <li><button onClick={() => { preset.q = q.trim(); useEditor.setState({ panel: 'catalogo', selection: null, replacing: null }); }}>{`Procurar “${q.trim()}” nos móveis e portas`}<small>Itens</small></button></li>
+    </ul>}
+  </>;
+}

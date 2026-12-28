@@ -11,7 +11,7 @@ const MAX = 1800, LIMIT = 380_000;
 export async function dxfBackdrop(file: File): Promise<Base> {
   const d = readDxf(await file.text()), w = d.x1 - d.x0, h = d.y1 - d.y0, k = MAX / Math.max(w, h, 1), m = 10;
   const { cv, g } = canvas(w * k + 2 * m, h * k + 2 * m);
-  g.strokeStyle = '#1b2733'; g.lineWidth = 2.6;
+  g.strokeStyle = '#1d3a30'; g.lineWidth = 2.6;
   g.beginPath();
   for (const l of d.lines) l.forEach((p: Pt, i) => { const x = (p.x - d.x0) * k + m, y = (p.y - d.y0) * k + m; if (i) g.lineTo(x, y); else g.moveTo(x, y); });
   g.stroke();

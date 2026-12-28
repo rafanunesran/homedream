@@ -22,8 +22,8 @@ export function MiniMap() {
     <svg className="minimap" viewBox={`${x0 - m} ${y0 - m} ${w + 2 * m} ${h + 2 * m}`} role="img" aria-label="Mapa do andar. Toque para ir a um ponto."
       onClick={(e) => { const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse()); stage.scene?.jump(free({ x: q.x, y: q.y })); }}>
       {faces.map(({ room, face }) => <polygon key={room.id} points={face.poly.map((q) => `${q.x},${q.y}`).join(' ')} fill="#fff" />)}
-      {floor.walls.filter((k) => !k.hidden && k.state !== 'demolir').map((k) => <polygon key={k.id} points={wallShape(k, floor.walls).poly.map((q) => `${q.x},${q.y}`).join(' ')} fill="#1b2733" stroke="#1b2733" strokeWidth={u} />)}
-      {me && <g transform={`translate(${me.x} ${me.y}) rotate(${(-me.yaw * 180) / Math.PI}) scale(${u})`}><path d="M0 0L-11 -20A23 23 0 0 1 11 -20Z" fill="#1f4fbf" opacity={0.28} /><circle r={5} fill="#1f4fbf" stroke="#fff" strokeWidth={1.6} /></g>}
+      {floor.walls.filter((k) => !k.hidden && k.state !== 'demolir').map((k) => <polygon key={k.id} points={wallShape(k, floor.walls).poly.map((q) => `${q.x},${q.y}`).join(' ')} fill="#1d3a30" stroke="#1d3a30" strokeWidth={u} />)}
+      {me && <g transform={`translate(${me.x} ${me.y}) rotate(${(-me.yaw * 180) / Math.PI}) scale(${u})`}><path d="M0 0L-11 -20A23 23 0 0 1 11 -20Z" fill="#c8481a" opacity={0.28} /><circle r={5} fill="#c8481a" stroke="#fff" strokeWidth={1.6} /></g>}
     </svg>
   );
 }

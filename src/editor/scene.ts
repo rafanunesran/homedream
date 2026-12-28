@@ -36,7 +36,7 @@ export class HouseScene {
   private levels: Level[] = [];
   private active = '';
   private selected: string | null = null;
-  private outline = new THREE.Box3Helper(new THREE.Box3(), new THREE.Color('#1f4fbf'));
+  private outline = new THREE.Box3Helper(new THREE.Box3(), new THREE.Color('#c8481a'));
   private frame = 0;
   private walking = false;
   private yaw = 0;

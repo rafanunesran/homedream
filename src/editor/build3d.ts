@@ -206,7 +206,7 @@ class Quads {
   }
 }
 
-const TRIM = '#f7f6f2', CUT = '#59646e';
+const TRIM = '#f7f6f2', CUT = '#3f574c';
 
 /** Placa em pé: contorno em (largura, altura), com ou sem furos, centrada em y. */
 function plate(pts: XY[], holes: XY[][], y: number, d: number, m: THREE.Material) {

@@ -69,11 +69,14 @@ const ALL_OPENINGS = [
   ...STYLES.map((s) => ({ kind: s.kind, style: styleKey(s) as string | undefined, name: s.name, tab: s.group as Tab, tags: s.tags ?? '' })),
 ];
 
+/** Busca que já vem preenchida quando a pessoa chega pela busca de funções. */
+export const preset = { q: '' };
 export function Catalog() {
   const replacing = useEditor((s) => s.replacing);
   const floor = useFloor();
   const [group, setGroup] = useState<Tab>(() => { const i = floor.items.find((k) => k.id === replacing); return i ? itemDef(i.type).group : 'Portas'; });
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => preset.q);
+  useEffect(() => { preset.q = ''; }, []);
   const [stars, setStars] = useState(() => loadList('favoritos'));
   const file = useRef<HTMLInputElement>(null);
   const view = useEditor((s) => s.view);

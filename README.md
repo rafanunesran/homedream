@@ -20,7 +20,7 @@ npm run build    # confere tipos e gera dist/
 | `src/editor` | Planta 2D (`Plan2D`), cena 3D (`scene`) e símbolo dos móveis |
 | `src/ui` | Telas, painéis e exportação |
 | `src/storage` | Gravação no aparelho (`local`), Firebase (`cloud`) e a sincronização entre os dois (`sync`) |
-| `src/style.css` | Cores e fonte, definidas em `:root` |
+| `src/style.css` | Identidade visual (cores, fontes e cantos), definida em `:root` |
 
 Um móvel novo é uma entrada no arquivo do ambiente dele em `src/model/catalog/`: as mesmas peças viram o símbolo da planta e o modelo 3D.
 Os cômodos não são desenhados à parte: o app acha os contornos fechados pelas paredes e guarda só nome, piso e cor.
@@ -39,6 +39,13 @@ Um andar novo nasce das paredes do andar de baixo (`src/model/newFloor.ts`): con
 - Fundo em PDF e DXF: `src/ui/planFile.ts` e `src/model/dxfIn.ts`. O leitor de PDF (pdf.js) só é baixado quando alguém abre um PDF.
 - Realidade aumentada: `ar()` em `scene.ts`, por WebXR. O botão só aparece em aparelhos compatíveis.
 - Fotos, versões e modelos GLB ficam no IndexedDB do aparelho (`src/storage/blobs.ts`). O link compartilhado leva a planta comprimida no próprio endereço (`share.ts`), sem servidor.
+
+- Busca de funções: `src/ui/Finder.tsx`. Função nova entra na lista `ENTRIES`, com as palavras que a pessoa usaria.
+- Botão Voltar do celular: `src/ui/back.ts`. Cada camada aberta (janela, painel, 3D, projeto) vale uma entrada no histórico.
+
+## Identidade visual
+
+Inspirada no modelo de site de imóveis do Lovable: papel cru, verde de fachada, fios finos, cantos retos, títulos em Instrument Serif e o resto em Instrument Sans. Verde é da interface e das linhas de apoio; o laranja (`--mark`) aparece só no que está sendo mexido. As cores da planta ficam em `src/editor/theme.ts`, porque também vão para as imagens baixadas.
 
 Campos novos do modelo são sempre opcionais, para os projetos antigos continuarem abrindo.
 
