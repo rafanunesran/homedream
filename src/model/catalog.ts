@@ -1,116 +1,19 @@
 import type { AreaKind, FloorMaterial, Item, LineKind, OpeningKind, WallMaterial } from './types';
+import { ball, bed, box, chair, counter, cyl, dining, doorsFront, drawers, legs, place, sofa, DARK, GLASS, LEAF, METAL, STONE, WHITE, WOOD, type CatalogItem, type Part } from './catalog/parts';
+import { SALA } from './catalog/sala';
+import { QUARTO } from './catalog/quarto';
+import { COZINHA } from './catalog/cozinha';
+import { BANHEIRO } from './catalog/banheiro';
+import { SERVICO } from './catalog/servico';
+import { DECORACAO } from './catalog/decoracao';
+import { ESTRUTURA } from './catalog/estrutura';
+import { ELETRICA } from './catalog/eletrica';
+import { EXTERNO } from './catalog/externo';
 
-/** Peça de um móvel. x/y é o centro (fundo do móvel em -y), z é a base. Cor 'c' = cor escolhida pelo usuário. */
-export interface Part {
-  s: 'caixa' | 'cilindro' | 'esfera' | 'cone' | 'rampa';
-  x: number; y: number; z: number;
-  w: number; d: number; h: number;
-  c: string;
-  /** Giro da peça em torno do próprio centro, em graus. */
-  r?: number;
-}
+export type { CatalogItem, Part } from './catalog/parts';
 
-type Build = (w: number, d: number, h: number) => Part[];
-
-export interface CatalogItem {
-  type: string;
-  name: string;
-  group: Group;
-  w: number; d: number; h: number;
-  elev?: number;
-  color: string;
-  /** Encosta na parede ao arrastar. */
-  wall?: boolean;
-  /** Fica por baixo dos outros na planta. */
-  under?: boolean;
-  /** Desenhado como círculo: o fundo achata a forma. */
-  round?: boolean;
-  /** Emite luz à noite. */
-  light?: boolean;
-  /** Abre a laje do andar de cima. */
-  stairs?: boolean;
-  /** Símbolo técnico: vai para a camada de elétrica e hidráulica. */
-  tech?: string;
-  build: Build;
-}
-
-export const GROUPS = ['Portas', 'Sala', 'Quarto', 'Cozinha', 'Banheiro', 'Serviço', 'Decoração', 'Estrutura', 'Elétrica', 'Externo'] as const;
+export const GROUPS = ['Portas', 'Janelas', 'Sala', 'Quarto', 'Cozinha', 'Banheiro', 'Serviço', 'Decoração', 'Estrutura', 'Elétrica', 'Externo'] as const;
 export type Group = (typeof GROUPS)[number];
-
-const box = (x: number, y: number, z: number, w: number, d: number, h: number, c = 'c'): Part => ({ s: 'caixa', x, y, z, w, d, h, c });
-const cyl = (x: number, y: number, z: number, w: number, h: number, c = 'c', d = w): Part => ({ s: 'cilindro', x, y, z, w, d, h, c });
-const ball = (x: number, y: number, z: number, w: number, h: number, c = 'c', d = w): Part => ({ s: 'esfera', x, y, z, w, d, h, c });
-
-const WOOD = '#a9794f', DARK = '#33383d', METAL = '#b9c0c5', WHITE = '#f3f3f0', STONE = '#4a4d50', GLASS = '#bcdbe6', LEAF = '#4f7f4a';
-
-const legs = (w: number, d: number, h: number, t: number, c: string, m = 4): Part[] =>
-  [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => box(i * (w / 2 - t / 2 - m), j * (d / 2 - t / 2 - m), 0, t, t, h, c));
-
-const sofa = (seats: number): Build => (w, d, h) => {
-  const arm = Math.min(18, w * 0.12), back = d * 0.24, sw = (w - 2 * arm) / seats;
-  return [
-    box(0, 0, 6, w, d, h * 0.3),
-    box(0, -d / 2 + back / 2, 6, w, back, h - 6),
-    box(-w / 2 + arm / 2, 0, 6, arm, d, h * 0.62), box(w / 2 - arm / 2, 0, 6, arm, d, h * 0.62),
-    ...Array.from({ length: seats }, (_, i) => box(-w / 2 + arm + sw * (i + 0.5), back / 2, 6 + h * 0.3, sw - 2, d - back - 2, h * 0.17)),
-    ...Array.from({ length: seats }, (_, i) => box(-w / 2 + arm + sw * (i + 0.5), -d / 2 + back + 5, 6 + h * 0.45, sw - 5, 11, h * 0.4)),
-  ];
-};
-
-const bed = (pillows: number): Build => (w, d, h) => {
-  const pw = (w - 14) / pillows;
-  return [
-    box(0, -d / 2 + 3, 0, w, 6, h, WOOD),
-    box(0, 3, 0, w, d - 6, h * 0.28, WOOD),
-    box(0, 3, h * 0.28, w - 4, d - 10, h * 0.24, WHITE),
-    box(0, d * 0.13, h * 0.3, w, d * 0.72, h * 0.25),
-    ...Array.from({ length: pillows }, (_, i) => box(-w / 2 + 7 + pw * (i + 0.5), -d / 2 + 30, h * 0.52, pw - 6, 38, 11, '#ffffff')),
-  ];
-};
-
-const chair: Build = (w, d, h) => [
-  ...legs(w, d, h * 0.48, 4, WOOD, 1),
-  box(0, 0, h * 0.48, w, d, 5),
-  box(0, -d / 2 + 2, h * 0.53, w, 4, h * 0.47),
-];
-
-const place = (parts: Part[], x: number, y: number, turn: 0 | 90 | 180 | 270): Part[] => parts.map((p) => {
-  const [c, s] = { 0: [1, 0], 90: [0, 1], 180: [-1, 0], 270: [0, -1] }[turn];
-  const side = turn === 90 || turn === 270;
-  return { ...p, x: x + p.x * c - p.y * s, y: y + p.x * s + p.y * c, w: side ? p.d : p.w, d: side ? p.w : p.d };
-});
-
-const dining = (perSide: number, ends: boolean): Build => (w, d, h) => {
-  const tw = ends ? w - 60 : w, td = d - 70;
-  const seat = chair(44, 44, 88);
-  const spots = Array.from({ length: perSide }, (_, i) => -tw / 2 + (tw / perSide) * (i + 0.5));
-  return [
-    ...legs(tw, td, h - 4, 7, WOOD), box(0, 0, h - 4, tw, td, 4),
-    ...spots.flatMap((x) => [...place(seat, x, -d / 2 + 24, 0), ...place(seat, x, d / 2 - 24, 180)]),
-    ...(ends ? [...place(seat, -w / 2 + 24, 0, 270), ...place(seat, w / 2 - 24, 0, 90)] : []),
-  ];
-};
-
-const doorsFront = (w: number, d: number, z: number, h: number, n: number, knob = METAL): Part[] =>
-  Array.from({ length: n }, (_, i) => {
-    const dw = w / n, x = -w / 2 + dw * (i + 0.5);
-    return [box(x, d / 2, z + 1, dw - 1.5, 2, h - 2), box(x + (i % 2 ? -1 : 1) * (dw / 2 - 5), d / 2 + 2, z + h / 2 - 8, 1.5, 2, 16, knob)];
-  }).flat();
-
-const drawers = (n: number): Build => (w, d, h) => [
-  box(0, -1, 0, w, d - 2, h),
-  ...Array.from({ length: n }, (_, i) => [
-    box(0, d / 2 - 1, 3 + ((h - 5) / n) * i, w - 4, 2, (h - 5) / n - 2),
-    box(0, d / 2 + 0.5, 3 + ((h - 5) / n) * (i + 0.5), Math.min(20, w * 0.3), 2, 1.5, METAL),
-  ]).flat(),
-];
-
-const counter = (sink: boolean): Build => (w, d, h) => [
-  box(0, -2, 0, w - 2, d - 8, 10, DARK), box(0, -1, 10, w, d - 4, h - 14),
-  ...doorsFront(w, d - 5, 12, h - 18, Math.max(1, Math.round(w / 45))),
-  box(0, 0, h - 4, w, d, 4, STONE),
-  ...(sink ? [box(0, 2, h - 0.5, Math.min(50, w * 0.6), d * 0.6, 1, METAL), cyl(0, -d / 2 + 9, h, 3, 24, METAL), box(0, -d / 2 + 16, h + 22, 2.5, 16, 2.5, METAL)] : []),
-];
 
 export const CATALOG: CatalogItem[] = [
   { type: 'sofa3', name: 'Sofá de 3 lugares', group: 'Sala', w: 210, d: 90, h: 80, color: '#7d94a8', wall: true, build: sofa(3) },
@@ -263,6 +166,8 @@ export const CATALOG: CatalogItem[] = [
   { type: 'moto', name: 'Moto', group: 'Externo', w: 75, d: 200, h: 110, color: '#1f2224', build: (w, d, h) => [box(0, -d * 0.34, 0, 14, 60, 60, '#1d1f21'), box(0, d * 0.34, 0, 14, 60, 60, '#1d1f21'), box(0, 0, 35, 30, d * 0.6, 40), box(0, d * 0.12, 75, 26, 70, 8, DARK), box(0, -d * 0.25, h - 14, w, 5, 5, METAL)] },
   { type: 'bicicleta', name: 'Bicicleta', group: 'Externo', w: 60, d: 170, h: 100, color: '#8e2f35', build: (w, d, h) => [box(0, -d * 0.3, 0, 4, 64, 64, DARK), box(0, d * 0.3, 0, 4, 64, 64, DARK), box(0, 0, 45, 5, d * 0.6, 6), box(0, d * 0.12, h - 14, 14, 26, 6, DARK), box(0, -d * 0.24, h - 6, w, 4, 4, METAL)] },
   { type: 'casinhaPet', name: 'Casinha de cachorro', group: 'Externo', w: 80, d: 90, h: 80, color: '#c9a77f', build: (w, d, h) => [box(0, 0, 0, w, d, h * 0.65), { ...box(0, 0, h * 0.65, w + 10, d + 10, h * 0.35, '#8e2f35'), s: 'cone' }, box(0, d / 2, 0, w * 0.4, 1.5, h * 0.45, DARK)] },
+
+  ...SALA, ...QUARTO, ...COZINHA, ...BANHEIRO, ...SERVICO, ...DECORACAO, ...ESTRUTURA, ...ELETRICA, ...EXTERNO,
 ];
 
 const byType = new Map(CATALOG.map((c) => [c.type, c]));
