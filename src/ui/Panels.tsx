@@ -14,6 +14,7 @@ import { useAccount } from '../storage/sync';
 import { addBasement, copyFloor, editFloor, editProject, editQuiet, moveFloor, removeFloor, select, setPrefs, setTool, showFloor, useEditor, useFloor, usePrefs } from '../store';
 import { STATUS } from './Account';
 import { PdfPick } from './Extras';
+import { Finder } from './Finder';
 import { dropSet, loadSets, placeSet, renameSet } from './sets';
 import { flash, show } from './dialog';
 import { Check, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
@@ -106,22 +107,29 @@ export function MorePanel() {
   const { tool, view } = useEditor();
   const floor = useFloor();
   const go = (t: typeof tool, more = {}) => { useEditor.setState({ view: '2d', ...more }); setTool(t); };
-  const [seed, setSeed] = useState(1);
+  const [seed, setSeed] = useState(1), [q, setQ] = useState('');
   const ask = (k: Parameters<typeof show>[0]) => { close(); show(k); };
   return <Shell title="Mais ferramentas">
-    <div className="toolgrid wide">
+    <Finder q={q} setQ={setQ} />
+    {!q.trim() && <>
+    <h3>Medir e anotar</h3>
+    <div className="toolgrid five wide">
       <Tool icon={BoxSelect} on={tool === 'varios'} onClick={() => go('varios')}>Escolher vários</Tool>
       <Tool icon={Ruler} onClick={() => go('trena')}>Trena</Tool>
       <Tool icon={Scaling} onClick={() => go('cota')}>Cota</Tool>
       <Tool icon={Type} onClick={() => go('texto')}>Texto</Tool>
       <Tool icon={MapPin} onClick={() => go('nota')}>Nota</Tool>
-      <Tool icon={Receipt} onClick={() => ask('custos')}>Lista e custos</Tool>
+    </div>
+    <h3>Planejar a casa</h3>
+    <div className="toolgrid wide">
       <Tool icon={Utensils} onClick={() => ask('cozinha')}>Cozinha planejada</Tool>
       <Tool icon={TriangleAlert} onClick={() => ask('conferir')}>Conferir planta</Tool>
+      <Tool icon={Receipt} onClick={() => ask('custos')}>Lista e custos</Tool>
       <Tool icon={LayoutList} onClick={() => ask('objetos')}>Lista de objetos</Tool>
       <Tool icon={ListChecks} onClick={() => ask('tarefas')}>Tarefas da obra</Tool>
       <Tool icon={Lightbulb} onClick={() => ask('quadro')}>Quadro de ideias</Tool>
     </div>
+    <h3>Montar e transformar</h3>
     <Shapes />
     <Fold title="Área externa e lajes">
       <div className="tags wide">{(Object.keys(AREAS) as AreaKind[]).map((k) => <button key={k} className="btn" onClick={() => go('area', { areaKind: k })}><i style={{ background: AREAS[k].color }} />{AREAS[k].name}</button>)}</div>
@@ -141,6 +149,7 @@ export function MorePanel() {
       <button className="btn" onClick={() => editFloor((f) => { const b = floorBounds(f); transformFloor(f, 'espelhar', { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }); syncRooms(f); })}><FlipHorizontal2 size={17} />Espelhar</button>
     </Fold>
     {view === '3d' && <p className="quiet wide">Estas ferramentas abrem a planta 2D.</p>}
+    </>}
   </Shell>;
 }
 
@@ -284,6 +293,21 @@ export function MenuPanel({ onNewFloor }: { onNewFloor: () => void }) {
   return <Shell title="Projeto">
     <label className="field wide"><span>Nome</span><input value={project.name} maxLength={60} onChange={(e) => editProject((p) => { p.name = e.target.value; })} /></label>
     <p className="quiet wide">{STATUS[status]}{problem ? `. ${problem}` : ''}</p>
+    <h3>Guardar e compartilhar</h3>
+    <button className="btn" onClick={() => show('link')}><LinkIcon size={17} />Link</button>
+    <button className="btn" onClick={() => show('versoes')}><History size={17} />Versões</button>
+    <button className="btn" onClick={() => show('relatorio')}><Printer size={17} />Relatório PDF</button>
+    <button className="btn" onClick={() => show('custos')}><Receipt size={17} />Lista e custos</button>
+    <button className="btn" onClick={() => show('galeria')}><Images size={17} />Galeria</button>
+    <button className="btn" onClick={() => show('conta')}><UserRound size={17} />Conta</button>
+    <Fold title="Baixar arquivos">
+      {view === '2d' ? <>
+        <button className="btn" onClick={async () => { const i = await planImage(b); if (i) download(i, `${name}-planta.png`); }}><Download size={17} />Imagem PNG</button>
+        <button className="btn" onClick={() => { const s = planSvg(b); if (s) download(new Blob([s.text], { type: 'image/svg+xml' }), `${name}-planta.svg`); }}><Download size={17} />Desenho SVG</button>
+      </> : <p className="quiet wide">Para baixar a imagem da planta, abra o 2D.</p>}
+      <button className="btn" onClick={() => download(new Blob([dxf(floor)], { type: 'image/vnd.dxf' }), `${name}-${fileName(floor.name)}.dxf`)}><Download size={17} />CAD (DXF)</button>
+      <button className="btn" onClick={() => exportProject(project)}><FileJson size={17} />Cópia do projeto</button>
+    </Fold>
     <h3>Andares</h3>
     <div className="floors wide">
       {[...project.floors].reverse().map((f) => <button key={f.id} className="btn" aria-pressed={f.id === floor.id} onClick={() => showFloor(f.id)}>{f.name}</button>)}
@@ -311,21 +335,6 @@ export function MenuPanel({ onNewFloor }: { onNewFloor: () => void }) {
         <RoofExtras roof={roof} box={floorBounds(top)} set={(extras) => setRoof({ extras: extras.length ? extras : undefined })} />
         <p className="quiet wide">O telhado cobre o último andar e aparece no 3D.</p>
       </>}
-    </Fold>
-    <h3>Guardar e compartilhar</h3>
-    <button className="btn" onClick={() => show('link')}><LinkIcon size={17} />Link</button>
-    <button className="btn" onClick={() => show('versoes')}><History size={17} />Versões</button>
-    <button className="btn" onClick={() => show('relatorio')}><Printer size={17} />Relatório PDF</button>
-    <button className="btn" onClick={() => show('custos')}><Receipt size={17} />Lista e custos</button>
-    <button className="btn" onClick={() => show('galeria')}><Images size={17} />Galeria</button>
-    <button className="btn" onClick={() => show('conta')}><UserRound size={17} />Conta</button>
-    <Fold title="Baixar arquivos">
-      {view === '2d' ? <>
-        <button className="btn" onClick={async () => { const i = await planImage(b); if (i) download(i, `${name}-planta.png`); }}><Download size={17} />Imagem PNG</button>
-        <button className="btn" onClick={() => { const s = planSvg(b); if (s) download(new Blob([s.text], { type: 'image/svg+xml' }), `${name}-planta.svg`); }}><Download size={17} />Desenho SVG</button>
-      </> : <p className="quiet wide">Para baixar a imagem da planta, abra o 2D.</p>}
-      <button className="btn" onClick={() => download(new Blob([dxf(floor)], { type: 'image/vnd.dxf' }), `${name}-${fileName(floor.name)}.dxf`)}><Download size={17} />CAD (DXF)</button>
-      <button className="btn" onClick={() => exportProject(project)}><FileJson size={17} />Cópia do projeto</button>
     </Fold>
     {document.fullscreenEnabled && <button className="btn wide" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}><Fullscreen size={17} />Tela cheia</button>}
     <button className="btn wide desk" onClick={() => show('atalhos')}><Keyboard size={17} />Atalhos do teclado</button>

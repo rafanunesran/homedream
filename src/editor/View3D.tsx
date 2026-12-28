@@ -61,19 +61,19 @@ export default function View3D() {
       {walking && !job && <p className="tip">Toque no chão para andar e arraste para olhar</p>}
       {walking && !job && <MiniMap />}
       {job && <div className="job" role="status"><p>{job.name}</p><progress value={job.at} /><small>Deixe esta tela aberta até terminar.</small></div>}
-      {!panel && !job && <div className="float3d">
+      {!panel && !job && <div className="float3d"><div className="strip">
         {walking
-          ? <button className="btn" onClick={() => setLook({ walking: false })}><LogOut size={18} />Sair do passeio</button>
+          ? <button onClick={() => setLook({ walking: false })}><LogOut size={19} />Sair do passeio</button>
           : <>
             {roofed && look.walls === 'cheias'
-              ? <button className="btn" aria-pressed={look.roof} aria-label="Mostrar telhado" onClick={() => setLook({ roof: !look.roof })}><PanelTop size={18} />Telhado</button>
-              : <button className="btn" aria-label="Baixar paredes" aria-pressed={look.walls === 'baixas'} onClick={() => setLook({ walls: look.walls === 'baixas' ? 'cheias' : 'baixas', flat: null })}><PanelBottomClose size={18} />Paredes</button>}
-            <button className="btn" onClick={() => { select(null); setLook({ walking: true, flat: null }); }}><Footprints size={18} />Passear</button>
-            <button className="btn icon" aria-label="Enquadrar a casa" onClick={() => { setLook({ flat: null }); stage.scene?.home(); }}><Home size={18} /></button>
+              ? <button aria-pressed={look.roof} aria-label="Mostrar telhado" onClick={() => setLook({ roof: !look.roof })}><PanelTop size={19} />Telhado</button>
+              : <button aria-label="Baixar paredes" aria-pressed={look.walls === 'baixas'} onClick={() => setLook({ walls: look.walls === 'baixas' ? 'cheias' : 'baixas', flat: null })}><PanelBottomClose size={19} />Paredes</button>}
+            <button onClick={() => { select(null); setLook({ walking: true, flat: null }); }}><Footprints size={19} />Passear</button>
+            <button aria-label="Enquadrar a casa" onClick={() => { setLook({ flat: null }); stage.scene?.home(); }}><Home size={19} />Enquadrar</button>
           </>}
-        <button className="btn icon" aria-label="Luz, câmeras e fotos" onClick={() => useEditor.setState({ panel: 'cena', selection: null })}><SunMedium size={18} /></button>
-        <button className="btn icon" aria-label="Tirar foto" onClick={() => void shoot('tela')}><Camera size={18} /></button>
-      </div>}
+        <button aria-label="Luz, câmeras e fotos" onClick={() => useEditor.setState({ panel: 'cena', selection: null })}><SunMedium size={19} />Luz e cena</button>
+        <button aria-label="Tirar foto" onClick={() => void shoot('tela')}><Camera size={19} />Foto</button>
+      </div></div>}
     </div>
   );
 }

@@ -24,15 +24,15 @@ function Front({ run, look, sel, index, onPick }: { run: Run; look: KitchenLook;
   const u = (i: { x: number; y: number }) => { const d = { x: (run.side.b.x - run.side.a.x) / L, y: (run.side.b.y - run.side.a.y) / L }; return (i.x - run.side.a.x) * d.x + (i.y - run.side.a.y) * d.y; };
   return (
     <svg className="elevation" viewBox={`-8 ${-H - 6} ${L + 16} ${H + f * 2.2 + 6}`} role="img" aria-label="Armários vistos de frente">
-      <rect x={0} y={-H} width={L} height={H} fill="#f4f1ea" stroke="#1b2733" strokeWidth={1.5} />
-      {run.side.windows.map(([a, b], i) => <rect key={`w${i}`} x={a} y={-look.highZ - 65} width={b - a} height={110} fill="#cfe5ee" stroke="#1b2733" />)}
-      {run.side.doors.map(([a, b], i) => <rect key={`d${i}`} x={a} y={-210} width={b - a} height={210} fill="#d8c6ae" stroke="#1b2733" />)}
-      {items.map((i) => <g key={i.id} transform={`translate(${u(i)} ${-i.elev})`}>{partsOf(i).sort((a, b) => a.y + a.d / 2 - b.y - b.d / 2).map((p, n) => <rect key={n} x={p.x - p.w / 2} y={-p.z - p.h} width={p.w} height={p.h} fill={partColor(i, p.c)} stroke="#40505e" strokeWidth={0.6} />)}</g>)}
+      <rect x={0} y={-H} width={L} height={H} fill="#f4f1ea" stroke="#1d3a30" strokeWidth={1.5} />
+      {run.side.windows.map(([a, b], i) => <rect key={`w${i}`} x={a} y={-look.highZ - 65} width={b - a} height={110} fill="#cfe5ee" stroke="#1d3a30" />)}
+      {run.side.doors.map(([a, b], i) => <rect key={`d${i}`} x={a} y={-210} width={b - a} height={210} fill="#d8c6ae" stroke="#1d3a30" />)}
+      {items.map((i) => <g key={i.id} transform={`translate(${u(i)} ${-i.elev})`}>{partsOf(i).sort((a, b) => a.y + a.d / 2 - b.y - b.d / 2).map((p, n) => <rect key={n} x={p.x - p.w / 2} y={-p.z - p.h} width={p.w} height={p.h} fill={partColor(i, p.c)} stroke="#4a5a52" strokeWidth={0.6} />)}</g>)}
       {cells.map(({ row, i, c, x }) => {
         const tall = row === 'low' && (c.kind === 'geladeira' || c.kind === 'torre'), on = sel?.run === index && sel.row === row && sel.i === i, z = row === 'low' ? 0 : look.highZ, h = tall ? look.highZ + look.highH : row === 'low' ? look.topH : look.highH;
         return <g key={`${row}${i}`} role="button" tabIndex={0} aria-label={`${MODS[c.kind].name}, ${Math.round(c.w)} cm`} aria-pressed={on} onClick={() => onPick({ run: index, row, i })} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick({ run: index, row, i }); } }}>
-          <rect x={x} y={-z - h} width={c.w} height={h} fill={on ? '#1f4fbf' : c.kind === 'vao' ? '#ffffff' : 'transparent'} fillOpacity={on ? 0.22 : c.kind === 'vao' ? 0.25 : 0} stroke={on ? '#1f4fbf' : c.kind === 'vao' ? '#93a4b2' : 'none'} strokeWidth={on ? 3 : 1} strokeDasharray={c.kind === 'vao' && !on ? '5 4' : undefined} />
-          {row === 'low' && c.w > f * 1.9 && <text x={x + c.w / 2} y={f * 1.3} textAnchor="middle" fontSize={f} fontWeight={600} fill="#1b2733">{Math.round(c.w)}</text>}
+          <rect x={x} y={-z - h} width={c.w} height={h} fill={on ? '#c8481a' : c.kind === 'vao' ? '#ffffff' : 'transparent'} fillOpacity={on ? 0.22 : c.kind === 'vao' ? 0.25 : 0} stroke={on ? '#c8481a' : c.kind === 'vao' ? '#93a4b2' : 'none'} strokeWidth={on ? 3 : 1} strokeDasharray={c.kind === 'vao' && !on ? '5 4' : undefined} />
+          {row === 'low' && c.w > f * 1.9 && <text x={x + c.w / 2} y={f * 1.3} textAnchor="middle" fontSize={f} fontWeight={600} fill="#1d3a30">{Math.round(c.w)}</text>}
         </g>;
       })}
     </svg>
@@ -43,10 +43,10 @@ function Front({ run, look, sel, index, onPick }: { run: Run; look: KitchenLook;
 function Walls({ floor, face, sides, on, onPick }: { floor: Floor; face: { poly: { x: number; y: number }[] }; sides: Side[]; on: Side[]; onPick: (i: number) => void }) {
   const xs = face.poly.map((p) => p.x), ys = face.poly.map((p) => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, m = Math.max(w, h) * 0.06;
   return <svg className="kwalls" viewBox={`${x0 - m} ${y0 - m} ${w + 2 * m} ${h + 2 * m}`} role="group" aria-label="Escolha a parede">
-    <polygon points={face.poly.map((p) => `${p.x},${p.y}`).join(' ')} fill="#fff" stroke="#1b2733" strokeWidth={m / 3} />
+    <polygon points={face.poly.map((p) => `${p.x},${p.y}`).join(' ')} fill="#fff" stroke="#1d3a30" strokeWidth={m / 3} />
     {sides.map((s, i) => <g key={i} role="button" tabIndex={0} aria-label={`Parede de ${meters(s.length)}`} aria-pressed={on.includes(s)} onClick={() => onPick(i)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(i); } }}>
       <path d={`M${s.a.x} ${s.a.y}L${s.b.x} ${s.b.y}`} stroke="transparent" strokeWidth={m * 2.6} />
-      <path d={`M${s.a.x} ${s.a.y}L${s.b.x} ${s.b.y}`} stroke={on.some((k) => k.a === s.a && k.b === s.b) ? '#1f4fbf' : '#b9c6d0'} strokeWidth={m * 0.8} />
+      <path d={`M${s.a.x} ${s.a.y}L${s.b.x} ${s.b.y}`} stroke={on.some((k) => k.a === s.a && k.b === s.b) ? '#c8481a' : '#b9c0b0'} strokeWidth={m * 0.8} />
       {s.doors.map(([a, b], k) => { const d = { x: (s.b.x - s.a.x) / s.length, y: (s.b.y - s.a.y) / s.length }; return <path key={k} d={`M${s.a.x + d.x * a} ${s.a.y + d.y * a}L${s.a.x + d.x * b} ${s.a.y + d.y * b}`} stroke="#d8a878" strokeWidth={m * 0.8} />; })}</g>)}
     <title>{floor.name}</title>
   </svg>;

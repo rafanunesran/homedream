@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ImagePlus } from 'lucide-react';
 import { calc, isFeet } from './format';
 import { readImage } from './images';
-import { flash } from './dialog';
+import { flash, useLayers } from './dialog';
 
 /**
  * Campo numérico. Aplica ao sair ou com Enter, aceita vírgula e contas (3,5+0,15).
@@ -86,14 +86,19 @@ export function ImageButton({ label, max, limit, onPick }: { label: string; max:
 }
 
 export function Dialog({ title, onClose, children, big }: { title: string; onClose: () => void; children: ReactNode; big?: boolean }) {
+  const box = useRef<HTMLDivElement>(null), close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
     addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
-  }, [onClose]);
+    useLayers.setState((s) => ({ n: s.n + 1 }));
+    // Leva o leitor de tela e o teclado para dentro da janela.
+    if (!box.current!.contains(document.activeElement)) box.current!.focus({ preventScroll: true });
+    return () => { removeEventListener('keydown', k); useLayers.setState((s) => ({ n: s.n - 1 })); };
+  }, []);
   return (
     <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={`dialog ${big ? 'large' : ''}`} role="dialog" aria-modal="true" aria-label={title}><h2>{title}</h2>{children}</div>
+      <div ref={box} tabIndex={-1} className={`dialog ${big ? 'large' : ''}`} role="dialog" aria-modal="true" aria-label={title}><h2>{title}</h2>{children}</div>
     </div>
   );
 }

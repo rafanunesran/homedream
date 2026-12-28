@@ -36,7 +36,7 @@ export function Repeat({ onClose }: { onClose: () => void }) {
   const all = [...items, ...made], reach = all.map((i) => Math.hypot(i.w, i.d) / 2), x0 = Math.min(...all.map((i, k) => i.x - reach[k])), x1 = Math.max(...all.map((i, k) => i.x + reach[k])), y0 = Math.min(...all.map((i, k) => i.y - reach[k])), y1 = Math.max(...all.map((i, k) => i.y + reach[k]));
   if (!one) return null;
   return <Dialog title="Repetir" onClose={onClose}>
-    <svg className="preview" viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} aria-hidden="true">{all.map((i) => <rect key={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`} x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} fill={ids.includes(i.id) ? '#1f4fbf' : '#c9d3da'} stroke="#1b2733" strokeWidth={(x1 - x0) / 300} />)}</svg>
+    <svg className="preview" viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} aria-hidden="true">{all.map((i) => <rect key={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`} x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} fill={ids.includes(i.id) ? '#c8481a' : '#cfd3c5'} stroke="#1d3a30" strokeWidth={(x1 - x0) / 300} />)}</svg>
     <Segment label="Como" value={kind} options={{ fila: 'Em fila', roda: 'Em volta de um ponto' }} onChange={setKind} />
     <div className="fields flat">
       <NumField label={kind === 'fila' ? 'Quantos por fila' : 'Quantos ao todo'} unit="un" min={kind === 'fila' ? 1 : 2} max={40} value={n} onChange={setN} />
@@ -122,16 +122,16 @@ export function Board({ onClose }: { onClose: () => void }) {
       place.push({ p: k, x: gap + c * (w + gap), y: heads[c], h, img }); heads[c] += h + gap;
     }
     const cv = document.createElement('canvas'), H = Math.max(...heads) + 110, g = cv.getContext('2d')!;
-    cv.width = W; cv.height = H; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#1b2733'; g.font = '700 52px Arial'; g.fillText(p.name, gap, 82);
+    cv.width = W; cv.height = H; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#1d3a30'; g.font = '700 52px Arial'; g.fillText(p.name, gap, 82);
     for (const k of place) {
       if (k.img) { g.drawImage(k.img, k.x, k.y, w, k.h); continue; }
       g.fillStyle = k.p.color ?? '#fdf3d9'; g.fillRect(k.x, k.y, w, k.h);
       if (!k.p.text) continue;
-      g.fillStyle = '#1b2733'; g.font = '30px Arial';
+      g.fillStyle = '#1d3a30'; g.font = '30px Arial';
       let row = '', y = k.y + 50;
       for (const word of [...k.p.text.split(/\s+/), '']) { if (!word || g.measureText(`${row} ${word}`).width > w - 40) { g.fillText(row, k.x + 20, y); y += 38; row = word; } else row = row ? `${row} ${word}` : word; }
     }
-    palette.forEach((c, i) => { g.fillStyle = c; g.fillRect(gap + i * 90, H - 90, 80, 64); g.strokeStyle = '#ccd6dd'; g.strokeRect(gap + i * 90, H - 90, 80, 64); });
+    palette.forEach((c, i) => { g.fillStyle = c; g.fillRect(gap + i * 90, H - 90, 80, 64); g.strokeStyle = '#c9ccbf'; g.strokeRect(gap + i * 90, H - 90, 80, 64); });
     cv.toBlob((b) => (b ? download(b, `${fileName(p.name)}-ideias.png`) : flash('Não consegui gerar a imagem.')), 'image/png');
   };
   return <Dialog title="Quadro de ideias" big onClose={onClose}>

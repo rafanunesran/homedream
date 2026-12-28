@@ -24,7 +24,7 @@ export function Thumb({ project, full }: { project: Project; full?: boolean }) {
     <svg className="thumb" viewBox={`${b.x0 - m} ${b.y0 - m} ${b.x1 - b.x0 + 2 * m} ${b.y1 - b.y0 + 2 * m}`} aria-hidden="true">
       {faces.map(({ room, face }) => <polygon key={room.id} points={face.poly.map((p) => `${p.x},${p.y}`).join(' ')} fill={FLOORS[room.floor].color} opacity={0.6} />)}
       {full && f.items.map((i) => <ItemSymbol key={i.id} item={i} />)}
-      {f.walls.map((w) => <polygon key={w.id} points={wallShape(w, f.walls).poly.map((p) => `${p.x},${p.y}`).join(' ')} fill="#1b2733" stroke="#1b2733" strokeWidth={6} />)}
+      {f.walls.map((w) => <polygon key={w.id} points={wallShape(w, f.walls).poly.map((p) => `${p.x},${p.y}`).join(' ')} fill="#1d3a30" stroke="#1d3a30" strokeWidth={6} />)}
     </svg>
   );
 }
@@ -124,7 +124,7 @@ export function Projects() {
     <main className="home">
       <header>
         <h1>Meus projetos</h1>
-        <button className="btn" onClick={() => setOpen('conta')}><UserRound size={18} />{account ? account.name.split(/[ @]/)[0] : 'Entrar'}</button>
+        <button className="btn" onClick={() => setOpen('conta')}><UserRound size={18} /><span>{account ? account.name.split(/[ @]/)[0] : 'Entrar'}</span></button>
       </header>
       {(problem || note) && <p className="note" role="status">{note || problem}</p>}
       <datalist id="pastas">{folders.map((f) => <option key={f} value={f} />)}</datalist>

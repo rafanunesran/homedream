@@ -61,7 +61,7 @@ export function ExtraFields({ floor, sel }: { floor: Floor; sel: NonNullable<Sel
     <label className="field wide"><span>Texto</span><textarea rows={2} value={label.text} maxLength={200} placeholder="Escreva aqui" onChange={(e) => put<Label>('labels', { text: e.target.value })} /></label>
     <NumField label="Tamanho" min={8} max={200} value={label.size} onChange={(size) => put<Label>('labels', { size })} />
     <NumField label="Giro" unit="°" min={-360} max={360} value={label.rot} onChange={(rot) => put<Label>('labels', { rot })} />
-    <Swatches label="Cor" colors={['#1b2733', '#1f4fbf', '#b3372f', '#4f7f4a']} value={label.color} onChange={(color) => put<Label>('labels', { color })} />
+    <Swatches label="Cor" colors={['#1d3a30', '#2c684c', '#a8322a', '#4f7f4a']} value={label.color} onChange={(color) => put<Label>('labels', { color })} />
   </>;
   if (note) return <>
     <label className="field wide"><span>Anotação</span><textarea rows={3} value={note.text} maxLength={500} placeholder="Ex.: conferir a tomada desta parede" onChange={(e) => put<Note>('notes', { text: e.target.value })} /></label>

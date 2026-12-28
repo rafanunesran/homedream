@@ -24,8 +24,8 @@ export function BackdropLayer({ b }: { b: Backdrop }) {
 }
 
 /** Trama das paredes novas em uma reforma. */
-export const WallHatch = () => <pattern id="parede-nova" width={12} height={12} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width={12} height={12} fill="#fff" /><path d="M0 0V12" stroke="#1f4fbf" strokeWidth={8} /></pattern>;
-export const wallLook = (s: NonNullable<Wall['state']>, theme: Theme) => (s === 'nova' ? { fill: 'url(#parede-nova)', stroke: theme.mono ? theme.ink : '#1f4fbf', strokeWidth: 2 } : { fill: theme.room, stroke: theme.mono ? theme.ink : RED, strokeWidth: 2, strokeDasharray: '9 6' });
+export const WallHatch = () => <pattern id="parede-nova" width={12} height={12} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width={12} height={12} fill="#fff" /><path d="M0 0V12" stroke="#2c684c" strokeWidth={8} /></pattern>;
+export const wallLook = (s: NonNullable<Wall['state']>, theme: Theme) => (s === 'nova' ? { fill: 'url(#parede-nova)', stroke: theme.mono ? theme.ink : '#2c684c', strokeWidth: 2 } : { fill: theme.room, stroke: theme.mono ? theme.ink : RED, strokeWidth: 2, strokeDasharray: '9 6' });
 
 /** Desenho do forro na planta, tracejado como em um projeto. */
 export function SoffitMarks({ faces, theme }: { faces: { room: Room; face: Face }[]; theme: Theme }) {
@@ -53,7 +53,7 @@ export function AreaShape({ a, theme, on, px, names = true }: { a: Area; theme: 
       {a.kind === 'vao' && a.pts.length > 3 && <path d={`M${a.pts[0].x} ${a.pts[0].y}L${a.pts[2].x} ${a.pts[2].y}M${a.pts[1].x} ${a.pts[1].y}L${a.pts[3].x} ${a.pts[3].y}`} stroke={theme.quiet} strokeWidth={1} strokeDasharray="8 6" />}
       {a.kind === 'lote' && !!a.setback && (() => { const r = shrink(a.pts, a.setback); return r && <path d={pathD(r, true)} fill="none" stroke={theme.mono?.stroke ?? color} strokeWidth={2.5} strokeDasharray="8 8" opacity={0.8} />; })()}
       {a.dome && [0.12, 0.24].map((k) => { const b = shrink(a.pts, k * Math.min(Math.max(...a.pts.map((p) => p.x)) - Math.min(...a.pts.map((p) => p.x)), Math.max(...a.pts.map((p) => p.y)) - Math.min(...a.pts.map((p) => p.y)))); return b && <path key={k} d={pathD(b, true)} fill="none" stroke={theme.mono?.stroke ?? '#6d7b70'} strokeWidth={1.2} strokeLinejoin="round" />; })}
-      {on && <path data-aux d={d} fill={theme.blue} fillOpacity={0.14} stroke={theme.blue} strokeWidth={2 * px} />}
+      {on && <path data-aux d={d} fill={theme.mark} fillOpacity={0.14} stroke={theme.mark} strokeWidth={2 * px} />}
       {names && a.name && <text x={c.x} y={a.kind === 'lote' ? Math.min(...a.pts.map((p) => p.y)) + 16 * px : c.y} textAnchor="middle" fontSize={11.5 * px} fontWeight={600} fill={theme.ink} stroke={theme.room} strokeWidth={3 * px} paintOrder="stroke">{a.name} · {sqm(Math.abs(signedArea(a.pts)))}</text>}
     </g>
   );
@@ -61,7 +61,7 @@ export function AreaShape({ a, theme, on, px, names = true }: { a: Area; theme: 
 
 /** Poço canadense na planta: entrada de ar lá fora, tubo enterrado, caixa de condensado e ponto no cômodo. */
 function EarthTube({ l, theme, on, px }: { l: Line; theme: Theme; on?: boolean; px: number }) {
-  const color = theme.mono?.stroke ?? (on ? theme.blue : l.color), d = pathD(l.pts), a = l.pts[0], z = l.pts.at(-1)!, box = along(l.pts, 0.8), wide = Math.max(l.w * (l.tubes ?? 1), 10);
+  const color = theme.mono?.stroke ?? (on ? theme.mark : l.color), d = pathD(l.pts), a = l.pts[0], z = l.pts.at(-1)!, box = along(l.pts, 0.8), wide = Math.max(l.w * (l.tubes ?? 1), 10);
   const u = l.pts.length > 1 ? unit(l.pts.at(-2)!, z) : { x: 1, y: 0 }, turn = (Math.atan2(u.y, u.x) * 180) / Math.PI;
   const tag = (p: Pt, dy: number, s: string) => <text x={p.x} y={p.y + dy} textAnchor="middle" fontSize={11 * px} fontWeight={600} fill={color} stroke={theme.room} strokeWidth={3 * px} paintOrder="stroke">{s}</text>;
   return (
@@ -82,7 +82,7 @@ export function LineShape({ l, theme, on, px }: { l: Line; theme: Theme; on?: bo
   const color = theme.mono?.stroke ?? l.color, d = pathD(l.pts), solid = l.kind === 'muro' || l.kind === 'cercaViva';
   return (
     <g fill="none" strokeLinejoin={l.kind === 'cercaViva' ? 'round' : 'miter'} strokeLinecap={l.kind === 'cercaViva' ? 'round' : 'butt'}>
-      {on && <path data-aux d={d} stroke={theme.blue} strokeWidth={l.w + 8 * px} opacity={0.35} />}
+      {on && <path data-aux d={d} stroke={theme.mark} strokeWidth={l.w + 8 * px} opacity={0.35} />}
       <path d={d} stroke={color} strokeWidth={solid ? l.w : l.kind === 'linha' || l.kind === 'tracejada' || l.kind === 'seta' ? l.w : 2.5} strokeDasharray={l.kind === 'tracejada' ? '14 9' : undefined} />
       {l.kind === 'seta' && l.pts.length > 1 && (() => { const p = l.pts.at(-1)!, u = unit(l.pts.at(-2)!, p), s = 10 + l.w * 3; return <path d={`M${p.x + u.x * s * 0.4} ${p.y + u.y * s * 0.4}L${p.x - u.x * s - u.y * s * 0.5} ${p.y - u.y * s + u.x * s * 0.5}L${p.x - u.x * s + u.y * s * 0.5} ${p.y - u.y * s - u.x * s * 0.5}Z`} fill={color} />; })()}
       {(l.kind === 'cerca' || l.kind === 'guardaCorpo') && <path d={d} stroke={color} strokeWidth={9} strokeDasharray={l.kind === 'cerca' ? '3 27' : '4 86'} />}
@@ -95,7 +95,7 @@ export const dimEnds = (d: Dim) => {
   return { u, n, p: { x: d.a.x + n.x * d.off, y: d.a.y + n.y * d.off }, q: { x: d.b.x + n.x * d.off, y: d.b.y + n.y * d.off } };
 };
 export function DimShape({ d, theme, on, px, color }: { d: Dim; theme: Theme; on?: boolean; px: number; color?: string }) {
-  const { u, p, q } = dimEnds(d), col = on ? theme.blue : color ?? theme.quiet, m = lerp(p, q, 0.5);
+  const { u, p, q } = dimEnds(d), col = on ? theme.mark : color ?? theme.quiet, m = lerp(p, q, 0.5);
   let deg = (Math.atan2(u.y, u.x) * 180) / Math.PI;
   if (deg > 90.1 || deg <= -89.9) deg += 180;
   const tick = 5 * px;
@@ -112,7 +112,7 @@ export function LabelShape({ l, theme, on, px }: { l: Label; theme: Theme; on?: 
   const rows = (l.text || 'Texto').split('\n'), w = Math.max(...rows.map((r) => r.length)) * l.size * 0.56 + 12;
   return (
     <g transform={`translate(${l.x} ${l.y}) rotate(${l.rot})`}>
-      {on && <rect data-aux x={-w / 2} y={-l.size} width={w} height={rows.length * l.size * 1.2 + l.size * 0.4} fill={theme.blue} fillOpacity={0.12} stroke={theme.blue} strokeWidth={1.5 * px} />}
+      {on && <rect data-aux x={-w / 2} y={-l.size} width={w} height={rows.length * l.size * 1.2 + l.size * 0.4} fill={theme.mark} fillOpacity={0.12} stroke={theme.mark} strokeWidth={1.5 * px} />}
       {rows.map((r, i) => <text key={i} textAnchor="middle" y={i * l.size * 1.2} fontSize={l.size} fontWeight={600} fill={theme.mono ? theme.ink : l.color}>{r}</text>)}
     </g>
   );
@@ -122,8 +122,8 @@ export function LabelShape({ l, theme, on, px }: { l: Label; theme: Theme; on?: 
 export function NotePins({ floor, sel, px }: { floor: Floor; sel: Selection; px: number }) {
   return <g data-aux>{floor.notes?.map((n, i) => (
     <g key={n.id} transform={`translate(${n.x} ${n.y}) scale(${px})`} opacity={n.done ? 0.55 : 1}>
-      <path d="M0 0L-7 -10A13 13 0 1 1 7 -10Z" fill={n.done ? '#4f7f4a' : '#f2b632'} stroke={sel?.id === n.id ? RED : '#1b2733'} strokeWidth={sel?.id === n.id ? 3 : 1.4} />
-      <text y={-16} textAnchor="middle" fontSize={13} fontWeight={700} fill={n.done ? '#fff' : '#1b2733'}>{n.done ? '✓' : i + 1}</text>{n.img && <circle cx={11} cy={-31} r={5} fill="#1f4fbf" stroke="#fff" strokeWidth={1.4} />}
+      <path d="M0 0L-7 -10A13 13 0 1 1 7 -10Z" fill={n.done ? '#4f7f4a' : '#f2b632'} stroke={sel?.id === n.id ? RED : '#1d3a30'} strokeWidth={sel?.id === n.id ? 3 : 1.4} />
+      <text y={-16} textAnchor="middle" fontSize={13} fontWeight={700} fill={n.done ? '#fff' : '#1d3a30'}>{n.done ? '✓' : i + 1}</text>{n.img && <circle cx={11} cy={-31} r={5} fill="#2c684c" stroke="#fff" strokeWidth={1.4} />}
     </g>))}</g>;
 }
 

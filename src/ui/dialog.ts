@@ -12,3 +12,6 @@ export function flash(note: string) {
   clearTimeout(timer);
   timer = window.setTimeout(() => useDialog.setState({ note: '' }), 4500);
 }
+
+/** Quantas janelas estão abertas, para o botão Voltar do celular saber o que fechar. */
+export const useLayers = create<{ n: number }>(() => ({ n: 0 }));

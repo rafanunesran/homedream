@@ -13,7 +13,7 @@ export const partColor = (item: Pick<Item, 'color' | 'tint'>, c: string) => (c =
 /** O símbolo da planta é a vista de cima das mesmas peças usadas no 3D. */
 export const ItemSymbol = memo(function ItemSymbol({ item, bare, mono }: { item: Item; bare?: boolean; mono?: { stroke: string; fill: string } }) {
   const def = itemDef(item.type), at = bare ? undefined : `translate(${item.x} ${item.y}) rotate(${item.rot})`;
-  const stroke = mono?.stroke ?? '#40505e';
+  const stroke = mono?.stroke ?? '#4a5a52';
   if (def.tech) {
     const r = bare ? 6 : 11;
     return (
