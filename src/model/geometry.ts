@@ -219,8 +219,9 @@ export function syncRooms(floor: Floor) {
   const faces = detectFaces(floor.walls);
   const used = new Set<string>();
   const next = faces.map((f) => {
-    const room = floor.rooms.find((r) => !used.has(r.id) && inFace(r, f));
     const at = interiorPoint(f);
+    // Quando dois cômodos viram um, fica o nome do que estava mais perto do novo centro.
+    const room = floor.rooms.filter((r) => !used.has(r.id) && inFace(r, f)).sort((a, b) => dist(a, at) - dist(b, at))[0];
     if (room) {
       used.add(room.id);
       if (room.x !== at.x || room.y !== at.y) { room.x = at.x; room.y = at.y; }

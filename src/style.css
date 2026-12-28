@@ -13,6 +13,7 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .quiet, small { color: var(--quiet); font-size: 13px; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-weight: 550; white-space: nowrap; }
+.btn svg { flex: none; }
 .btn:hover { border-color: #93a4b2; }
 .btn:disabled { opacity: .4; cursor: default; }
 .btn.icon { width: 42px; padding: 0; flex: none; }
@@ -89,6 +90,8 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .panel .head .btn.icon { border-color: transparent; }
 .panel .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0; border: 0; background: none; font-size: 16px; text-align: left; }
 .panel .title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .panel .title span { color: var(--quiet); font-size: 14px; white-space: nowrap; }
+.panel .delete { min-height: 38px; padding: 0 11px; color: var(--red); }
+.how { padding: 0 14px 10px; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; padding: 4px 14px 14px; overflow: auto; overscroll-behavior: contain; }
 .inspector .fields { max-height: 34dvh; } .inspector:not(.open) .fields { display: none; }
 .menu .fields { max-height: 58dvh; }
