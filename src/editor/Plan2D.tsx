@@ -12,7 +12,7 @@ import { styleOf } from '../model/openings';
 import { newOpening } from '../model/templates';
 import { floorUrl, TILE_CM } from '../model/textures';
 import { clearance, corners } from '../model/arrange';
-import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, pickItems, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
+import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, pickItems, placed, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
 import { meters, sqm } from '../ui/format';
 import { ItemSymbol, soften } from './ItemSymbol';
 import { DrawBar } from './DrawBar';
@@ -165,7 +165,7 @@ export function Plan2D() {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (draft.from || trail.length) { setDraft({ from: null, at: null }); setTrail([]); pending.current.pts = []; } else { setTape(null); setTool('mover'); }
+      if (draft.from || trail.length) { setDraft({ from: null, at: null }); setTrail([]); pending.current.pts = []; } else setTape(null);
     };
     addEventListener('keydown', esc);
     return () => removeEventListener('keydown', esc);
@@ -587,16 +587,14 @@ export function Plan2D() {
     if (!near) return;
     if (cobogo) {
       editFloor((f) => { for (const w of f.walls) if (w.id === near.wall.id || (near.wall.arc && w.arc === near.wall.arc)) { w.cobogo = { model: cobogo, color: w.cobogo?.color }; w.glass = undefined; } });
-      setTool('mover');
-      select({ type: 'wall', id: near.wall.id });
+      placed({ type: 'wall', id: near.wall.id });
       return;
     }
     const o = newOpening(openingKind, near.wall.id, near.t, openingStyle);
     o.width = Math.min(o.width, Math.max(40, wallLen(near.wall) - 20));
     clampOpening(o, near.wall);
     editFloor((f) => { f.openings.push(o); });
-    setTool('mover');
-    select({ type: 'opening', id: o.id });
+    placed({ type: 'opening', id: o.id });
   }
 
   const step = v.k > 0.55 ? 50 : 100;

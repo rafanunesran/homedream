@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { copyFloor, currentFloor, duplicateSelected, editFloor, moveFloor, openProject, removeFloor, select, undo, useEditor } from './store';
+import { addExtra, addItem, closeSelected, placed, removeSelected, setTool, copyFloor, currentFloor, duplicateSelected, editFloor, moveFloor, openProject, removeFloor, select, undo, useEditor } from './store';
 import { transformFloor } from './model/arrange';
 import { sampleHouse } from './model/templates';
 import { ROOF } from './model/types';
@@ -51,4 +51,47 @@ it('duplicar um cômodo leva cor, altura e tipo das paredes', () => {
     expect([w.colorA, w.colorB].sort()).toEqual(['#111111', '#222222']);
     expect([w.height, w.heightB].sort()).toEqual([100, 200]);
   }
+});
+
+describe('volta ao catálogo', () => {
+  beforeEach(() => { openProject(sampleHouse('Teste')); useEditor.setState({ panel: 'catalogo' }); });
+  it('reabre ao fechar os ajustes do item colocado, e só dele', () => {
+    addItem('poltrona');
+    expect(s().panel).toBeNull();
+    closeSelected();
+    expect(s()).toMatchObject({ panel: 'catalogo', selection: null, shopping: null });
+    addItem('poltrona');
+    const id = s().selection!.id;
+    select({ type: 'item', id: floors()[0].items[0].id });
+    select({ type: 'item', id });
+    closeSelected();
+    expect(s().panel).toBeNull();
+  });
+  it('vale para a cópia, para quem exclui e para portas', () => {
+    addItem('poltrona'); duplicateSelected(); removeSelected();
+    expect(s().panel).toBe('catalogo');
+    useEditor.setState({ tool: 'abertura', panel: null, shopping: 'lugar' });
+    placed({ type: 'opening', id: floors()[0].openings[0].id });
+    closeSelected();
+    expect(s().panel).toBe('catalogo');
+    useEditor.setState({ tool: 'abertura', panel: null, shopping: 'lugar' });
+    closeSelected();
+    expect(s()).toMatchObject({ panel: 'catalogo', tool: 'mover' });
+  });
+  it('guarda o tubo em andamento e ainda volta', () => {
+    useEditor.setState({ tool: 'linha', panel: null, shopping: 'lugar' });
+    closeSelected();
+    addExtra('lines', { id: 'tubo', kind: 'canadense', pts: [{ x: 0, y: 0 }, { x: 900, y: 0 }], color: '#000', w: 15, h: 200 });
+    expect(s()).toMatchObject({ panel: null, shopping: 'tubo' });
+    closeSelected();
+    expect(s().panel).toBe('catalogo');
+  });
+  it('não abre o catálogo para quem veio de outro lugar', () => {
+    useEditor.setState({ panel: null });
+    select({ type: 'item', id: floors()[0].items[0].id });
+    closeSelected();
+    expect(s().panel).toBeNull();
+    setTool('parede'); closeSelected();
+    expect(s()).toMatchObject({ panel: null, tool: 'mover' });
+  });
 });
