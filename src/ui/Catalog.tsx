@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Box, Search, Star, Wind, X } from 'lucide-react';
 import { CATALOG, GROUPS, itemDef, LINES, OPENINGS, type CatalogItem } from '../model/catalog';
 import { COBOGOS } from '../model/cobogo';
@@ -71,17 +71,33 @@ const ALL_OPENINGS = [
 
 /** Busca que já vem preenchida quando a pessoa chega pela busca de funções. */
 export const preset = { q: '' };
+/** Onde a pessoa estava no catálogo, para voltar ao mesmo lugar. */
+const place = { group: 'Portas' as Tab, chip: '', q: '', top: 0 };
 export function Catalog() {
   const replacing = useEditor((s) => s.replacing);
   const floor = useFloor();
-  const [group, setGroup] = useState<Tab>(() => { const i = floor.items.find((k) => k.id === replacing); return i ? itemDef(i.type).group : 'Portas'; });
-  const [q, setQ] = useState(() => preset.q);
+  const [group, setGroup] = useState<Tab>(() => { const i = floor.items.find((k) => k.id === replacing); return i ? itemDef(i.type).group : place.group; });
+  const [q, setQ] = useState(() => preset.q || (replacing ? '' : place.q));
   useEffect(() => { preset.q = ''; }, []);
   const [stars, setStars] = useState(() => loadList('favoritos'));
   const file = useRef<HTMLInputElement>(null);
   const view = useEditor((s) => s.view);
   const close = () => useEditor.setState({ panel: null, replacing: null });
-  const [chip, setChip] = useState('');
+  const [chip, setChip] = useState(replacing ? '' : place.chip);
+  const grid = useRef<HTMLDivElement>(null), root = useRef<HTMLElement>(null), spot = `${group}|${chip}|${q}`, last = useRef(spot);
+  // Guarda aba, filtro e busca; ao mudar qualquer um, a lista volta para o começo.
+  useLayoutEffect(() => {
+    if (replacing) return;
+    Object.assign(place, { group, chip, q });
+    if (last.current !== spot) { last.current = spot; place.top = 0; }
+    grid.current!.scrollTop = place.top;
+  }, [spot]);
+  useEffect(() => {
+    root.current!.querySelectorAll('[role=tab][aria-selected=true], .chips [aria-pressed=true]').forEach((k) => { const box = k.parentElement!; box.scrollLeft = (k as HTMLElement).offsetLeft - box.offsetLeft - box.clientWidth / 2 + k.clientWidth / 2; });
+    if (useEditor.getState().shopping === 'lugar' && useEditor.getState().panel === 'catalogo') useEditor.setState({ shopping: null });
+    // Fechar sem escolher nada esquece a busca, para não abrir filtrado da próxima vez.
+    return () => { if (!replacing && !useEditor.getState().shopping && place.q) Object.assign(place, { q: '', top: 0 }); };
+  }, []);
   // Muita gente escreve cobogó como "cogobó" ou "cogogó".
   const find = plain(q.trim()).replace(/\bco[bg]o[bg]o/g, 'cobogo');
   // Cada palavra da busca precisa aparecer; "de", "e" e plurais simples não atrapalham.
@@ -92,7 +108,7 @@ export function Catalog() {
   const doors = replacing ? [] : ALL_OPENINGS.filter((o) => (find ? has(o.name, o.tab, o.tags) : group === o.tab && pass(o.name)));
   const vented = replacing || (!find && group !== 'Cobogó') ? [] : Object.entries(COBOGOS).filter(([, m]) => !find || has('parede inteira de cobogo elemento vazado', m.name));
   const tube = !replacing && (find ? has('poco canadense ponto de resfriamento canadense provencal tubo enterrado geotermico') : (group === 'Serviço' || group === 'Externo') && !chip);
-  const start = (v: Partial<ReturnType<typeof useEditor.getState>>) => useEditor.setState({ view: '2d', selection: null, panel: null, ...v });
+  const start = (v: Partial<ReturnType<typeof useEditor.getState>>) => useEditor.setState({ view: '2d', selection: null, panel: null, shopping: 'lugar', ...v });
   const list = group === 'favoritos' ? stars : group === 'recentes' ? loadList('recentes') : group === 'planta' ? [...new Set(floor.items.map((i) => i.type))] : null;
   const items = find ? CATALOG.filter((c) => has(c.name, c.group, c.tags)) : list ? list.flatMap((t) => CATALOG.find((c) => c.type === t) ?? []) : CATALOG.filter((c) => c.group === group && pass(c.name));
   const star = (t: string) => { const l = stars.includes(t) ? stars.filter((k) => k !== t) : [t, ...stars]; setStars(l); saveList('favoritos', l); };
@@ -106,14 +122,14 @@ export function Catalog() {
     } catch { flash('Não consegui abrir este modelo. Use um arquivo GLB, OBJ ou STL.'); }
   };
   return (
-    <section className="panel catalog" aria-label="Catálogo">
+    <section ref={root} className="panel catalog" aria-label="Catálogo">
       <div className="search"><Search size={17} /><input type="search" placeholder={replacing ? 'Trocar por...' : 'Buscar item'} aria-label="Buscar item" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn icon" aria-label="Fechar catálogo" onClick={close}><X size={18} /></button></div>
       {!find && <div className="tabs" role="tablist">
         {[...GROUPS, ...(Object.keys(SPECIAL) as Tab[])].filter((g) => !(replacing && OPENING_TABS.includes(g))).map((g) => <button key={g} role="tab" aria-selected={g === group} onClick={() => { setGroup(g); setChip(''); }}>{SPECIAL[g as keyof typeof SPECIAL] ?? g}</button>)}
       </div>}
       {!find && CHIPS[group] && <div className="chips" role="group" aria-label="Filtrar">{Object.keys(CHIPS[group]!).map((k) => <button key={k} aria-pressed={chip === k} onClick={() => setChip(chip === k ? '' : k)}>{k}</button>)}</div>}
-      <div className="grid" key={group + chip}>
+      <div className="grid" ref={grid} key={group + chip} onScroll={(e) => { if (!replacing) place.top = e.currentTarget.scrollTop; }}>
         {vented.length > 0 && <><h3>Parede inteira</h3>{vented.map(([k, m]) => <button key={k} onClick={() => start({ tool: 'abertura', cobogo: k, openingStyle: undefined })}><span className="thumb"><CobogoIcon model={k} /></span>Parede de cobogó {m.name.toLowerCase()}</button>)}{!find && <h3>Só um trecho</h3>}</>}
         {tube && <button className="feature" onClick={() => start({ tool: 'linha', lineKind: 'canadense' })}><span className="thumb" style={{ color: LINES.canadense.color }}><Wind size={44} strokeWidth={1.4} /></span>Ponto de resfriamento canadense (com o tubo)</button>}
         {doors.map((o) => (

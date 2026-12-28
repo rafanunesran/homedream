@@ -7,7 +7,7 @@ import { COBOGOS } from '../model/cobogo';
 import { openingName } from '../model/openings';
 import { uid } from '../model/types';
 import {
-  closeProject, copySelected, currentFloor, duplicateSelected, editItems, paste, pickItems, redo, removeSelected, rotateSelected, select, selectedItems, setTool, undo, useEditor, useFloor, type Panel, type Tool,
+  closeProject, closeSelected, copySelected, currentFloor, duplicateSelected, editItems, paste, pickItems, redo, removeSelected, rotateSelected, selectedItems, setTool, undo, useEditor, useFloor, type Panel, type Tool,
 } from '../store';
 import { Catalog } from './Catalog';
 import { dailyVersion, Dialogs } from './Dialogs';
@@ -63,7 +63,7 @@ export function Editor() {
       else if (useLook.getState().walking) { if (k === 'escape') setLook({ walking: false }); }
       else if (k === 'delete' || k === 'backspace') removeSelected();
       else if (k === 'r') rotateSelected(e.shiftKey ? -45 : 45);
-      else if (k === 'escape') { if (s.tool !== 'mover') setTool('mover'); else if (s.panel) useEditor.setState({ panel: null, replacing: null }); else select(null); }
+      else if (k === 'escape') { if (s.tool === 'mover' && s.panel) useEditor.setState({ panel: null, replacing: null }); else closeSelected(); }
       else if (k === 'g' && s.selection?.type === 'many') { const l = currentFloor(s).items.filter((i) => selectedItems().includes(i.id)), g = l.every((i) => i.group && i.group === l[0].group) ? undefined : uid(); editItems((i) => { i.group = g; }); }
       else if (KEYS[k]) { const [view, tool, panel] = KEYS[k]; useEditor.setState({ view: view ?? s.view, tool, panel: panel ?? null, selection: null, replacing: null }); setLook({ walking: k === '3' }); }
       else if (k.startsWith('arrow') && selectedItems().length) {
@@ -98,7 +98,7 @@ export function Editor() {
         {view === '2d' && <Plan2D key="p" />}
         {(view === '3d' || both) && <Guard3D key="3d"><Suspense fallback={<div className="empty"><p>Abrindo o 3D</p></div>}><View3D /></Suspense></Guard3D>}
         {!hint && !busy && <FloorSwitch onNew={() => setNewFloor(true)} />}
-        {hint && <p className="tip">{hint}<button onClick={() => setTool('mover')}>Concluir</button></p>}
+        {hint && <p className="tip">{hint}<button onClick={closeSelected}>Concluir</button></p>}
         {empty && <div className="starter"><p>A planta está vazia.</p><button className="btn main" onClick={() => setTool('comodo')}><Square size={18} />Desenhar um cômodo</button><button className="btn" onClick={() => toggle('mais')}><Plus size={18} />Usar uma forma pronta ou uma foto</button></div>}
         {view === '2d' && !panel && <div className="fit strip"><button aria-label="Exibir: camadas e estilo" onClick={() => toggle('exibir')}><Eye size={19} />Exibir</button>
           <button aria-label="Enquadrar a planta" onClick={() => dispatchEvent(new Event('homedream:enquadrar'))}><Fullscreen size={19} />Enquadrar</button></div>}
