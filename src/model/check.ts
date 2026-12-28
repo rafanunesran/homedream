@@ -4,6 +4,7 @@ import { overlap } from './arrange';
 import { itemDef, nameOf } from './catalog';
 import { openingName } from './openings';
 import { itemsInRoom } from './edit';
+import { BEAMS, PILLARS } from './beams';
 import { kindOf } from './generate';
 import { detectFaces, dist, inFace, lerp, project as onto, roomFaces, unit, wallShape, type Face } from './geometry';
 
@@ -12,6 +13,8 @@ export interface Issue { key: string; level: 'erro' | 'aviso' | 'dica'; text: st
 const onEdge = (face: Face, p: Pt) => face.poly.some((a, i) => onto(p, a, face.poly[(i + 1) % face.poly.length]).d < 2);
 /** Porta para gente passar, não janela. */
 const passes = (sill: number) => sill < 40;
+/** Pilares e vigas ficam dentro das paredes e se encontram: é assim mesmo. */
+const frame = (i: Item) => PILLARS.includes(i.type) || BEAMS.includes(i.type);
 
 export function checkFloor(f: Floor): Issue[] {
   const out: Issue[] = [], faces = roomFaces(f), m2 = (v: number) => (v / 1e4).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -46,13 +49,13 @@ export function checkFloor(f: Floor): Issue[] {
   const seen = new Set<string>();
   solid.forEach((a, n) => {
     for (const b of solid.slice(n + 1)) {
-      if (Math.abs(a.x - b.x) > 500 || (a.group && a.group === b.group) || Math.min(a.elev + a.h, b.elev + b.h) - Math.max(a.elev, b.elev) < 8) continue;
+      if (Math.abs(a.x - b.x) > 500 || (frame(a) && frame(b)) || (a.group && a.group === b.group) || Math.min(a.elev + a.h, b.elev + b.h) - Math.max(a.elev, b.elev) < 8) continue;
       // Cadeira embaixo da mesa e afins são normais: só conta quando a sobreposição é grande.
       if (!overlap(box(a), box(b), Math.min(a.w, a.d, b.w, b.d) * 0.35) || seen.has(a.id + b.id)) continue;
       seen.add(a.id + b.id);
       out.push({ key: `junto:${a.id}${b.id}`, level: 'aviso', text: `${nameOf(a)} e ${nameOf(b)} ocupam o mesmo lugar.`, sel: { type: 'item', id: a.id }, at: a });
     }
-    const wall = f.walls.find((w) => !w.hidden && w.state !== 'demolir' && a.elev < (w.height ?? f.height) && crosses(a, wallShape(w, f.walls).poly, w.thickness));
+    const wall = frame(a) ? undefined : f.walls.find((w) => !w.hidden && w.state !== 'demolir' && a.elev < (w.height ?? f.height) && crosses(a, wallShape(w, f.walls).poly, w.thickness));
     if (wall && !a.asset) out.push({ key: `parede:${a.id}`, level: 'aviso', text: `${nameOf(a)} atravessa uma parede.`, sel: { type: 'item', id: a.id }, at: a });
     const all = f.walls.flatMap((w) => [w.a, w.b]);
     if (all.length && Math.min(...all.map((p) => dist(p, a))) > 4000) out.push({ key: `longe:${a.id}`, level: 'aviso', text: `${nameOf(a)} está longe demais da casa.`, sel: { type: 'item', id: a.id }, at: a });

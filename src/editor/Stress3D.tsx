@@ -36,7 +36,7 @@ const badge = (n: number, level: StructIssue['level']) => {
 };
 
 /** Casa em 3D com as lajes cedendo, aumentadas para dar para ver. Os andares ficam afastados um do outro. */
-export default function Stress3D({ project, result, picked, onPick }: { project: Project; result: StructResult; picked: number | null; onPick: (n: number) => void }) {
+export default function Stress3D({ project, result, picked, onPick, ids }: { project: Project; result: StructResult; picked: number | null; onPick: (n: number) => void; /** Peças novas ou mudadas, em laranja. */ ids?: string[] }) {
   const canvas = useRef<HTMLCanvasElement>(null), api = useRef<{ play(): void; pick(n: number | null): void } | null>(null), choose = useRef(onPick);
   choose.current = onPick;
   const [failed, setFailed] = useState(false);
@@ -80,7 +80,7 @@ export default function Stress3D({ project, result, picked, onPick }: { project:
     });
     function post(h: Hold, f: Floor, at: number) {
       const i = f.items.find((k) => k.id === h.id)!, beam = h.type === 'beam';
-      const m = new THREE.Mesh(new THREE.BoxGeometry(i.w * M, (beam ? i.h : f.height) * M, i.d * M), paint(useColor(h.use), 1));
+      const m = new THREE.Mesh(new THREE.BoxGeometry(i.w * M, (beam ? i.h : f.height) * M, i.d * M), paint(ids?.includes(h.id) ? '#c8481a' : useColor(h.use), 1));
       m.position.set(i.x * M, (at + (beam ? f.height - i.h / 2 : f.height / 2)) * M, i.y * M);
       m.rotation.y = (-i.rot * Math.PI) / 180;
       return m;
