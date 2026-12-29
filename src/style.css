@@ -265,3 +265,4 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 @media (max-width: 360px) { .bar { gap: 2px; } .bar .btn.icon { width: 34px; } .switch button { min-width: 36px; } .strip button { padding-inline: 5px; font-size: 11.5px; } }
 .dialog:has(.foot) > .fields { padding: 0; overflow: visible; }
 .costs li a { color: var(--green); }
+@media (max-width: 480px) { .foot { gap: 8px; } .foot .btn { flex: 1; padding: 0 8px; } }

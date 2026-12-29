@@ -97,6 +97,7 @@ caramanchao:4500 quadraMini:9000 churrasqueiraParrilla:4500 ponteJardim:2800 por
 lareira:5500 lareiraTijolo:8500 lareiraPedra:11000 lareiraClassica:9500 lareiraModerna:8500 lareiraCanto:7500 lareiraSuspensa:14000 lareiraDupla:14000 lareiraFerro:6500 lareiraEstante:16000 lareiraGrelha:7500 lareiraPellet:12000 lareiraCentral:18000 lareiraParede:14000
 tanque:550 aquecedor:1900 pontoCanadense:450 captacaoAr:1600 caixaCondensado:350 tanqueDuplo:850 tanqueInox:900 tanqueColuna:650 tanqueArmario:900 boiler:3200 aquecedorSolar:5200 gasDuplo:1400 caixaDagua:900 cisterna:1900 bombaAgua:550 aquecedorPassagem:2100 bombaCalor:9500 pressurizador:900
 caixaAgua:900 caixaAguaTorre:9500 filtroEntrada:450
+petCanil:4500
 boiserie:900 painel3d:1100 papelParede:750`);
 
 /** Itens que são decoração: móveis, eletros, luminárias, enfeites e jardim. */
@@ -140,14 +141,18 @@ estanteLivrosSuspensa:1400 estanteLivrosPorta:6500 estanteLivrosColuna:480 crist
 lavadora:2400 secadora:4200 varal:160 ar:3000 lavadoraTopo:1900 torreLavanderia:8500 lavanderiaCompleta:9500 tanquinho:650 armarioServico:850 armarioVassouras:650 aereoLavanderia:420 estanteAco:280 varalChao:160 varalParede:180 varalExterno:450 tabuaPassar:180 cestoRoupaLimpa:90 aspirador:550 aspiradorVertical:850 roboAspirador:1600
 kitLimpeza:110 escadaDobravel:240 lixeirasReciclagem:320 containerLixo:380 botijao:320 gerador:3200 extintor:180 bancadaFerramentas:1200 carrinhoFerramentas:1100 caixasMudanca:60 camaPet:140 comedouro:70 caixaAreia:120 gaiola:220 maquinaCostura:1500 coneSinal:40 suporteBike:180 tabuaPassarParede:420 lavaPet:2400
 lavadoraRetro:3200 lavadoraPreta:5500 lavadorasDuplas:8500 centrifuga:750 secadoraParede:1900 lavanderiaEmbutida:8500 varalEletrico:1500 varalTorre:260 varalMao:380 passadeiraVapor:380 ferroPassar:140 tabuaArmario:950 cestosLavanderia:220 prateleiraLimpeza:140 carrinhoLimpeza:750 mopBalde:120 lavadoraPressao:750
-aspiradorAguaPo:550 armarioFerramentas:380 estanteGaragem:650 compressor:1300 soprador:650 lixeiraAutomatica:220 lixeiraRua:380 composteira:320 casaGato:350`);
+aspiradorAguaPo:550 armarioFerramentas:380 estanteGaragem:650 compressor:1300 soprador:650 lixeiraAutomatica:220 lixeiraRua:380 composteira:320 casaGato:350
+petPenico:90 petPenicoPoste:110 petPenicoGrama:160 petPenicoParede:160 petPenicoAuto:1400 petTapete:60 petTapeteBandeja:80 petAreia:50 petAreiaFechada:180 petAreiaRobo:3500 petAreiaMovel:650 petAreiaCanto:110 petLixeira:380 petBebedouroFonte:140 petBebedouroInox:220 petBebedouroFlor:150 petBebedouroGarrafa:60
+petBebedouroParede:70 petBebedouroCeramica:60 petBebedouroQuintal:320 petBebedouroDuplo:260 petComedouroAuto:380 petComedouroAlto:180 petComedouroTriplo:120 petComedouroLento:50 petComedouroGaveta:1700 petRacao:160 petRacaoMadeira:420 petCamaQuadrada:180 petCamaSofa:320 petCamaSuspensa:180 petCamaIglu:160 petCabana:220
+petCasinhaVaranda:950 petCasinhaMadeira:550 petCasinhaGato:380 petJanela:120 petCasaCoelho:750 petCercado:320 petPortao:240 petTransporte:180 petGuias:120 petEscadinha:180 petRampa:220 petBanheira:1200 petArranhadorTorre:550 petArranhadorPoste:120 petArranhadorCacto:180 petArranhadorPapelao:60 petTunel:80 petRoda:1100
+petBrinquedos:140 petAgility:220 petHamster:220 petViveiro:950 petPoleiro:260 petAquarioRedondo:120 petAquarioBancada:550 petTerrario:750`);
 
 /** Não entram na conta: pessoas, animais, veículos e formas livres. O resto do ar-condicionado já está no preço dele. */
 export const OUT = new Set(`pessoa crianca mulher cachorro gato idoso cadeirante bebe carro moto bicicleta carroHatch carroSuv picape van trailer barco patinete carroConversivel carroFusca carroEletrico motorhome quadriciclo trator skateBike caiaque
 bloco cilindro esfera coneLivre tuboLivre molduraLivre cupulaLivre cuboVazado piramideLivre prismaL condensadora`.trim().split(/\s+/));
 
 /** Item novo no catálogo, ainda sem preço aqui: valor típico do ambiente dele para 1 m³ de tamanho. */
-const TYPICAL: Record<string, number> = { Sala: 1200, Quarto: 1300, Cozinha: 1800, Banheiro: 1500, Serviço: 900, Decoração: 500, Estrutura: 1500, Elétrica: 900, Externo: 600 };
+const TYPICAL: Record<string, number> = { Sala: 1200, Quarto: 1300, Cozinha: 1800, Banheiro: 1500, Serviço: 900, Decoração: 500, Pet: 900, Estrutura: 1500, Elétrica: 900, Externo: 600 };
 
 export type Side = 'obra' | 'decor' | 'fora';
 export function itemPrice(d: { type: string; group: string; w: number; d: number; h: number }): { side: Side; price: number; point?: boolean; known: boolean } {
