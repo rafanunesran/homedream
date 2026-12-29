@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Bookmark, Brush, Grid3x3, Utensils, Scissors, ChevronDown, ChevronUp, Copy, DoorClosed, DoorOpen, FlipHorizontal2, FlipVertical2, Lightbulb, LightbulbOff, Lock, LockOpen, Paintbrush, RectangleHorizontal, RefreshCw, RotateCw, Sofa, Split, Trash2, X } from 'lucide-react';
-import type { Floor, FloorMaterial, Gear, Item, Opening, OpeningKind, Room, Soffit, SoffitKind, Wall } from '../model/types';
-import { clampOpening, inFace, lerp, resizeWall, roomFaces, unit, wallLen, type Face } from '../model/geometry';
-import { cutWall, itemsInRoom, junctions, resizeRoom, roomSize, splitWall } from '../model/edit';
+import type { Floor, FloorMaterial, Gear, Item, Opening, OpeningKind, Room, Soffit, SoffitKind } from '../model/types';
+import { clampOpening, dist, inFace, lerp, resizeWall, roomFaces, unit, wallLen, type Face } from '../model/geometry';
+import { chosenWalls, cutWall, itemsInRoom, type Chosen, junctions, resizeRoom, roomSize, splitWall } from '../model/edit';
 import { curveWall, fitItem, support, wallCurve } from '../model/arrange';
 import { applyStyle, furnishRoom, KINDS, kindOf, STYLES, type Kind } from '../model/generate';
 import { COBOGOS, COBOGO_COLORS, cobogoGrid } from '../model/cobogo';
@@ -15,7 +15,7 @@ import { openingAs } from '../model/variants';
 import { ItemVariants, OpeningVariants } from './Variants';
 import { SOFFITS } from '../model/soffit';
 import { saveSet } from './sets';
-import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, toggleLeaf, useEditor, useFloor } from '../store';
+import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, editWalls, pickRun, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, toggleLeaf, useEditor, useFloor } from '../store';
 import { ExtraFields, extraTitle } from './InspectExtras';
 import { Check, Color, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
 import { flash, show } from './dialog';
@@ -37,8 +37,8 @@ function Look({ of }: { of: 'item' | 'room' }) {
   </div>;
 }
 
-function WallFields({ wall, floor }: { wall: Wall; floor: Floor }) {
-  const set = (v: Partial<Wall>) => editFloor((f) => { const w = f.walls.find((k) => k.id === wall.id)!; for (const k of f.walls) if (k === w || (w.arc && k.arc === w.arc)) Object.assign(k, v); }, 'hidden' in v || 'thickness' in v);
+function WallFields({ chosen, floor }: { chosen: Chosen; floor: Floor }) {
+  const { wall, walls, exact } = chosen, set = editWalls;
   const curve = wallCurve(floor, wall.id), h = wall.height ?? floor.height;
   const [doors, setDoors] = useState<number | null>(null);
   const bend = (sag: number) => {
@@ -50,22 +50,23 @@ function WallFields({ wall, floor }: { wall: Wall; floor: Floor }) {
   const side = (s: 1 | -1) => faces.find((f) => inFace({ x: m.x - d.y * s * (wall.thickness / 2 + 3), y: m.y + d.x * s * (wall.thickness / 2 + 3) }, f.face))?.room;
   const a = side(1), b = side(-1);
   return <>
-    {!wall.arc && <NumField label="Comprimento" unit="m" min={20} value={wallLen(wall)} onChange={(v) => editFloor((f) => resizeWall(f, wall.id, v), true)} />}
+    {!chosen.plain && <Segment label="O que está escolhido" value={chosen.now} options={{ reta: 'Parede inteira', trecho: 'Só o trecho' }} onChange={(m) => pickRun(m)} />}
+    {exact && !wall.arc && <NumField label="Comprimento" unit="m" min={20} value={wallLen(wall)} onChange={(v) => editFloor((f) => resizeWall(f, wall.id, v), true)} />}
     <NumField label="Espessura" min={5} max={60} value={wall.thickness} onChange={(v) => set({ thickness: v })} />
-    <button className="btn wide" onClick={() => show('elevacao', wall.id)}><RectangleHorizontal size={17} />Ver a parede de frente</button>
-    {junctions(floor, wall).length > 0 && <button className="btn wide" onClick={() => editFloor((f) => splitWall(f, wall.id), true)}><Split size={17} />Dividir nos encontros</button>}
-    {!wall.arc && <button className="btn wide" onClick={() => editFloor((f) => cutWall(f, wall.id, 0.5))}><Scissors size={17} />Cortar ao meio</button>}
-    <Segment label="Na reforma" value={wall.state ?? 'fica'} options={{ fica: 'Já existe', nova: 'Nova', demolir: 'Demolir' }} onChange={(k) => { set({ state: k === 'fica' ? undefined : k }); if (k === 'demolir' && wall.bearing) flash('Esta parede está marcada como estrutural. Fale com um engenheiro antes de tirar.'); }} />
-    {!wall.hidden && wall.state !== 'demolir' && <Bearing piece={wall} floor={floor} />}
+    {exact && <button className="btn wide" onClick={() => show('elevacao', wall.id)}><RectangleHorizontal size={17} />Ver a parede de frente</button>}
+    {exact && junctions(floor, wall).length > 0 && <button className="btn wide" onClick={() => editFloor((f) => splitWall(f, wall.id), true)}><Split size={17} />Dividir nos encontros</button>}
+    {exact && !wall.arc && <button className="btn wide" onClick={() => editFloor((f) => cutWall(f, wall.id, 0.5))}><Scissors size={17} />Cortar ao meio</button>}
+    <Segment label="Na reforma" value={wall.state ?? 'fica'} options={{ fica: 'Já existe', nova: 'Nova', demolir: 'Demolir' }} onChange={(k) => { set({ state: k === 'fica' ? undefined : k }); if (k === 'demolir' && walls.some((w) => w.bearing)) flash('Esta parede está marcada como estrutural. Fale com um engenheiro antes de tirar.'); }} />
+    {!wall.hidden && wall.state !== 'demolir' && <Bearing piece={wall} floor={floor} group={exact ? undefined : chosen} />}
     <Fold title="Altura e forma">
-      <NumField label="Altura na ponta 1" unit="m" min={10} max={900} value={h} onChange={(v) => set({ height: v, heightB: wall.heightB ?? (wall.height === undefined ? v : h) })} />
-      <NumField label="Altura na ponta 2" unit="m" min={10} max={900} value={wall.heightB ?? h} onChange={(v) => set({ height: h, heightB: v })} />
+      {exact ? <><NumField label="Altura na ponta 1" unit="m" min={10} max={900} value={h} onChange={(v) => set({ height: v, heightB: wall.heightB ?? (wall.height === undefined ? v : h) })} />
+      <NumField label="Altura na ponta 2" unit="m" min={10} max={900} value={wall.heightB ?? h} onChange={(v) => set({ height: h, heightB: v })} /></> : <NumField label="Altura" unit="m" min={10} max={900} value={h} onChange={(v) => set({ height: v, heightB: v })} />}
       <Segment label="Altura pronta" value={null} options={{ total: 'Até o teto', meia: 'Meia parede', baixa: 'Mureta' }} onChange={(k) => set(k === 'total' ? { height: undefined, heightB: undefined } : { height: k === 'meia' ? 120 : 60, heightB: k === 'meia' ? 120 : 60 })} />
-      <NumField label="Curva (flecha)" unit="m" min={-curve.length / 2} max={curve.length / 2} value={curve.sag} onChange={(v) => {
+      {exact && <><NumField label="Curva (flecha)" unit="m" min={-curve.length / 2} max={curve.length / 2} value={curve.sag} onChange={(v) => {
         const ids = curve.parts.map((k) => k.id);
         if (floor.openings.some((o) => ids.includes(o.wallId))) setDoors(v); else bend(v);
       }} />
-      <p className="quiet wide">Use um valor negativo para curvar para o outro lado, ou zero para endireitar.</p>
+      <p className="quiet wide">Use um valor negativo para curvar para o outro lado, ou zero para endireitar.</p></>}
       <Check label="Parede de vidro" value={!!wall.glass} onChange={(v) => set({ glass: v || undefined, cobogo: undefined })} />
       <Check label="Divisória invisível (só separa os ambientes)" value={!!wall.hidden} onChange={(v) => set({ hidden: v || undefined })} />
     </Fold>
@@ -74,12 +75,12 @@ function WallFields({ wall, floor }: { wall: Wall; floor: Floor }) {
         <button className="btn" aria-pressed={!wall.cobogo} onClick={() => set({ cobogo: undefined })}>Sem cobogó</button>
         {Object.entries(COBOGOS).map(([k, m]) => <button key={k} className="btn" aria-pressed={wall.cobogo?.model === k} onClick={() => set({ cobogo: { ...wall.cobogo, model: k }, glass: undefined })}><CobogoIcon model={k} />{m.name}</button>)}
       </div>
-      {wall.cobogo && (() => { const c = wall.cobogo, size = c.size ?? COBOGOS[c.model].size, g = cobogoGrid(wallLen(wall), h, c); return <>
+      {wall.cobogo && (() => { const c = wall.cobogo, size = c.size ?? COBOGOS[c.model].size, g = cobogoGrid(exact ? wallLen(wall) : dist(chosen.a, chosen.b), h, c); return <>
         <NumField label="Lado da peça" min={10} max={60} value={size} onChange={(v) => set({ cobogo: { ...c, size: v } })} />
         <Swatches label="Cor do cobogó" colors={COBOGO_COLORS} value={c.color ?? COBOGO_COLORS[0]} onChange={(color) => set({ cobogo: { ...c, color } })} />
         <p className="quiet wide">{g.nx} peças na largura e {g.nz} na altura. O ar e a luz passam. Portas e janelas continuam funcionando nesta parede.</p>
       </>; })()}
-      {!wall.cobogo && <p className="quiet wide">Vale para a parede inteira. Para um trecho só, use os painéis da aba Cobogó do catálogo.</p>}
+      {!wall.cobogo && <p className="quiet wide">Vale para tudo o que está escolhido. Para um pedaço menor, use os painéis da aba Cobogó do catálogo.</p>}
     </Fold>
     <Fold title="Cor de cada lado">
       <Color label={a?.name ?? 'Lado de fora'} value={wall.colorA ?? a?.wallColor ?? floor.exteriorColor} onChange={(c) => set({ colorA: c })} onClear={wall.colorA ? () => set({ colorA: undefined }) : undefined} />
@@ -261,11 +262,13 @@ export function Inspector() {
   const [open, setOpen] = useState(false);
   const [ask, setAsk] = useState(false);
   const faces = useMemo(() => (sel?.type === 'room' ? roomFaces(floor) : []), [sel, floor.walls, floor.rooms]);
-  useEffect(() => { setOpen(sel?.type === 'label' || sel?.type === 'note'); setAsk(false); }, [sel?.id, sel?.type]);
+  // Dividir ou alternar a parede troca o id, mas a escolha é a mesma: o painel não fecha.
+  const key = sel?.pick?.key ?? sel?.id;
+  useEffect(() => { setOpen(sel?.type === 'label' || sel?.type === 'note'); setAsk(false); }, [key, sel?.type]);
   if (!sel) return null;
 
   const item = sel.type === 'item' ? floor.items.find((i) => i.id === sel.id) : undefined;
-  const wall = sel.type === 'wall' ? floor.walls.find((i) => i.id === sel.id) : undefined;
+  const chosen = sel.type === 'wall' ? chosenWalls(floor, sel.id, sel.pick) : null, wall = chosen?.wall;
   const op = sel.type === 'opening' ? floor.openings.find((i) => i.id === sel.id) : undefined;
   const room = sel.type === 'room' ? floor.rooms.find((i) => i.id === sel.id) : undefined;
   const extra = extraTitle(floor, sel);
@@ -275,14 +278,14 @@ export function Inspector() {
   const face = faces.find((f) => f.room.id === sel.id)?.face;
   const area = face?.area, inRoom = face ? itemsInRoom(floor, face).length : 0;
   const how = view !== '2d' ? '' : room ? 'Arraste uma parede para mudar o tamanho, ou o meio do cômodo para mudar de lugar.'
-    : wall?.arc ? 'Para mudar a curva, abra “Altura e forma”.' : wall ? 'Arraste a parede para mover, ou uma ponta para esticar.' : sel.type === 'area' || sel.type === 'line' ? 'Arraste um ponto para mudar a forma, ou o meio para mover.' : '';
-  const title = item ? nameOf(item) : wall ? (wall.arc ? 'Parede curva' : wall.hidden ? 'Divisória invisível' : 'Parede') : op ? openingName(op) : room ? room.name : extra!;
+    : wall?.arc ? 'Para mudar a curva, abra “Altura e forma”.' : chosen ? `${chosen.exact ? 'Arraste a parede para mover, ou uma ponta para esticar.' : 'Arraste para mover.'}${chosen.plain ? '' : ` Dois toques escolhem ${chosen.now === 'reta' ? 'só o trecho' : 'a parede inteira'}.`}` : sel.type === 'area' || sel.type === 'line' ? 'Arraste um ponto para mudar a forma, ou o meio para mover.' : '';
+  const title = item ? nameOf(item) : wall ? (wall.arc ? 'Parede curva' : wall.hidden ? 'Divisória invisível' : chosen!.plain || !chosen!.now ? 'Parede' : chosen!.now === 'reta' ? 'Parede inteira' : 'Trecho') : op ? openingName(op) : room ? room.name : extra!;
   const many = sel.type === 'many';
 
   return (
     <section className={`panel inspector ${open ? 'open' : ''}`} aria-label="Ajustes">
       <div className="head">
-        <button className="title" aria-expanded={open} onClick={() => setOpen(!open)}><b>{title}</b>{area ? <span>{sqm(area)}</span> : null}{open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}</button>
+        <button className="title" aria-expanded={open} onClick={() => setOpen(!open)}><b>{title}</b>{area ? <span>{sqm(area)}</span> : chosen && !wall!.arc ? <span>{meters(dist(chosen.a, chosen.b))}</span> : null}{open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}</button>
         {item && view === '3d' && opened(item) && <button className="btn leafbtn" title={isOpen(item) ? 'Fechar' : 'Abrir'} onClick={() => toggleLeaf(item.id)}>{isOpen(item) ? <DoorClosed size={18} /> : <DoorOpen size={18} />}<span>{isOpen(item) ? 'Fechar' : 'Abrir'}</span></button>}
         {(item || many) && <button className="btn icon" aria-label="Girar 45 graus" onClick={() => rotateSelected(45)}><RotateCw size={18} /></button>}
         {(item || many || sel.type === 'area') && <button className="btn icon" aria-label="Duplicar" onClick={duplicateSelected}><Copy size={18} /></button>}
@@ -295,8 +298,8 @@ export function Inspector() {
       {item && <ItemVariants key={`v${item.id}`} item={item} />}
       {op && <OpeningVariants key={`v${op.id}`} op={op} />}
       {how && <p className="quiet how">{how}</p>}
-      <div className="fields" key={sel.id}>
-        {wall && <WallFields wall={wall} floor={floor} />}
+      <div className="fields" key={key}>
+        {chosen && <WallFields chosen={chosen} floor={floor} />}
         {op && <OpeningFields op={op} floor={floor} />}
         {room && <RoomFields room={room} floor={floor} face={face} />}
         {item && <ItemFields item={item} floor={floor} />}

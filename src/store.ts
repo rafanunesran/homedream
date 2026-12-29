@@ -7,7 +7,7 @@ import { itemDef } from './model/catalog';
 import { turn } from './model/arrange';
 import { besideOnRoof, placeOnRoof, ROOF_EXTRAS, roofTop, settleRoof } from './model/roof';
 import { setUnits } from './ui/format';
-import { editCopy, itemsInRoom, removeRoom } from './model/edit';
+import { chosenWalls, editCopy, itemsInRoom, removeRoom, takeChosen } from './model/edit';
 import { newFloor, newItem } from './model/templates';
 import { asVariant } from './model/variants';
 import { isOpen, opened, toggled } from './model/moves';
@@ -222,6 +222,48 @@ export function toggleItem(id: string) {
   pickItems(now.includes(id) ? now.filter((k) => !mates.includes(k)) : [...now, ...mates]);
 }
 
+/** Muda todas as paredes escolhidas. `v` vale para o sentido da primeira; nas desenhadas ao contrário, os lados trocam. */
+export function editWalls(v: Partial<Wall>) {
+  const s = get().selection;
+  if (s?.type !== 'wall') return;
+  const now = chosenWalls(currentFloor(get()), s.id, s.pick);
+  if (!now) return;
+  editFloor((f) => {
+    for (const w of takeChosen(f, s.id, s.pick)) {
+      const back = !w.arc && (w.b.x - w.a.x) * (now.wall.b.x - now.wall.a.x) + (w.b.y - w.a.y) * (now.wall.b.y - now.wall.a.y) < 0;
+      const own = { ...v };
+      if (back) for (const [p, q] of [['colorA', 'colorB'], ['height', 'heightB']] as const) {
+        const { [p]: x, [q]: y } = v;
+        delete own[p]; delete own[q];
+        if (p in v) Object.assign(own, { [q]: x });
+        if (q in v) Object.assign(own, { [p]: y });
+      }
+      Object.assign(w, own);
+    }
+  }, now.partial || 'hidden' in v || 'thickness' in v);
+  followWall();
+}
+
+/** Depois de dividir ou arrastar, a escolha passa para a parede que ficou no lugar do toque. */
+export function followWall(by: Pt = { x: 0, y: 0 }) {
+  const s = get().selection;
+  if (s?.type !== 'wall' || !s.pick) return;
+  const pick = { ...s.pick, at: { x: s.pick.at.x + by.x, y: s.pick.at.y + by.y } };
+  const id = chosenWalls(currentFloor(get()), s.id, pick)?.wall.id;
+  if (id) set({ selection: { ...s, id, pick } });
+}
+
+/** Passa da parede inteira para o trecho entre cruzamentos, e de volta. Diz se há o que alternar. */
+export function pickRun(mode?: 'reta' | 'trecho'): boolean {
+  const s = get().selection;
+  if (s?.type !== 'wall') return false;
+  const now = chosenWalls(currentFloor(get()), s.id, s.pick);
+  if (!now || now.plain) return false;
+  const at = s.pick?.at ?? { x: (now.wall.a.x + now.wall.b.x) / 2, y: (now.wall.a.y + now.wall.b.y) / 2 };
+  set({ selection: { ...s, pick: { key: s.pick?.key ?? s.id, at, mode: mode ?? (now.now === 'reta' ? 'trecho' : 'reta') } } });
+  return true;
+}
+
 export function removeSelected() {
   const s = get().selection;
   if (!s) return;
@@ -236,8 +278,7 @@ export function removeSelected() {
     if (s.type === 'line') f.lines = f.lines?.filter((o) => o.id !== s.id);
     if (s.type === 'area') f.areas = f.areas?.filter((o) => o.id !== s.id);
     if (s.type === 'wall') {
-      const arc = f.walls.find((w) => w.id === s.id)?.arc;
-      const gone = new Set(f.walls.filter((w) => w.id === s.id || (arc && w.arc === arc)).map((w) => w.id));
+      const gone = new Set(takeChosen(f, s.id, s.pick).map((w) => w.id));
       f.walls = f.walls.filter((w) => !gone.has(w.id));
       f.openings = f.openings.filter((o) => !gone.has(o.wallId));
     }

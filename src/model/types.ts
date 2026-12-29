@@ -224,9 +224,11 @@ export interface Project {
 }
 
 export type ExtraKind = 'label' | 'note' | 'dim' | 'line' | 'area';
+/** Quanto da parede está escolhido: a reta inteira ou só o trecho entre as paredes que a cruzam. Sem `mode`, a peça como foi desenhada. */
+export interface WallPick { key: string; at: Pt; mode?: 'reta' | 'trecho' }
 export type Selection =
-  | { type: 'wall' | 'opening' | 'item' | 'room' | 'roof' | ExtraKind; id: string; ids?: undefined }
-  | { type: 'many'; id: string; ids: string[] }
+  | { type: 'wall' | 'opening' | 'item' | 'room' | 'roof' | ExtraKind; id: string; ids?: undefined; pick?: WallPick }
+  | { type: 'many'; id: string; ids: string[]; pick?: undefined }
   | null;
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);

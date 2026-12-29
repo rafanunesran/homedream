@@ -1,5 +1,5 @@
 /** Edição direta da planta: arrastar lados, mover, excluir cômodos e dividir paredes. */
-import type { Floor, Opening, Pt, Wall } from './types';
+import type { Floor, Opening, Pt, Wall, WallPick } from './types';
 import { uid } from './types';
 import { addWall, clampOpening, detectFaces, dist, inFace, inside, interiorPoint, lerp, onBody, project, roomFaces, same, signedArea, sub, syncRooms, unit, wallLen, type Face } from './geometry';
 
@@ -83,14 +83,79 @@ export function splitWall(floor: Floor, id: string) {
 
 /** Separa, das paredes compridas, o trecho ab. Devolve as paredes que formam esse trecho. */
 function isolate(floor: Floor, a: Pt, b: Pt): Wall[] {
+  for (const w of along(floor, a, b)) splitAt(floor, w, [a, b]);
+  return along(floor, a, b);
+}
+
+/** Paredes que têm algum pedaço no trecho ab. */
+function along(floor: Floor, a: Pt, b: Pt): Wall[] {
   const d = unit(a, b), len = dist(a, b);
-  const covers = (w: Wall) => {
+  return floor.walls.filter((w) => {
     if (Math.abs(cross(d, sub(w.a, a))) > 1 || Math.abs(cross(d, sub(w.b, a))) > 1) return false;
     const s = [dot(d, sub(w.a, a)), dot(d, sub(w.b, a))];
     return Math.min(len, Math.max(...s)) - Math.max(0, Math.min(...s)) > 1;
-  };
-  for (const w of floor.walls.filter(covers)) splitAt(floor, w, [a, b]);
-  return floor.walls.filter(covers);
+  });
+}
+
+/* ---------- Parede inteira ou trecho ---------- */
+
+/** A reta de que a parede faz parte, e o pedaço dela entre as paredes que a cruzam em volta de `at`. */
+export function wallRuns(floor: Floor, wall: Wall, at: Pt): { reta: Side; trecho: Side } {
+  const o = wall.a, d = unit(wall.a, wall.b), s = (p: Pt) => dot(d, sub(p, o)), away = (p: Pt) => cross(d, sub(p, o));
+  if (wall.arc) return { reta: wall, trecho: wall };
+  const inLine = (w: Wall) => Math.abs(away(w.a)) < 1 && Math.abs(away(w.b)) < 1;
+  const spans = floor.walls.filter((w) => !w.arc && !w.hidden === !wall.hidden && inLine(w)).map((w) => [Math.min(s(w.a), s(w.b)), Math.max(s(w.a), s(w.b))]);
+  let lo = 0, hi = wallLen(wall);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [x, y] of spans) if (x <= hi + 1 && y >= lo - 1 && (x < lo - 0.01 || y > hi + 0.01)) { lo = Math.min(lo, x); hi = Math.max(hi, y); grew = true; }
+  }
+  const here = Math.max(lo, Math.min(hi, s(at)));
+  let from = lo, to = hi;
+  for (const w of floor.walls) {
+    if (w.hidden || inLine(w)) continue;
+    const p = away(w.a), q = away(w.b);
+    // Só conta quem encosta na reta ou passa por ela.
+    const x = Math.abs(p) < 1 ? s(w.a) : Math.abs(q) < 1 ? s(w.b) : p * q < 0 ? s(lerp(w.a, w.b, p / (p - q))) : null;
+    if (x === null || x < lo + 1 || x > hi - 1) continue;
+    if (x <= here) from = Math.max(from, x); else to = Math.min(to, x);
+  }
+  const point = (k: number) => plus(o, d, k);
+  return { reta: { a: point(lo), b: point(hi) }, trecho: { a: point(from), b: point(to) } };
+}
+
+export interface Chosen extends Side {
+  /** Parede em que a pessoa tocou, e todas as que têm algum pedaço escolhido. */
+  wall: Wall; walls: Wall[];
+  /** A escolha é exatamente uma parede do desenho, que aceita também curva, corte e comprimento. */
+  exact: boolean;
+  /** Só um pedaço de alguma parede está escolhido: ela é dividida ao editar. */
+  partial: boolean;
+  now: 'reta' | 'trecho' | null;
+  /** Nenhuma parede cruza: a reta e o trecho são a mesma coisa. */
+  plain: boolean;
+}
+
+/** O que está escolhido, calculado das paredes de agora, para valer também depois de arrastar ou dividir. */
+export function chosenWalls(floor: Floor, id: string, pick?: WallPick): Chosen | null {
+  const near = (w: Wall) => !!pick && project(pick.at, w.a, w.b).d < 2;
+  const own = floor.walls.find((w) => w.id === id);
+  const wall = own && (!pick || near(own)) ? own : floor.walls.filter(near).sort((p, q) => project(pick!.at, p.a, p.b).d - project(pick!.at, q.a, q.b).d)[0] ?? own;
+  if (!wall) return null;
+  const runs = wallRuns(floor, wall, pick && near(wall) ? pick.at : lerp(wall.a, wall.b, 0.5));
+  const alike = (p: Side, q: Side) => (same(p.a, q.a, 1) && same(p.b, q.b, 1)) || (same(p.a, q.b, 1) && same(p.b, q.a, 1));
+  const plain = alike(runs.reta, runs.trecho);
+  const { a, b } = pick?.mode ? runs[pick.mode] : wall;
+  const walls = wall.arc ? floor.walls.filter((w) => w.arc === wall.arc) : pick?.mode ? along(floor, a, b) : [wall];
+  const whole = walls.reduce((l, w) => l + wallLen(w), 0), partial = !wall.arc && whole > dist(a, b) + 1;
+  const now = pick?.mode ?? (alike(wall, runs.reta) ? 'reta' : alike(wall, runs.trecho) ? 'trecho' : null);
+  return { a, b, wall, walls, exact: !!wall.arc || (walls.length === 1 && !partial), partial, now, plain };
+}
+
+/** Deixa o que está escolhido em paredes separadas do resto, prontas para editar. */
+export function takeChosen(floor: Floor, id: string, pick?: WallPick): Wall[] {
+  const c = chosenWalls(floor, id, pick);
+  return !c ? [] : c.partial ? isolate(floor, c.a, c.b) : c.walls;
 }
 
 /** Prende a porta ou janela à parede que passa por `at`; some se não houver parede ou se o lugar já estiver ocupado. */
