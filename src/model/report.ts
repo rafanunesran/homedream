@@ -12,6 +12,7 @@ import { fitsKind, panelGrid, roofFaces, ROOF_EXTRAS, type Face3 } from './roof'
 import { areaOf, roofArea } from './roofArea';
 import { AREA_PRICE, FLOOR_PRICE, itemPrice, LINE_PRICE, MOD_PRICE, OPENING_PRICE, ROOF_DECOR, ROOF_PRICE, SOFFIT_PRICE, STYLE_FACTOR, WALL_PRICE, type Side } from './prices';
 import { budget } from './budget';
+import { coreOf, madeName, madeOf, withMade } from './walls';
 
 /**
  * Uma linha da lista. `guess` é o preço unitário de partida (padrão médio, São Paulo) e `cut` diz como o padrão de acabamento o muda.
@@ -55,7 +56,8 @@ export function wallArea(floor: Floor, face: { inner: { x: number; y: number }[]
   return { perimeter: per, area: Math.max(0, per * floor.height - holes) };
 }
 
-export function quantities(p: Project) {
+export function quantities(raw: Project) {
+  const p = withMade(raw);
   const items = new Map<string, Row>(), works = new Map<string, Row>();
   const rooms: { floor: string; name: string; area: number; perimeter: number; walls: number }[] = [];
   const reform = p.budget?.work === 'reforma', built = builtArea(p), total = built.reduce((s, v) => s + v, 0);
@@ -95,7 +97,7 @@ export function quantities(p: Project) {
       else add(works, { key: `pintura:${room.wallColor}`, name: `Pintura de parede ${colorName(room.wallColor)}`, group: 'Pintura', qty: m2, unit: 'm²', guess: 55, note: 'com massa e duas demãos' });
       if (!room.noCeiling) add(works, { key: 'pintura:teto', name: 'Pintura de teto', group: 'Pintura', qty: face.area / 1e4, unit: 'm²', guess: 48, note: 'com massa e duas demãos' });
     }
-    for (const w of f.walls) if (!w.hidden && (!reform || w.state)) add(works, { guess: w.state === 'demolir' ? 67 : w.cobogo ? 90 : w.glass ? 800 : 202 + 3 * w.thickness, cut: w.glass ? 'fino' : 'bruto', key: w.state === 'demolir' ? 'demolir' : w.cobogo ? 'cobogo' : w.glass ? 'vidro' : `parede:${w.thickness}`, name: w.state === 'demolir' ? 'Demolir parede' : w.cobogo ? 'Parede de cobogó' : w.glass ? 'Parede de vidro' : `Parede de ${w.thickness} cm`, group: 'Paredes', qty: (wallLen(w) * (((w.height ?? f.height) + (w.heightB ?? w.height ?? f.height)) / 2)) / 1e4, unit: 'm²', note: w.state === 'demolir' || w.glass ? 'sem descontar vãos' : w.cobogo ? 'só a colocação; as peças estão abaixo' : 'com reboco dos dois lados, sem descontar vãos' });
+    for (const w of f.walls) if (!w.hidden && (!reform || w.state)) add(works, { guess: w.state === 'demolir' ? 67 : w.cobogo ? 90 : w.glass ? 800 : madeOf(w)?.price(coreOf(w)) ?? 202 + 3 * w.thickness, cut: w.glass ? 'fino' : 'bruto', key: w.state === 'demolir' ? 'demolir' : w.cobogo ? 'cobogo' : w.glass ? 'vidro' : w.made ? `parede:${w.made}:${w.fbk ?? ''}:${w.thickness}` : `parede:${w.thickness}`, name: w.state === 'demolir' ? 'Demolir parede' : w.cobogo ? 'Parede de cobogó' : w.glass ? 'Parede de vidro' : w.made ? `${madeName(w)}, parede de ${w.thickness} cm` : `Parede de ${w.thickness} cm`, group: 'Paredes', qty: (wallLen(w) * (((w.height ?? f.height) + (w.heightB ?? w.height ?? f.height)) / 2)) / 1e4, unit: 'm²', note: w.state === 'demolir' || w.glass ? 'sem descontar vãos' : w.cobogo ? 'só a colocação; as peças estão abaixo' : w.made && !madeOf(w)!.skin ? 'sem descontar vãos' : madeOf(w)?.grades ? 'com reboco dos dois lados, sem graute, armação nem desconto de vãos' : 'com reboco dos dois lados, sem descontar vãos' });
     if (!reform) {
       const faces = f.walls.reduce((s, w) => s + (w.hidden || w.glass || w.cobogo || w.state === 'demolir' ? 0 : 2 * wallLen(w) * (w.height ?? f.height)), 0);
       if (!f.sub) add(works, { key: 'pintura:fora', name: 'Pintura de fora', group: 'Pintura', qty: (faces - inner) / 1e4, unit: 'm²', guess: 60, note: 'com textura ou selador' });

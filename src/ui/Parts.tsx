@@ -1,6 +1,6 @@
 /** O que sustenta a casa: a pessoa marca paredes, vigas e pilares, e o app calcula a espessura de cada peça. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check as Tick, Columns3, MapPin, MoveHorizontal, Split, TriangleAlert } from 'lucide-react';
+import { BrickWall, Check as Tick, Columns3, MapPin, MoveHorizontal, Split, TriangleAlert } from 'lucide-react';
 import type { Floor, Item, Project, StructOpts, Wall } from '../model/types';
 import { corners } from '../model/arrange';
 import type { Chosen } from '../model/edit';
@@ -8,9 +8,11 @@ import { nameOf } from '../model/catalog';
 import { roomFaces, wallShape } from '../model/geometry';
 import { setColumns } from '../model/columns';
 import { applySizes, partText, partType, sizeParts, type Part, type Sized } from '../model/sizing';
+import { madeName, withMade } from '../model/walls';
 import { STRUCT, strong, wallName } from '../model/structure';
 import { editFloor, editProject, editWalls, useEditor } from '../store';
 import { Columns } from './Columns';
+import { HouseMaterial } from './Made';
 import { Fold, Segment } from './fields';
 import { show } from './dialog';
 import { goTo } from './Extras';
@@ -51,6 +53,7 @@ export function Bearing({ piece, floor, group }: { piece: Wall | Item; floor: Fl
       {mine.length > 1 && <p className="quiet">São {mine.length} pedaços nesta reta. Este é o que mais precisa de atenção.</p>}
       {grow.length > 0 && <button className="btn main" onClick={() => editProject((d) => applySizes(d, out!.sized, grow.map((k) => k.id)))}><MoveHorizontal size={17} />{grow.length > 1 ? `Engrossar os ${grow.length} pedaços` : `Engrossar para ${grow[0].need}`}</button>}
       <PutColumns part={part} />
+      {part.grade && <button className="btn" onClick={() => editWalls({ made: (part.made && withMade(p, o).floors.flatMap((f) => f.walls).find((w) => w.id === part.id)?.made) || undefined, fbk: part.grade })}><BrickWall size={17} />Usar bloco de {part.grade} MPa</button>}
       <button className="btn" onClick={() => show('estrutura', `peca:${piece.id}`)}>Ver todas as peças</button>
       <small className="quiet">Estimativa para o engenheiro conferir.</small>
     </div> : out ? <p className="quiet wide">Esta peça não segura nada nesta casa.</p>
@@ -86,7 +89,7 @@ function PartMap({ floor, opts, parts, picked, onPick }: { floor: Floor; opts: S
 
 /** Tela da casa inteira, dentro da simulação. `sized` sobe para a janela, que tem o botão de aplicar. */
 export function Parts({ start, floorId, setFloorId, onSized }: { start?: string; floorId: string; setFloorId: (id: string) => void; onSized: (s: Sized | null) => void }) {
-  const p = useEditor((s) => s.project!), o = optsOf(p), key = `${o.slab}|${o.bearing}|${o.cover}`;
+  const p = useEditor((s) => s.project!), o = optsOf(p), key = `${o.slab}|${o.bearing}|${o.cover}|${o.made}|${o.fbk}`;
   const [picked, setPicked] = useState<string | null>(start ?? null), [sized, setSized] = useState<Sized | null>(null), [busy, setBusy] = useState(true), [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
@@ -104,17 +107,19 @@ export function Parts({ start, floorId, setFloorId, onSized }: { start?: string;
   const loose = !busy && !!sized?.after.issues.some((i) => i.key.startsWith('semApoio'));
   const pick = (id: string, floor?: string) => { setPicked(id === picked && !floor ? null : id); if (floor) { setFloorId(floor); document.querySelector('.partmap')?.scrollIntoView({ block: 'center' }); } };
   const all = (m: Mark) => editProject((d) => { const g = d.floors.find((k) => k.id === f.id)!; for (const w of g.walls) if (!w.hidden) w.bearing = fromMark(m); for (const i of g.items) if (partType(i)) i.bearing = fromMark(m); });
-  const row = (k: Part) => <li key={k.id}><button className={k.fail ? 'aviso' : ''} aria-pressed={k.id === picked} onClick={() => pick(k.id, k.floorId)}>{k.fail ? <TriangleAlert size={19} /> : k.need ? <MoveHorizontal size={19} /> : <Tick size={19} />}<span><b>{k.name}</b>{p.floors.length > 1 && <small>{p.floors.find((q) => q.id === k.floorId)?.name}</small>}{k.need && <strong className="grow">{k.now} para {k.need}</strong>}<span>{partText(k)}</span></span></button></li>;
+  const row = (k: Part) => <li key={k.id}><button className={k.fail ? 'aviso' : ''} aria-pressed={k.id === picked} onClick={() => pick(k.id, k.floorId)}>{k.fail ? <TriangleAlert size={19} /> : k.need ? <MoveHorizontal size={19} /> : <Tick size={19} />}<span><b>{k.name}</b>{p.floors.length > 1 && <small>{p.floors.find((q) => q.id === k.floorId)?.name}</small>}{k.made && <small>{k.made}</small>}{k.need && <strong className="grow">{k.now} para {k.need}</strong>}<span>{partText(k)}</span></span></button></li>;
   const wall = !!piece && 'thickness' in piece;
 
   return <>
     <p role="status" className="simsay"><b>{busy ? 'Calculando as medidas' : failed ? 'Não consegui terminar a conta desta planta.' : loose ? 'Falta apoio: há laje sem nada estrutural embaixo' : grow.length ? `${grow.length} ${grow.length === 1 ? 'peça precisa' : 'peças precisam'} engrossar` : bad.length ? 'Engrossar não resolve tudo' : parts.length ? 'Nenhuma peça precisa engrossar' : 'Nenhuma peça estrutural'}</b>
       <span className="quiet">Toque em uma parede, viga ou pilar para dizer se ela sustenta a casa. A conta se refaz a cada mudança.</span></p>
     {p.floors.length > 1 && <div className="floors">{p.floors.map((k) => <button key={k.id} className="btn" aria-pressed={k.id === f.id} onClick={() => { setFloorId(k.id); setPicked(null); }}>{k.name}</button>)}</div>}
+    <HouseMaterial p={p} opts={o} />
     <PartMap floor={f} opts={o} parts={here} picked={picked} onPick={pick} />
     <div className="partkey"><span className="yes"><i />Estrutural</span><span className="grow"><i />Precisa engrossar</span><span className="no"><i />Não sustenta</span>{bad.length > 0 && <span className="bad"><i />Engrossar não resolve</span>}</div>
     {piece && <div className="partcard"><b>{wall ? `Parede ${wallName(f, piece as Wall, roomFaces(f))}` : nameOf(piece as Item)}</b>
       <Segment label="Na estrutura" value={markOf(piece.bearing)} options={MARKS(wall)} onChange={(m) => editFloorById(f.id, (g) => setMark(g, piece.id, m))} />
+      {wall && <p className="quiet">{madeName(withMade(p, o).floors.flatMap((g) => g.walls).find((w) => w.id === piece.id)!)}</p>}
       <p>{busy ? 'Calculando' : part ? partText(part) : counts(piece, f, o) ? 'Esta peça não segura nada nesta casa.' : 'A simulação não conta com ela para segurar a casa.'}</p>
       {part && <PutColumns part={part} />}
       {wall && piece.bearing !== false && <Columns key={piece.id} walls={[piece as Wall]} floor={f} />}
@@ -124,7 +129,7 @@ export function Parts({ start, floorId, setFloorId, onSized }: { start?: string;
     {grow.length > 0 && <div className="simplan"><h3>Precisam engrossar</h3><ul className="issues">{grow.map(row)}</ul><p className="quiet">A parede cresce metade para cada lado. Confira os móveis encostados nela.</p></div>}
     {bad.length > 0 && <div className="simplan"><h3>Engrossar não resolve</h3><ul className="issues">{bad.map(row)}</ul></div>}
     {fine.length > 0 && <Fold title={`Já têm medida suficiente (${fine.length})`}><ul className="issues wide">{fine.map(row)}</ul></Fold>}
-    <p className="note">É uma estimativa para o engenheiro conferir. O app não garante que a casa é segura. A conta supõe bloco comum, concreto comum e uma cinta de concreto ligando as colunas no alto da parede, sem fundação, ferragem nem vento.</p>
+    <p className="note">É uma estimativa para o engenheiro conferir. O app não garante que a casa é segura. A conta usa o material escolhido, ou bloco comum quando não há escolha, concreto comum e uma cinta de concreto ligando as colunas no alto da parede, sem fundação, ferragem nem vento.</p>
   </>;
 }
 

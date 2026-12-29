@@ -22,6 +22,7 @@ import { flash, show } from './dialog';
 import { partType } from '../model/sizing';
 import { Bearing } from './Parts';
 import { RoofCheck } from './Roof';
+import { WallMaterial } from './Made';
 import { meters, sqm } from './format';
 
 const FLOOR_NAMES = Object.fromEntries(Object.entries(FLOORS).map(([k, f]) => [k, f.name])) as Record<FloorMaterial, string>;
@@ -57,6 +58,7 @@ function WallFields({ chosen, floor }: { chosen: Chosen; floor: Floor }) {
     {exact && junctions(floor, wall).length > 0 && <button className="btn wide" onClick={() => editFloor((f) => splitWall(f, wall.id), true)}><Split size={17} />Dividir nos encontros</button>}
     {exact && !wall.arc && <button className="btn wide" onClick={() => editFloor((f) => cutWall(f, wall.id, 0.5))}><Scissors size={17} />Cortar ao meio</button>}
     <Segment label="Na reforma" value={wall.state ?? 'fica'} options={{ fica: 'Já existe', nova: 'Nova', demolir: 'Demolir' }} onChange={(k) => { set({ state: k === 'fica' ? undefined : k }); if (k === 'demolir' && walls.some((w) => w.bearing)) flash('Esta parede está marcada como estrutural. Fale com um engenheiro antes de tirar.'); }} />
+    {!wall.hidden && !wall.glass && !wall.cobogo && wall.state !== 'demolir' && <WallMaterial wall={wall} />}
     {!wall.hidden && wall.state !== 'demolir' && <Bearing piece={wall} floor={floor} group={exact ? undefined : chosen} />}
     <Fold title="Altura e forma">
       {exact ? <><NumField label="Altura na ponta 1" unit="m" min={10} max={900} value={h} onChange={(v) => set({ height: v, heightB: wall.heightB ?? (wall.height === undefined ? v : h) })} />

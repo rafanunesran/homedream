@@ -9,6 +9,7 @@ import { embedded, SPACING, widest } from './columns';
 export { hopeful, reaches };
 import { itemDef, nameOf } from './catalog';
 import { detectFaces, dist, inFace, inside, lerp, project as onto, roomFaces, unit, wallLen } from './geometry';
+import { coreOf, madeOf, madeName, madeWeight, stress, withMade } from './walls';
 import { NU, solvePlate, spotAt, valueAt, type Plate, type Spot } from './plate';
 
 export const STRUCT: StructOpts = { slab: 12, bearing: 'todas', cover: 'laje' };
@@ -57,21 +58,26 @@ interface Force { x: number; y: number; /** Peso fixo e peso total, em kN. */ g:
 
 const alive = (w: Wall) => !w.hidden && w.state !== 'demolir' && wallLen(w) > 5;
 const tall = (w: Wall, f: Floor) => Math.min(w.height ?? f.height, w.heightB ?? w.height ?? f.height) >= f.height - 10;
-/** Parede que segura a laje: inteira, de alvenaria, da altura do andar e não marcada como só vedação. */
-export const strong = (w: Wall, f: Floor, o: StructOpts) => alive(w) && !w.glass && !w.cobogo && tall(w, f) && (w.bearing ?? (o.bearing === 'todas' && w.thickness >= 9));
+/** O material sustenta, ou é alvenaria de vedação com colunas próximas o bastante para sustentar por ela. */
+function carries(w: Wall, f: Floor, o: StructOpts) {
+  const m = madeOf(w.made ? w : { ...w, made: o.made });
+  return !m || m.holds || (!!m.masonry && w.thickness >= 9 && (() => { const c = embedded(w, f); return c.length > 0 && widest(w, c) <= SPACING; })());
+}
+/** Parede que segura a laje: inteira, de material que sustenta, da altura do andar e não marcada como só vedação. */
+export const strong = (w: Wall, f: Floor, o: StructOpts) => alive(w) && !w.glass && !w.cobogo && tall(w, f) && (w.bearing ?? (o.bearing === 'todas' && w.thickness >= 9)) && carries(w, f, o);
 
 /** Peso da parede em kN por metro, já descontando portas e janelas. */
 function wallWeight(w: Wall, f: Floor) {
   const h = ((w.height ?? f.height) + (w.heightB ?? w.height ?? f.height)) / 200, L = wallLen(w) / 100;
   const holes = f.openings.filter((o) => o.wallId === w.id).reduce((s, o) => s + (o.width * o.height) / 1e4, 0);
-  const each = w.glass ? 0.5 : w.cobogo ? 1.4 : (w.thickness / 100) * 14 + 0.8;
+  const each = w.glass ? 0.5 : w.cobogo ? 1.4 : madeWeight(w);
   return each * h * Math.max(0.15, 1 - holes / (h * L));
 }
 
 /** Espessura mínima da parede que sustenta, com e sem andar em cima, e quantas vezes ela a altura pode ter. */
 export const MIN_WALL = { floor: 14, roof: 11.5, slim: 24 };
-/** Quantas vezes o concreto é mais rígido que o bloco: na mesma parede, cada cm² de coluna recebe perto disso a mais. */
-const STIFF = 8;
+/** Tensão (kN/m²) que a coluna recebe quando a parede em volta chega ao limite. O concreto é umas 8 vezes mais rígido que o bloco comum. */
+const SHARE = { concrete: 4000, wood: 1500 };
 /** Quanto as colunas "engrossam" a parede contra a flambagem, pela distância entre elas e pela largura de cada uma. */
 function stiffen(t: number, columns: ReturnType<typeof embedded>, gap: number) {
   if (!columns.length) return t;
@@ -86,21 +92,24 @@ function stiffen(t: number, columns: ReturnType<typeof embedded>, gap: number) {
  */
 export function wallUse(w: Wall, f: Floor, load: number, loads: (id: string) => number = () => 0) {
   const L = wallLen(w), holes = f.openings.filter((o) => o.wallId === w.id).reduce((s, o) => s + o.width, 0), N = Math.max(0, load) + wallWeight(w, f) * (L / 100);
-  const columns = embedded(w, f), gap = widest(w, columns), net = Math.max(20, L - holes - columns.reduce((s, c) => s + c.along / c.walls, 0)) / 100, thick = stiffen(w.thickness, columns, gap);
-  // Bloco comum: resistência da parede de projeto perto de 0,5 MPa, menor quando ela é alta e fina.
-  const cap = 500 * Math.max(0.15, 1 - (f.height / thick / 40) ** 3), spare = columns.map((c) => Math.max(0, (0.95 * pillarCap(c.item, f.height) - loads(c.item.id)) / c.walls)), help = columns.map((c, k) => Math.min(spare[k], ((c.item.type === 'pilarMadeira' ? 3 : STIFF) * cap * c.item.w * c.item.d) / 1e4 / c.walls));
-  const sum = (l: number[]) => l.reduce((a, b) => a + b, 0), joint = N / (net * (w.thickness / 100) * cap + sum(help));
+  const m = madeOf(w), core = coreOf(w), infill = !!m && !m.holds, columns = embedded(w, f), gap = widest(w, columns), net = Math.max(20, L - holes - columns.reduce((s, c) => s + c.along / c.walls, 0)) / 100, thick = stiffen(core, columns, gap);
+  const cap = stress(w, f.height, thick), spare = columns.map((c) => Math.max(0, (0.95 * pillarCap(c.item, f.height) - loads(c.item.id)) / c.walls)), help = columns.map((c, k) => Math.min(spare[k], ((c.item.type === 'pilarMadeira' ? SHARE.wood : SHARE.concrete) * c.item.w * c.item.d) / 1e4 / c.walls));
+  const sum = (l: number[]) => l.reduce((a, b) => a + b, 0), joint = infill ? Infinity : N / (net * (core / 100) * cap + sum(help));
   // Colunas próximas e fortes o bastante para levar tudo: a parede só fecha o vão.
-  const alone = gap <= SPACING && w.thickness >= 9 ? N / Math.max(0.01, sum(spare)) : Infinity, framed = columns.length > 0 && alone <= 1, use = framed ? Math.min(alone, joint) : joint;
-  return { net, N, use, thick, framed, columns: columns.length, shares: columns.map((c, k) => ({ id: c.item.id, load: Math.min(1, use) * (framed && alone < joint ? spare[k] : help[k]) })) };
+  const alone = gap <= SPACING && w.thickness >= 9 ? N / Math.max(0.01, sum(spare)) : Infinity, framed = columns.length > 0 && alone <= 1, use = infill ? alone : framed ? Math.min(alone, joint) : joint;
+  return { net, N, use, thick, framed, columns: columns.length, shares: columns.map((c, k) => ({ id: c.item.id, load: Math.min(1, use) * ((framed || infill) && alone < joint ? spare[k] : help[k]) })) };
 }
 /** Parede fina demais para sustentar. Com colunas que levam todo o peso, ela não precisa da espessura mínima. */
-export const tooThin = (f: Floor, floorAbove: boolean, u: Pick<ReturnType<typeof wallUse>, 'thick' | 'framed'>) => !u.framed && (u.thick < (floorAbove ? MIN_WALL.floor : MIN_WALL.roof) || f.height / u.thick > MIN_WALL.slim);
+export function tooThin(w: Wall, f: Floor, floorAbove: boolean, u: Pick<ReturnType<typeof wallUse>, 'thick' | 'framed'>) {
+  const m = madeOf(w), min = m ? { floor: m.min[0], roof: m.min[1], slim: m.slim } : MIN_WALL;
+  // Terra não existe em parede fina, mesmo com colunas.
+  return (!u.framed || min.roof >= 25) && (!m || m.holds) && (u.thick < (floorAbove ? min.floor : min.roof) || f.height / u.thick > min.slim);
+}
 
 const sortRank = { erro: 0, aviso: 1, dica: 2 };
 
-export async function simulate(p: Project, opts: StructOpts, step: (name: string, done: number) => Promise<void> | void = () => undefined, mesh = 2600): Promise<StructResult> {
-  const { floors } = p, issues: Omit<StructIssue, 'n'>[] = [], levels: Level[] = [];
+export async function simulate(source: Project, opts: StructOpts, step: (name: string, done: number) => Promise<void> | void = () => undefined, mesh = 2600): Promise<StructResult> {
+  const p = withMade(source, opts), { floors } = p, issues: Omit<StructIssue, 'n'>[] = [], levels: Level[] = [];
   const t = opts.slab / 100, D0 = (EC * t ** 3) / 12 / (1 - NU * NU), crackM = (1.5 * FCTM * t * t) / 6, maxM = 0.251 * Math.max(0.04, t - 0.03) ** 2 * FCD;
   let down: Force[] = [], tons = 0;
 
@@ -218,6 +227,7 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
     /** Procura os pontos em que a laje mais desce e compara com o limite do vão. */
     function checkSlab() {
       // Ilhas de laje que não encostam em nenhum apoio.
+      const soft = f.walls.some((w) => alive(w) && w.bearing !== false && madeOf(w)?.holds === false && !strong(w, f, opts));
       const seen = new Uint8Array(nx * ny), firmCell = new Set<number>(), dead = new Set<number>();
       for (const r of rests) { const q = r.s.n[0], i = q % (nx + 1), j = Math.floor(q / (nx + 1)); firmCell.add(j * nx + i); }
       for (let e0 = 0; e0 < nx * ny; e0++) {
@@ -228,7 +238,7 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
         group.forEach((e) => dead.add(e));
         if (group.length * area < 0.6) continue;
         const at = centre(group[Math.floor(group.length / 2)]);
-        issues.push({ key: `semApoio:${f.id}:${e0}`, level: 'erro', kind: 'apoio', floorId: f.id, title: `Nada segura a laje ${where(at)}`, text: `${opts.bearing === 'marcadas' ? 'Nenhuma parede marcada como estrutural' : f.walls.some((w) => w.bearing === false) ? 'Nenhuma parede estrutural nem pilar' : 'Nenhuma parede inteira nem pilar'} fica embaixo dela.`, fix: opts.bearing === 'marcadas' ? 'Marque as paredes que sustentam a casa ou escolha “Todas” no alto da simulação.' : f.walls.some((w) => w.bearing === false) ? 'Marque como estruturais as paredes que sustentam a casa, ou ponha pilares embaixo.' : 'Ponha paredes ou pilares embaixo.', sel: null, at });
+        issues.push({ key: `semApoio:${f.id}:${e0}`, level: 'erro', kind: 'apoio', floorId: f.id, title: `Nada segura a laje ${where(at)}`, text: soft ? 'As paredes embaixo dela são só de vedação, e esse material não sustenta laje.' : `${opts.bearing === 'marcadas' ? 'Nenhuma parede marcada como estrutural' : f.walls.some((w) => w.bearing === false) ? 'Nenhuma parede estrutural nem pilar' : 'Nenhuma parede inteira nem pilar'} fica embaixo dela.`, fix: soft ? 'Ponha colunas dentro das paredes, a cada 4 m no máximo, ou troque o material por um bloco estrutural.' : opts.bearing === 'marcadas' ? 'Marque as paredes que sustentam a casa ou escolha “Todas” no alto da simulação.' : f.walls.some((w) => w.bearing === false) ? 'Marque como estruturais as paredes que sustentam a casa, ou ponha pilares embaixo.' : 'Ponha paredes ou pilares embaixo.', sel: null, at });
       }
       const live = (k: number) => { const i = k % (nx + 1), j = Math.floor(k / (nx + 1)); return [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]].filter(([a, b]) => a >= 0 && b >= 0 && a < nx && b < ny && plate.on[b * nx + a]).map(([a, b]) => b * nx + a); };
       const spots: { at: Pt; v: number; d: number; near: Pt; hang: boolean; m: number }[] = [];
@@ -306,14 +316,14 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
         hold.use = use;
         if (hold.load < 1) continue;
         for (const c of u.shares) { const h = level.holds.find((k) => k.id === c.id); if (h) h.share = (h.share ?? 0) + c.load; }
-        if (hold.use > 1) issues.push({ key: `carga:${w.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', kind: 'parede', floorId: f.id, title: `Parede ${wallName(f, w, rooms)} com muito peso`, text: `Ela recebe ${tonText(N)}${ops.length ? ` e, tirando portas e janelas, sobram só ${cm(net * 100)} de parede para segurar` : ''}. É ${hold.use.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} vez${hold.use >= 2 ? 'es' : ''} o que ela costuma aguentar${u.columns ? ` com ${u.columns} coluna${u.columns > 1 ? 's' : ''}` : ''}.`, fix: 'Costuma resolver: parede mais grossa, colunas dentro dela, bloco estrutural mais resistente, ou aberturas menores.', walls: [w.id], sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
-        if (tooThin(f, !!above, u)) thin.push(w);
+        if (hold.use > 1) issues.push({ key: `carga:${w.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', kind: 'parede', floorId: f.id, title: `Parede ${wallName(f, w, rooms)} com muito peso`, text: `Ela recebe ${tonText(N)}${ops.length ? ` e, tirando portas e janelas, sobram só ${cm(net * 100)} de parede para segurar` : ''}. É ${hold.use.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} vez${hold.use >= 2 ? 'es' : ''} o que ela costuma aguentar${u.columns ? ` com ${u.columns} coluna${u.columns > 1 ? 's' : ''}` : ''}.`, fix: madeOf(w)?.holds === false ? 'Costuma resolver: mais colunas dentro dela, ou trocar por bloco estrutural.' : 'Costuma resolver: parede mais grossa, colunas dentro dela, bloco estrutural mais resistente, ou aberturas menores.', walls: [w.id], sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
+        if (tooThin(w, f, !!above, u)) thin.push(w);
         for (const { o, a, b } of ops) checkOpening(w, o, a, b, L);
         for (let k = 1; k < ops.length; k++) { const gap = ops[k].a - ops[k - 1].b, c = lerp(w.a, w.b, (ops[k].a + ops[k - 1].b) / 2 / L); if (pillars.some((i) => dist(i, c) < 25)) continue; if (gap < 40 && gap > -1 && ops[k].o.width + ops[k - 1].o.width > 200) issues.push({ key: `pilarete:${ops[k].o.id}`, level: 'aviso', kind: 'abertura', floorId: f.id, title: `Pouca parede entre duas aberturas ${wallName(f, w, rooms)}`, text: `Sobram ${Math.max(0, Math.round(gap))} cm para receber o peso dos dois lados.`, fix: 'Afaste as aberturas ou preveja um pilar entre elas.', sel: { type: 'opening', id: ops[k].o.id }, at: lerp(w.a, w.b, (ops[k].a + ops[k - 1].b) / 2 / L) }); }
       }
       if (thin.length) {
         const w = thin.reduce((a, b) => (a.thickness <= b.thickness ? a : b));
-        issues.push({ key: `fina:${f.id}`, level: above ? 'aviso' : 'dica', kind: 'parede', floorId: f.id, title: thin.length === 1 ? `Parede fina segurando peso em ${f.name}` : `${thin.length} paredes finas segurando peso em ${f.name}`, text: `A mais fina tem ${Math.round(w.thickness)} cm para ${cm(f.height)} de altura. Parede que sustenta costuma ter 14 cm ou mais, e altura de até 24 vezes a espessura.`, fix: 'Engrosse essas paredes, ponha colunas nelas ou sustente a laje com pilares e vigas.', walls: thin.map((k) => k.id), sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
+        issues.push({ key: `fina:${f.id}`, level: above ? 'aviso' : 'dica', kind: 'parede', floorId: f.id, title: thin.length === 1 ? `Parede fina segurando peso em ${f.name}` : `${thin.length} paredes finas segurando peso em ${f.name}`, text: `A mais fina tem ${Math.round(w.thickness)} cm para ${cm(f.height)} de altura. ${w.made ? `Para ${madeName(w).toLowerCase().replace('mpa', 'MPa')}, a conta pede ${madeOf(w)!.min[above ? 0 : 1].toLocaleString('pt-BR')} cm ou mais sem o reboco, e altura de até ${madeOf(w)!.slim} vezes a espessura.` : 'Parede que sustenta costuma ter 14 cm ou mais, e altura de até 24 vezes a espessura.'}`, fix: 'Engrosse essas paredes, ponha colunas nelas ou sustente a laje com pilares e vigas.', walls: thin.map((k) => k.id), sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
       }
     }
 
