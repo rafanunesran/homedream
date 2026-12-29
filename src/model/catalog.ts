@@ -19,12 +19,13 @@ import { ESTRUTURA2 } from './catalog/estrutura2';
 import { ELETRICA2 } from './catalog/eletrica2';
 import { EXTERNO2 } from './catalog/externo2';
 import { ELETROS } from './catalog/eletros';
+import { PET } from './catalog/pet';
 import { buildModule, MODS } from './kitchen';
 import { GEARED, gearParts } from './gear';
 
 export type { CatalogItem, Part } from './catalog/parts';
 
-export const GROUPS = ['Portas', 'Janelas', 'Cobogó', 'Sala', 'Quarto', 'Cozinha', 'Banheiro', 'Serviço', 'Decoração', 'Estrutura', 'Elétrica', 'Externo'] as const;
+export const GROUPS = ['Portas', 'Janelas', 'Cobogó', 'Sala', 'Quarto', 'Cozinha', 'Banheiro', 'Serviço', 'Decoração', 'Pet', 'Estrutura', 'Elétrica', 'Externo'] as const;
 export type Group = (typeof GROUPS)[number];
 
 export const CATALOG: CatalogItem[] = [
@@ -181,8 +182,15 @@ export const CATALOG: CatalogItem[] = [
   { type: 'casinhaPet', name: 'Casinha de cachorro', group: 'Externo', w: 80, d: 90, h: 80, color: '#c9a77f', build: (w, d, h) => [box(0, 0, 0, w, d, h * 0.65), { ...box(0, 0, h * 0.65, w + 10, d + 10, h * 0.35, '#8e2f35'), s: 'cone' }, box(0, d / 2, 0, w * 0.4, 1.5, h * 0.45, DARK)] },
 
   ...SALA, ...QUARTO, ...COZINHA, ...BANHEIRO, ...SERVICO, ...DECORACAO, ...ESTRUTURA, ...ELETRICA, ...EXTERNO,
-  ...ELETROS, ...SALA2, ...QUARTO2, ...COZINHA2, ...BANHEIRO2, ...SERVICO2, ...DECORACAO2, ...ESTRUTURA2, ...ELETRICA2, ...EXTERNO2,
+  ...ELETROS, ...SALA2, ...QUARTO2, ...COZINHA2, ...BANHEIRO2, ...SERVICO2, ...DECORACAO2, ...ESTRUTURA2, ...ELETRICA2, ...EXTERNO2, ...PET,
 ];
+
+// Itens de bicho que já moravam em outras abas aparecem também na aba Pet.
+const PETS = 'camaPet comedouro caixaAreia gaiola lavaPet casaGato arranhador aquario casinhaPet cachorro gato chafarizPassaros galinheiro'.split(' ');
+for (const c of CATALOG) {
+  if (PETS.includes(c.type)) c.also = 'Pet';
+  if (c.group === 'Pet' || c.also === 'Pet') c.tags = `${c.tags ?? ''} acessório pet animal bicho`;
+}
 
 // Quem busca o acessório chega ao carro que o aceita.
 for (const c of CATALOG) if (GEARED.includes(c.type)) c.tags = `${c.tags ?? 'veículo garagem automóvel'} bagageiro rack suporte de bicicleta bike`;
