@@ -9,6 +9,16 @@ import { DECORACAO } from './catalog/decoracao';
 import { ESTRUTURA } from './catalog/estrutura';
 import { ELETRICA } from './catalog/eletrica';
 import { EXTERNO } from './catalog/externo';
+import { SALA2 } from './catalog/sala2';
+import { QUARTO2 } from './catalog/quarto2';
+import { COZINHA2 } from './catalog/cozinha2';
+import { BANHEIRO2 } from './catalog/banheiro2';
+import { SERVICO2 } from './catalog/servico2';
+import { DECORACAO2 } from './catalog/decoracao2';
+import { ESTRUTURA2 } from './catalog/estrutura2';
+import { ELETRICA2 } from './catalog/eletrica2';
+import { EXTERNO2 } from './catalog/externo2';
+import { ELETROS } from './catalog/eletros';
 import { buildModule, MODS } from './kitchen';
 
 export type { CatalogItem, Part } from './catalog/parts';
@@ -91,7 +101,7 @@ export const CATALOG: CatalogItem[] = [
   { type: 'cantoBancada', name: 'Bancada de canto', group: 'Cozinha', w: 100, d: 100, h: 90, color: '#e8e4da', wall: true, build: (w, d, h) => [box(0, -d / 2 + 29, 0, w, 56, h - 4), box(-w / 2 + 29, 0, 0, 56, d, h - 4), box(0, -d / 2 + 30, h - 4, w, 60, 4, STONE), box(-w / 2 + 30, 0, h - 4, 60, d, 4, STONE)] },
   { type: 'torre', name: 'Torre de fornos', group: 'Cozinha', w: 62, d: 60, h: 220, color: '#e8e4da', wall: true, build: (w, d, h) => [box(0, -1, 0, w, d - 2, h), box(0, d / 2 - 1, 70, w - 6, 3, 56, '#26292c'), box(0, d / 2 - 1, 132, w - 6, 3, 36, '#26292c'), box(0, d / 2 + 1, 118, w - 16, 2, 2, METAL)] },
   { type: 'coifa', name: 'Coifa', group: 'Cozinha', w: 60, d: 50, h: 90, elev: 160, color: METAL, wall: true, build: (w, d, h) => [box(0, 0, 0, w, d, 10), box(0, -d / 4, 10, w * 0.45, d / 2, h - 10)] },
-  { type: 'lavaLoucas', name: 'Lava-louças', group: 'Cozinha', w: 60, d: 60, h: 85, color: '#cfd4d6', wall: true, build: (w, d, h) => [box(0, -1, 0, w, d - 2, h), box(0, d / 2 - 1, 10, w - 2, 2, h - 24), box(0, d / 2 + 1, h - 20, w - 16, 2, 2, STONE)] },
+  { type: 'lavaLoucas', name: 'Lava-louças', group: 'Cozinha', also: 'Decoração', w: 60, d: 60, h: 85, color: '#cfd4d6', wall: true, build: (w, d, h) => [box(0, -1, 0, w, d - 2, h), box(0, d / 2 - 1, 10, w - 2, 2, h - 24), box(0, d / 2 + 1, h - 20, w - 16, 2, 2, STONE)] },
   { type: 'cristaleira', name: 'Cristaleira', group: 'Cozinha', w: 90, d: 40, h: 190, color: WOOD, wall: true, build: (w, d, h) => [box(0, -1, 0, w, d - 2, h * 0.4), ...doorsFront(w, d - 2, 2, h * 0.4 - 4, 2), box(0, -d / 2 + 1, h * 0.4, w, 2, h * 0.6), box(-w / 2 + 1.5, 0, h * 0.4, 3, d, h * 0.6), box(w / 2 - 1.5, 0, h * 0.4, 3, d, h * 0.6), box(0, 0, h - 3, w, d, 3), box(0, 0, h * 0.7, w, d, 2), box(0, d / 2 - 1, h * 0.41, w - 6, 1, h * 0.57, GLASS)] },
 
   { type: 'chuveiro', name: 'Chuveiro', group: 'Banheiro', w: 30, d: 40, h: 120, elev: 90, color: METAL, wall: true, build: (w, d, h) => [cyl(0, -d / 2 + 3, 0, 3, h), box(0, -4, h - 3, 2.5, d - 14, 2.5), cyl(0, d / 2 - 12, h - 7, w * 0.8, 3)] },
@@ -169,6 +179,7 @@ export const CATALOG: CatalogItem[] = [
   { type: 'casinhaPet', name: 'Casinha de cachorro', group: 'Externo', w: 80, d: 90, h: 80, color: '#c9a77f', build: (w, d, h) => [box(0, 0, 0, w, d, h * 0.65), { ...box(0, 0, h * 0.65, w + 10, d + 10, h * 0.35, '#8e2f35'), s: 'cone' }, box(0, d / 2, 0, w * 0.4, 1.5, h * 0.45, DARK)] },
 
   ...SALA, ...QUARTO, ...COZINHA, ...BANHEIRO, ...SERVICO, ...DECORACAO, ...ESTRUTURA, ...ELETRICA, ...EXTERNO,
+  ...ELETROS, ...SALA2, ...QUARTO2, ...COZINHA2, ...BANHEIRO2, ...SERVICO2, ...DECORACAO2, ...ESTRUTURA2, ...ELETRICA2, ...EXTERNO2,
 ];
 
 const byType = new Map(CATALOG.map((c) => [c.type, c]));

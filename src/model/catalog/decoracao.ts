@@ -1,17 +1,17 @@
 import { around, ball, books, box, bush, cone, cup, cyl, into, legs, rep, rim, shade, shift, tilted, tubeX, tubeY, BLACK, CREAM, DARK, DIRT, GLASS, LEAF, LEAF2, METAL, MIRROR, STONE, WHITE, WOOD, type Build, type Part } from './parts';
 
 const i = into('Decoração');
-const GOLD = '#c9a24a', SKIN = '#d9a983';
+export const GOLD = '#c9a24a', SKIN = '#d9a983';
 /** Quadro com moldura: fundo claro e formas abstratas. */
-const art = (w: number, h: number, a: string, b: string, frame = 'c'): Part[] => [...rim(w, h, 2.5, 3, frame), box(0, -0.6, 2, w - 4, 1, h - 4, '#f7f3ea'), box(-w * 0.1, 0.2, h * 0.16, w * 0.42, 0.8, h * 0.34, a), { ...tubeY(w * 0.12, 0.4, h * 0.42, 0.8, w * 0.36, b) }];
-const pot = (w: number, h: number, c = 'c'): Part[] => [cup(0, 0, 0, w, h, c), cyl(0, 0, h - 1, w * 0.88, 1.2, DIRT)];
+export const art = (w: number, h: number, a: string, b: string, frame = 'c'): Part[] => [...rim(w, h, 2.5, 3, frame), box(0, -0.6, 2, w - 4, 1, h - 4, '#f7f3ea'), box(-w * 0.1, 0.2, h * 0.16, w * 0.42, 0.8, h * 0.34, a), { ...tubeY(w * 0.12, 0.4, h * 0.42, 0.8, w * 0.36, b) }];
+export const pot = (w: number, h: number, c = 'c'): Part[] => [cup(0, 0, 0, w, h, c), cyl(0, 0, h - 1, w * 0.88, 1.2, DIRT)];
 /** Folha comprida que abre para fora, na direção a (radianos). */
-const blade = (a: number, r: number, z: number, len: number, wide: number, lean: number, c = LEAF): Part => ({ ...box(Math.sin(a) * r, Math.cos(a) * r, z, wide, 1.6, len, c), r: (-a * 180) / Math.PI, tilt: lean });
-const leaves = (n: number, r: number, z: number, len: number, wide: number, lean: number): Part[] => rep(n, (k) => blade((k / n) * Math.PI * 2, r, z + (k % 3) * len * 0.12, len, wide, lean + (k % 2) * 10, k % 2 ? LEAF : LEAF2));
-const wavy = (n: number, full: boolean): Build => (w, d, h) => [tubeX(0, 0, h - 4, w, 3.5, METAL), ...[-1, 1].map((k) => ball(k * (w / 2 - 3), 0, h - 6, 6, 6, METAL)), ...rep(n, (k) => box(-w / 2 + 4 + ((w - 8) / n) * (k + 0.5), k % 2 ? d * 0.18 : -d * 0.18, 1, (w - 8) / n + 0.8, d * 0.5, h - 5, full || k < n * 0.3 || k >= n * 0.7 ? 'c' : '#f7f5ef'))];
-const rug = (inside: (w: number, d: number, h: number) => Part[]): Build => (w, d, h) => [box(0, 0, 0, w, d, h * 0.7), ...inside(w, d, h)];
-const flat = (x: number, y: number, w: number, d: number, h: number, c: string) => box(x, y, h * 0.7, w, d, h * 0.3, c);
-const person = (h: number, shirt: string, pants: string): Part[] => [...[-1, 1].flatMap((k) => [box(k * h * 0.045, 0, 0, h * 0.07, h * 0.09, h * 0.46, pants), box(k * h * 0.125, 0, h * 0.44, h * 0.045, h * 0.06, h * 0.36, SKIN)]), box(0, 0, h * 0.46, h * 0.19, h * 0.1, h * 0.35, shirt), cyl(0, 0, h * 0.81, h * 0.05, h * 0.04, SKIN), ball(0, 0, h * 0.84, h * 0.13, h * 0.16, SKIN), ball(0, -h * 0.012, h * 0.89, h * 0.137, h * 0.11, '#4a3226')];
+export const blade = (a: number, r: number, z: number, len: number, wide: number, lean: number, c = LEAF): Part => ({ ...box(Math.sin(a) * r, Math.cos(a) * r, z, wide, 1.6, len, c), r: (-a * 180) / Math.PI, tilt: lean });
+export const leaves = (n: number, r: number, z: number, len: number, wide: number, lean: number): Part[] => rep(n, (k) => blade((k / n) * Math.PI * 2, r, z + (k % 3) * len * 0.12, len, wide, lean + (k % 2) * 10, k % 2 ? LEAF : LEAF2));
+export const wavy = (n: number, full: boolean): Build => (w, d, h) => [tubeX(0, 0, h - 4, w, 3.5, METAL), ...[-1, 1].map((k) => ball(k * (w / 2 - 3), 0, h - 6, 6, 6, METAL)), ...rep(n, (k) => box(-w / 2 + 4 + ((w - 8) / n) * (k + 0.5), k % 2 ? d * 0.18 : -d * 0.18, 1, (w - 8) / n + 0.8, d * 0.5, h - 5, full || k < n * 0.3 || k >= n * 0.7 ? 'c' : '#f7f5ef'))];
+export const rug = (inside: (w: number, d: number, h: number) => Part[]): Build => (w, d, h) => [box(0, 0, 0, w, d, h * 0.7), ...inside(w, d, h)];
+export const flat = (x: number, y: number, w: number, d: number, h: number, c: string) => box(x, y, h * 0.7, w, d, h * 0.3, c);
+export const person = (h: number, shirt: string, pants: string): Part[] => [...[-1, 1].flatMap((k) => [box(k * h * 0.045, 0, 0, h * 0.07, h * 0.09, h * 0.46, pants), box(k * h * 0.125, 0, h * 0.44, h * 0.045, h * 0.06, h * 0.36, SKIN)]), box(0, 0, h * 0.46, h * 0.19, h * 0.1, h * 0.35, shirt), cyl(0, 0, h * 0.81, h * 0.05, h * 0.04, SKIN), ball(0, 0, h * 0.84, h * 0.13, h * 0.16, SKIN), ball(0, -h * 0.012, h * 0.89, h * 0.137, h * 0.11, '#4a3226')];
 
 export const DECORACAO = [
   i('quadroTrio', 'Trio de quadros', 150, 4, 60, WOOD, (w, _d, h) => rep(3, (k) => shift(art(w / 3 - 6, h, ['#c98b6b', '#2f5d73', '#7f9a86'][k], ['#e8c04a', '#d8cdbb', '#c98f3c'][k]), (k - 1) * (w / 3), 0)), { wall: true, elev: 120 }),

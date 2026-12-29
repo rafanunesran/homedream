@@ -1,11 +1,11 @@
 import { ball, box, cabinet, cone, cup, cyl, doorsFront, into, legs, rep, rim, shelves, shift, table, tap, tilted, tubeX, tubeY, BLACK, DARK, GLASS, METAL, STONE, WHITE, WOOD, type Part } from './parts';
 
 const i = into('Serviço');
-const drum = (x: number, y: number, z: number, dia: number): Part[] => [tubeY(x, y, z, 2, dia, METAL), tubeY(x, y + 1, z + 4, 1.5, dia - 8, '#5b6a72')];
-const washer = (z: number): ((w: number, d: number, h: number) => Part[]) => (w, d, h) => [box(0, -1, z, w, d - 2, h), ...drum(0, d / 2 - 1, z + h * 0.2, w * 0.62), box(-w * 0.2, d / 2 - 1, z + h - 12, w * 0.5, 1.5, 8, METAL), tubeY(w * 0.3, d / 2, z + h - 12, 2, 7, DARK)];
-const PEG = ['#c33a32', '#e8c04a', '#6f8ea6', '#7f9a86'];
-const clothes = (w: number, y: number, z: number, n: number, h: number): Part[] => rep(n, (k) => box(-w / 2 + (w / n) * (k + 0.5), y, z - h * (0.7 + (k % 3) * 0.15), (w / n) * 0.76, 2, h * (0.7 + (k % 3) * 0.15), [...PEG, WHITE][k % 5]));
-const tank = (w: number, d: number, h: number, c = 'c'): Part[] => [box(0, 0, h - 34, w, d, 34, c), box(0, 4, h - 0.4, w - 10, d - 18, 0.8, '#c4ced2'), ...tap(0, -d / 2 + 5, h, 16)];
+export const drum = (x: number, y: number, z: number, dia: number): Part[] => [tubeY(x, y, z, 2, dia, METAL), tubeY(x, y + 1, z + 4, 1.5, dia - 8, '#5b6a72')];
+export const washer = (z: number): ((w: number, d: number, h: number) => Part[]) => (w, d, h) => [box(0, -1, z, w, d - 2, h), ...drum(0, d / 2 - 1, z + h * 0.2, w * 0.62), box(-w * 0.2, d / 2 - 1, z + h - 12, w * 0.5, 1.5, 8, METAL), tubeY(w * 0.3, d / 2, z + h - 12, 2, 7, DARK)];
+export const PEG = ['#c33a32', '#e8c04a', '#6f8ea6', '#7f9a86'];
+export const clothes = (w: number, y: number, z: number, n: number, h: number): Part[] => rep(n, (k) => box(-w / 2 + (w / n) * (k + 0.5), y, z - h * (0.7 + (k % 3) * 0.15), (w / n) * 0.76, 2, h * (0.7 + (k % 3) * 0.15), [...PEG, WHITE][k % 5]));
+export const tank = (w: number, d: number, h: number, c = 'c'): Part[] => [box(0, 0, h - 34, w, d, 34, c), box(0, 4, h - 0.4, w - 10, d - 18, 0.8, '#c4ced2'), ...tap(0, -d / 2 + 5, h, 16)];
 
 export const SERVICO = [
   i('pontoCanadense', 'Ponto de resfriamento canadense', 50, 26, 75, WHITE, (w, d, h) => [box(0, 0, 0, w, d, 6, DARK), box(0, -1, 6, w, d - 2, h - 6), ...rep(9, (k) => tilted(box(0, d / 2 - 1.5, 13 + k * ((h - 24) / 9), w - 8, 5, 1.4, '#2f7fb0'), 32)), box(w * 0.36, d / 2 - 0.6, h - 8, 5, 1, 4, '#7fd0e0'), box(0, 0, h - 1, w + 2, d + 2, 2, WOOD)], { wall: true, tags: 'poço canadense provençal ar enterrado geotérmico refrescar saída insuflamento' }),

@@ -33,6 +33,8 @@ export interface CatalogItem {
   stairs?: boolean;
   /** Símbolo técnico: vai para a camada de elétrica e hidráulica. */
   tech?: string;
+  /** Outra aba em que o item também aparece. */
+  also?: Group;
   /** Outros nomes que a busca aceita. */
   tags?: string;
   build: Build;
@@ -156,7 +158,12 @@ export const wheel = (x: number, y: number, dia: number, thick: number): Part[] 
 /** Folhagem em volta de um ponto. */
 export const bush = (x: number, y: number, z: number, w: number, h: number): Part[] => [ball(x, y, z, w * 0.8, h * 0.8, LEAF), ball(x + w * 0.16, y + w * 0.12, z + h * 0.25, w * 0.62, h * 0.7, LEAF2), ball(x - w * 0.18, y - w * 0.1, z + h * 0.2, w * 0.6, h * 0.65, LEAF)];
 
-type More = Partial<Pick<CatalogItem, 'elev' | 'wall' | 'under' | 'round' | 'light' | 'stairs' | 'tech' | 'tags'>>;
+/** Fileira de botões ou bocais na frente de um aparelho. */
+export const knobs = (n: number, w: number, y: number, z: number, dia: number, c = METAL): Part[] => rep(n, (k) => tubeY(-w / 2 + (w / n) * (k + 0.5), y, z, 2, dia, c));
+/** Xícara com asa. */
+export const mug = (x: number, y: number, z: number, c = WHITE): Part[] => [cyl(x, y, z, 7.5, 7, c), box(x + 5, y, z + 1.6, 3, 1.4, 4, c)];
+
+type More = Partial<Pick<CatalogItem, 'elev' | 'wall' | 'under' | 'round' | 'light' | 'stairs' | 'tech' | 'tags' | 'also'>>;
 /** Atalho para escrever um item do catálogo em uma linha. */
 export const into = (group: Group) => (type: string, name: string, w: number, d: number, h: number, color: string, build: Build, more: More = {}): CatalogItem =>
   ({ type, name, group, w, d, h, color, build, ...more });

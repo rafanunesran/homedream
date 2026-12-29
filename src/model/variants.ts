@@ -12,6 +12,11 @@ export const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/
 
 /** Nome da família, começo do nome dos itens (sem acento) e, quando a palavra é ambígua, os ambientes em que vale. A primeira que servir ganha. */
 const FAMILIES: [string, RegExp, Group[]?][] = [
+  // Nomes que começam como os de outra família vêm antes.
+  ['Fontes e lagos', /^(espelho d.agua|ponte de jardim)/], ['Móveis para TV', /^painel ripado com tv/], ['Mesas de centro e laterais', /^mesa de apoio/], ['Mesas de trabalho', /^mesa de trabalho/], ['Mesas de jogo', /^(mesa de xadrez|fliperama|jukebox|videogame)/],
+  ['Acessórios de banho', /^(cadeira|banco|assento dobravel) de banho|^barra de apoio/], ['Toalheiros', /^(escada para toalhas|ganchos)/], ['Quadros de energia', /^(quadro de energia|quadro com disjuntores|medidor de energia)/], ['Energia solar e reserva', /^(bateria de energia|inversor|nobreak|gerador|placas solares)/],
+  ['Brinquedos de quintal', /^(parede de escalada|casa na arvore|amarelinha|barras de exercicio|casinha de madeira)/], ['Ferro de passar', /^(passadeira a vapor|tabua de passar|ferro)/], ['Bichos do jardim', /^(bebedouro de passaros|casinha de cachorro|galinheiro)/],
+  ['Cortinas de ar e exaustores', /^(cortina de ar|exaustor)/], ['Áreas de banho', /^(area de banho|painel de ducha)/],
   ['Pontos de água, esgoto e gás', /^ponto de (agua|esgoto|gas)/, ['Elétrica']], ['Tomadas e pontos', /^(tomada|ponto d)/, ['Elétrica']], ['Interruptores', /^(interruptor|dimmer)/],
   ['Câmeras', /^camera/, ['Elétrica']], ['Sensores', /^(sensor|detector|rele )/], ['Campainhas e porteiros', /^(campainha|botao da campainha|video porteiro|interfone)/], ['Redes', /^(roteador|wi-fi|rack de rede)/],
 
@@ -30,12 +35,12 @@ const FAMILIES: [string, RegExp, Group[]?][] = [
   ['Cômodas e gaveteiros', /^(comoda|gaveteiro|arquivo|bau)\b/], ['Penteadeiras', /^penteadeira/], ['Espelhos', /^(espelho(?! sol)|espelheira)/],
 
   ['Geladeiras e freezers', /^(geladeira|refrigerador|frigobar|freezer|cervejeira|adega)/], ['Churrasqueiras e fornos externos', /^(churrasqueira|area gourmet|forno de pizza|forno a lenha)/],
-  ['Fogões', /^fogao/], ['Fornos', /^(forno|micro-ondas|torre de fornos)/], ['Coifas', /^(coifa|depurador)/], ['Lava-louças', /^lava-loucas/], ['Cafeteiras', /^(cafeteira|maquina de cafe)/],
-  ['Aparelhos de bancada', /^(liquidificador|batedeira|torradeira|sanduicheira|fritadeira|chaleira|processador|espremedor)/], ['Água', /^(purificador|filtro de|bebedouro)/, ['Cozinha']], ['Ilhas', /^ilha/], ['Armários aéreos', /^armario aereo/], ['Bancadas', /^(bancada(?! de ferramentas)|pia|balcao|cooktop)/, ['Cozinha']],
+  ['Fogões', /^fogao/], ['Fornos', /^(forno|micro-ondas|torre de fornos)/], ['Coifas', /^(coifa|depurador)/], ['Lava-louças', /^lava-(loucas|copos)/], ['Cafeteiras', /^(cafeteira|maquina de cafe|prensa francesa|coador)/], ['Moedores de café', /^moedor/], ['Cantos do café', /^(cantinho do cafe|carrinho de cafe|garrafa termica|prateleira com xicaras)/],
+  ['Aparelhos de bancada', /^(panela (de pressao|eletrica)|maquina de (waffle|pao)|robo de cozinha|aparelho de fondue|liquidificador|batedeira|torradeira|sanduicheira|fritadeira|chaleira|processador|espremedor)/], ['Água', /^(purificador|filtro de|bebedouro)/, ['Cozinha']], ['Ilhas', /^ilha/], ['Armários aéreos', /^armario aereo/], ['Bancadas', /^(bancada(?! de ferramentas)|pia|balcao|cooktop)/, ['Cozinha']],
   ['Armários altos', /^(paneleiro|despensa|armario)/],
 
   ['Lavadoras e secadoras', /^(maquina de lavar|lava e seca|lavadora|secadora|torre lava|tanquinho)/], ['Tanques', /^tanque(?! de areia)/], ['Varais', /^varal(?! de luzes)/], ['Aquecedores de água', /^(aquecedor (de agua|solar)|boiler)/],
-  ['Ar-condicionado', /^(ar-condicionado|climatizador)/], ['Ventiladores', /^(ventilador|circulador)/], ['Aspiradores', /^(aspirador|robo aspirador)/], ['Lixeiras', /^(lixeira|contentor)/], ['Caixas d’água', /^(caixa d.agua|cisterna)/],
+  ['Ar-condicionado', /^(ar-condicionado|climatizador)/], ['Ventiladores', /^(ventilador|circulador)/], ['Aspiradores', /^(aspirador|robo aspirador)/], ['Lixeiras', /^(gabinete com lixeira|lixeira|contentor)/], ['Caixas d’água', /^(caixa d.agua|cisterna)/],
 
   ['Quadros e enfeites de parede', /^(quadro(?! de energia)|trio de quadros|parede de quadros|espelho sol|mapa-mundi|pratos na parede|macrame|letreiro)/], ['Relógios', /^relogio/],
   ['Cortinas e persianas', /^(cortina|persiana)/], ['Tapetes', /^(tapete|passadeira|capacho)/], ['Abajures', /^(abajur|luminaria de (leitura|mesa))/], ['Luminárias de piso', /^luminaria/],
@@ -52,6 +57,16 @@ const FAMILIES: [string, RegExp, Group[]?][] = [
   ['Arbustos', /^(arbusto|agave|cerca viva|buxinho|hortensia|roseira)/], ['Canteiros e hortas', /^(canteiro|jardineira|horta)/], ['Piscinas', /^piscina/], ['Fontes e lagos', /^(fonte|lago|cascata|poco decorativo)/],
   ['Pisos externos', /^(caminho de|deck|gramado)/], ['Guarda-sóis', /^(guarda-sol|ombrelone)/], ['Pergolados e tendas', /^(pergolado|gazebo|quiosque|tenda|caramanchao)/], ['Construções de jardim', /^(garagem|deposito|estufa|edicula)/],
   ['Brinquedos de quintal', /^(balanco|playground|escorregador|gangorra|cama elastica|tanque de areia)/], ['Cercas e muros', /^(cerca|grade|muro)/],
+
+  // Miudezas que têm com o que trocar.
+  ['Sapateiras', /^sapateira/], ['Cabideiros', /^(cabideiro|hall com cabideiro)/], ['Brinquedos', /^(cabana infantil|cavalinho|urso|lousa cavalete|casa de bonecas|organizador de brinquedos)/], ['Bebê', /^(mobile|cadeirinha|trocador)/], ['Computadores', /^(computador|notebook|impressora|tela inteligente)/],
+  ['Fruteiras', /^fruteira/], ['Panelas e utensílios', /^(panelas|suporte de panelas|barra com utensilios|porta-facas|tabuas de corte|escorredor|potes|porta-temperos|jogo de jantar|boleira|porta-vinhos)/], ['Bebidas e gelo', /^(chopeira|maquina de gelo)/], ['Carrinhos', /^carrinho (de cozinha|organizador|de limpeza|de ferramentas)/],
+  ['Papel, sabonete e secadores', /^(papeleira|porta papel|saboneteira|secador|kit de bancada|escova sanitaria)/], ['Cestos', /^(cestos?|separador de roupas)\b/], ['Lavanderias prontas', /^lavanderia/], ['Aquecedores de água', /^(aquecedor a gas|bomba de calor)/], ['Aquecedores de ambiente', /^(aquecedor|piso aquecido|braseiro)/],
+  ['Umidade e pureza do ar', /^(umidificador|desumidificador|purificador de ar|difusor)/], ['Bombas e filtros de água', /^(bomba d.agua|pressurizador|filtro de agua central|cavalete com medidor)/], ['Ferramentas', /^(bancada de ferramentas|painel de ferramentas|compressor|kit de jardinagem|cortador de grama|carrinho de mao|trator)/],
+  ['Cantos do pet', /^(cama para pet|comedouro|caixa de areia|arranhador|gaiola|banho e tosa)/], ['Plantas', /^(zamioculca|estrelitzia|bonsai|terrario|jardim (vertical|zen))/], ['Vasos e flores', /^trio de vasos/], ['Espelhos', /^trio de espelhos/], ['Natal', /^(arvore de natal|guirlanda|presepio|caixas de presente)/],
+  ['Quadros e enfeites de parede', /^(tapecaria|cabeca de cervo|lousa decorativa|moldura boiserie|painel de (papel|gesso|madeira))/], ['Esculturas', /^(buda|elefante|ampulheta|miniatura|aviao|anoes|espantalho)/], ['Almofadas e mantas', /^(almofadas|manta)/], ['Instrumentos', /^(harpa|saxofone)/],
+  ['Dutos e tubos', /^(shaft|tubulacao|duto|chamine)/], ['Coberturas', /^(claraboia|domo)/], ['Alarmes', /^(central de alarme|sirene|botao de panico|luz de emergencia)/], ['Controles de parede', /^(painel de automacao|termostato|controle de ventilador|minuteria)/], ['Raios e aterramento', /^(haste|protetor contra|para-raios)/],
+  ['Carros', /^(carro eletrico|motorhome|quadriciclo)/], ['Barcos', /^(barco|caiaque)/], ['Árvores', /^(jabuticabeira|salgueiro|flamboyant|mandacaru|primavera)/], ['Canteiros e hortas', /^(floreira|vaso vietnamita)/], ['Churrasqueiras e fornos externos', /^(parrilla|defumador)/], ['Esportes', /^(cesta de basquete|trave|miniquadra)/],
 ];
 
 const family = (c: CatalogItem) => { const n = plain(c.name); return FAMILIES.find(([, r, groups]) => r.test(n) && (!groups || groups.includes(c.group as Group)))?.[0]; };

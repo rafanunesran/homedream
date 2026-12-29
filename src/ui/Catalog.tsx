@@ -26,14 +26,15 @@ type Tab = (typeof GROUPS)[number] | keyof typeof SPECIAL;
 const OPENING_TABS: Tab[] = ['Portas', 'Janelas', 'Cobogó'];
 const TABS: Tab[] = [...GROUPS.slice(0, 3), 'telhado', ...GROUPS.slice(3), 'favoritos', 'recentes', 'planta'];
 /** Atalhos de cada aba: o nome do botão e o que ele procura no nome ou nas palavras do item. */
+const CAFE = 'cafe|coador|prensa francesa|chaleira bico|garrafa termica|xicaras';
 const CHIPS: Partial<Record<Tab, Record<string, string>>> = {
   Portas: { 'De abrir': '^porta', 'De correr': 'correr|celeiro|embutida', Vidro: 'vidro', Garagem: 'garagem', 'Portões': 'portao', 'Vãos': 'vao|arco' },
   Janelas: { 'De correr': 'correr', 'De abrir': 'abrir|folhas|francesa', Venezianas: 'veneziana', Fixas: 'fixa|vitro|tijolo', Redondas: 'redonda|oval|arco' },
   Sala: { Cristaleiras: 'cristaleira', Estantes: 'estante', Lareiras: 'lareira', 'Sofás': 'sofa', Poltronas: 'poltrona|puff|chaise', Mesas: 'mesa', 'TV e som': 'tv|som|home', Aparadores: 'aparador|buffet|bar' },
   Quarto: { Camas: 'cama|berco|beliche', 'Guarda-roupas': 'guarda-roupa|closet|arara', Mesas: 'mesa|escrivaninha|penteadeira', 'Cômodas': 'comoda|bau|sapateira' },
-  Cozinha: { 'Armários': 'armario|gabinete|paneleiro|balcao', Bancadas: 'bancada|ilha|pia|cuba', Aparelhos: 'geladeira|forno|fogao|cooktop|micro|lava|coifa|adega', Mesas: 'mesa|cadeira|banqueta' },
+  Cozinha: { 'Armários': 'armario|gabinete|paneleiro|balcao', Bancadas: 'bancada|ilha|pia|cuba', Aparelhos: 'geladeira|forno|fogao|cooktop|micro|lava|coifa|adega', Mesas: 'mesa|cadeira|banqueta', 'Lava-louças': 'lava-louca|lava-copos', Cafeteiras: CAFE },
   Banheiro: { Cubas: 'cuba|lavatorio|pia|gabinete', Vasos: 'vaso|bide|mictorio', Banho: 'chuveiro|ducha|box|banheira', 'Acessórios': 'toalh|espelho|papel|barra' },
-  'Decoração': { Plantas: 'planta|vaso|cacto|palmeira|jardim', Luzes: 'luminaria|lustre|pendente|abajur|arandela', Tapetes: 'tapete', Paredes: 'quadro|espelho|relogio' },
+  'Decoração': { 'Lava-louças': 'lava-louca|lava-copos', Cafeteiras: CAFE, Plantas: 'planta|vaso|cacto|palmeira|jardim', Luzes: 'luminaria|lustre|pendente|abajur|arandela', Tapetes: 'tapete', Paredes: 'quadro|espelho|relogio' },
   Estrutura: { Escadas: 'escada', Colunas: 'coluna|pilar|viga', 'Rampas e elevador': 'rampa|elevador' },
   Externo: { 'Piscina e água': 'piscina|fonte|spa|ofuro|lago', 'Móveis': 'mesa|cadeira|sofa|banco|rede|espreguicadeira', Plantas: 'arvore|arbusto|palmeira|canteiro|horta', 'Veículos': 'carro|moto|bicicleta|barco', Churrasco: 'churrasqueira|forno|fogueira' },
 };
@@ -121,7 +122,7 @@ export function Catalog() {
   const roof = replacing ? [] : ROOF_KINDS.filter((k) => (find ? has(ROOF_EXTRAS[k].name, 'telhado', ROOF_EXTRAS[k].tags) : group === 'telhado'));
   const start = (v: Partial<ReturnType<typeof useEditor.getState>>) => useEditor.setState({ view: '2d', selection: null, panel: null, shopping: 'lugar', ...v });
   const list = group === 'favoritos' ? stars : group === 'recentes' ? loadList('recentes') : group === 'planta' ? [...new Set(floor.items.map((i) => i.type))] : null;
-  const items = find ? CATALOG.filter((c) => has(c.name, c.group, c.tags)) : list ? list.flatMap((t) => CATALOG.find((c) => c.type === t) ?? []) : CATALOG.filter((c) => c.group === group && pass(c.name));
+  const items = find ? CATALOG.filter((c) => has(c.name, c.group, c.tags)) : list ? list.flatMap((t) => CATALOG.find((c) => c.type === t) ?? []) : CATALOG.filter((c) => (c.group === group || c.also === group) && pass(c.name));
   const star = (t: string) => { const l = stars.includes(t) ? stars.filter((k) => k !== t) : [t, ...stars]; setStars(l); saveList('favoritos', l); };
 
   const own = async (f: File) => {
