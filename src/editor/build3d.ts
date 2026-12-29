@@ -141,7 +141,7 @@ function model(id: string) {
 /** Leva uma folha até a abertura `v`, de 0 a 1. */
 export function swing(p: THREE.Object3D, v: number) {
   const m = p.userData.move as Moving;
-  p.position.set((m.at[0] + m.dx * v) * M, m.at[2] * M, (m.at[1] + m.dy * v) * M);
+  p.position.set((m.at[0] + m.dx * v) * M, (m.at[2] + (m.dz ?? 0) * v) * M, (m.at[1] + m.dy * v) * M);
   p.rotation.set((m.tip * v * Math.PI) / 180, (m.turn * v * Math.PI) / 180, 0);
 }
 /** Folhas de um móvel já montado, na ordem de `opened`. */
