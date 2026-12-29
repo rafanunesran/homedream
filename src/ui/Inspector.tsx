@@ -23,6 +23,7 @@ import { partType } from '../model/sizing';
 import { Bearing } from './Parts';
 import { RoofCheck } from './Roof';
 import { WallMaterial } from './Made';
+import { WallLink } from './WallLink';
 import { meters, sqm } from './format';
 
 const FLOOR_NAMES = Object.fromEntries(Object.entries(FLOORS).map(([k, f]) => [k, f.name])) as Record<FloorMaterial, string>;
@@ -52,8 +53,9 @@ function WallFields({ chosen, floor }: { chosen: Chosen; floor: Floor }) {
   const a = side(1), b = side(-1);
   return <>
     {!chosen.plain && <Segment label="O que está escolhido" value={chosen.now} options={{ reta: 'Parede inteira', trecho: 'Só o trecho' }} onChange={(m) => pickRun(m)} />}
-    {exact && !wall.arc && <NumField label="Comprimento" unit="m" min={20} value={wallLen(wall)} onChange={(v) => editFloor((f) => resizeWall(f, wall.id, v), true)} />}
+    {exact && !wall.arc && <NumField label="Comprimento" unit="m" min={20} value={wallLen(wall)} onChange={(v) => editFloor((f) => resizeWall(f, wall.id, v), true, 'tamanho')} />}
     <NumField label="Espessura" min={5} max={60} value={wall.thickness} onChange={(v) => set({ thickness: v })} />
+    {!wall.hidden && !wall.arc && wall.state !== 'demolir' && <WallLink chosen={chosen} floor={floor} />}
     {exact && <button className="btn wide" onClick={() => show('elevacao', wall.id)}><RectangleHorizontal size={17} />Ver a parede de frente</button>}
     {exact && junctions(floor, wall).length > 0 && <button className="btn wide" onClick={() => editFloor((f) => splitWall(f, wall.id), true)}><Split size={17} />Dividir nos encontros</button>}
     {exact && !wall.arc && <button className="btn wide" onClick={() => editFloor((f) => cutWall(f, wall.id, 0.5))}><Scissors size={17} />Cortar ao meio</button>}

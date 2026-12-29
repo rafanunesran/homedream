@@ -252,6 +252,7 @@ export function Plan2D() {
   const selArea = selection?.type === 'area' ? floor.areas?.find((i) => i.id === selection.id) : undefined;
   const selPts = selLine?.pts ?? selArea?.pts;
   const selDim = selection?.type === 'dim' ? floor.dims?.find((i) => i.id === selection.id) : undefined;
+  const allFloors = useEditor((s) => s.project!.floors), tied = useMemo(() => new Set(allFloors.flatMap((f) => (f.id === floor.id ? [] : f.walls.flatMap((w) => (w.link ? [w.link] : []))))), [allFloors, floor.id]);
   const selWall = selWalls?.exact ? selWalls.wall : undefined;
   /** Várias paredes, ou só um pedaço: não é uma peça do desenho, então não tem pontas para esticar. */
   const selRun = selWalls && !selWalls.exact ? selWalls : null;
@@ -516,7 +517,7 @@ export function Plan2D() {
       const sn = snapPoint(p, f0.walls.filter((w) => !same(w.a, g.at) && !same(w.b, g.at)).concat(other ? [{ id: '', a: other, b: other, thickness: 0 }] : []), tol, null, skip);
       if (!wall || same(sn.p, g.at) || (other && dist(sn.p, other) < 20)) return;
       setGuides(sn.guides);
-      editFloor((f) => movePoints(f, [{ from: g.at, to: sn.p }]), true);
+      if (!editFloor((f) => movePoints(f, [{ from: g.at, to: sn.p }]), true, 'quina')) return;
       g.at = { ...sn.p };
     }
     if (g.kind === 'side') {
@@ -530,7 +531,7 @@ export function Plan2D() {
         if (Math.abs(k) > 1 && Math.abs(k - raw) < best) { best = Math.abs(k - raw); off = k; nx[0] = [c, { x: a.x + n.x * k, y: a.y + n.y * k }]; }
       }
       let went = 0;
-      editFrom(g.base, (f) => { went = off ? dragSide(f, a, b, off) : 0; });
+      if (!editFrom(g.base, (f) => { went = off ? dragSide(f, a, b, off) : 0; })) return;
       setGuides(Math.abs(went - off) < 0.1 ? nx : []);
       // O ponto do toque anda junto, para a mesma reta ou trecho continuar escolhido.
       const now = useEditor.getState().selection;
@@ -540,7 +541,7 @@ export function Plan2D() {
       const face = roomFaces(g.base).find((k) => k.room.id === g.id)?.face;
       if (!face) return;
       const to = snapMove(g.base, face, { x: p.x - g.from.x, y: p.y - g.from.y }, tol * 0.7);
-      editFrom(g.base, (f) => { g.fits = moveRoom(f, g.id, to.by); });
+      if (!editFrom(g.base, (f) => { g.fits = moveRoom(f, g.id, to.by); })) return;
       setGuides(g.fits ? to.guides : []);
       setBlocked(!g.fits);
     }
@@ -696,6 +697,7 @@ export function Plan2D() {
             return <g key={w.id}><polygon points={pts(s.poly)} {...look} {...on} />{w.cobogo && <CobogoMarks w={w} color={selWall?.id === w.id ? '#fff' : INK} />}{w.bearing && <path d={`M${w.a.x} ${w.a.y}L${w.b.x} ${w.b.y}`} stroke={theme.mono ? theme.paper : '#f2b632'} strokeWidth={3} strokeDasharray="14 10" fill="none" />}</g>;
           })}
         </g>
+        {!theme.mono && <g data-aux pointerEvents="none" fill={theme.room} stroke={INK} strokeWidth={2}>{floor.walls.filter((w) => w.link && !w.hidden && wallLen(w) > 40 && tied.has(w.link)).map((w) => { const c = lerp(w.a, w.b, 0.25), r = (Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x) * 180) / Math.PI, t = Math.max(4, Math.min(8, w.thickness * 0.4)); return <g key={w.id} transform={`translate(${c.x} ${c.y}) rotate(${r})`}><rect x={-t * 1.7} y={-t * 0.75} width={t * 1.9} height={t * 1.5} rx={t * 0.75} /><rect x={-t * 0.2} y={-t * 0.75} width={t * 1.9} height={t * 1.5} rx={t * 0.75} /></g>; })}</g>}
         {selRun && <g data-aux stroke={MARK} fill="none">{selRun.walls.map((w) => { const [p, q] = [onto(w.a, selRun.a, selRun.b).q, onto(w.b, selRun.a, selRun.b).q]; return <path key={w.id} d={`M${p.x} ${p.y}L${q.x} ${q.y}`} strokeWidth={w.hidden ? 5 : w.thickness} />; })}</g>}
         {floor.openings.map((o) => { const w = floor.walls.find((k) => k.id === o.wallId); return w && <OpeningSymbol key={o.id} o={o} wall={w} on={selection?.id === o.id} theme={theme} />; })}
         {items.filter((i) => PILLARS.includes(i.type) && floor.walls.some((w) => !w.hidden && onto(i, w.a, w.b).d < w.thickness / 2)).map((i) => <g key={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`} pointerEvents="none"><rect x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} fill={theme.room} stroke={INK} strokeWidth={2} /><path d={`M${-i.w / 2} ${-i.d / 2}L${i.w / 2} ${i.d / 2}M${i.w / 2} ${-i.d / 2}L${-i.w / 2} ${i.d / 2}`} stroke={INK} strokeWidth={1.4} /></g>)}

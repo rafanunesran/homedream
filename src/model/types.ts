@@ -14,6 +14,8 @@ export interface Wall {
   glass?: boolean;
   /** Material, e resistência do bloco em MPa. Sem valor, vale o material da casa. */
   made?: WallMade; fbk?: number;
+  /** Paredes de andares diferentes com o mesmo valor mudam juntas. */
+  link?: string;
   /** Parede vazada, montada com peças de cobogó. */
   cobogo?: Cobogo;
   /** Cor de cada face, por cima da cor do cômodo. A face A fica à direita de quem olha de a para b na tela. */

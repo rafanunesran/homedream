@@ -93,7 +93,7 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .tip button { min-height: 34px; padding: 0 12px; border: 0; border-radius: var(--r); background: var(--paper); color: var(--ink); font-weight: 650; }
 .starter { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; pointer-events: none; } .starter .btn { pointer-events: auto; }
 .fit { position: absolute; right: 10px; top: 10px; z-index: 1; } .fit button { min-height: 50px; } .stage:has(.tip) .fit { top: 68px; }
-.tools { display: grid; grid-template-columns: repeat(5, 1fr); padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--rule); grid-row: 4; }
+.tools { display: grid; grid-template-columns: repeat(6, 1fr); padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--rule); grid-row: 4; }
 .tools button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 58px; padding: 7px 2px; border: 0; background: none; font-size: 12.5px; font-weight: 550; color: var(--ink); }
 .tools button + button { border-left: 1px solid var(--line); }
 .tools button[aria-pressed=true] { background: var(--green); color: #fff; }
