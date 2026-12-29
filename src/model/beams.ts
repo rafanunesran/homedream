@@ -1,9 +1,12 @@
 /** Vigas e pilares da simulação estrutural: quais objetos contam e quanto cada um costuma aguentar. */
 import { itemDef } from './catalog';
-import type { Item } from './types';
+import type { Floor, Item } from './types';
 
 export const PILLARS = ['coluna', 'pilar', 'colunaGrega', 'pilarMetalico', 'pilarMadeira'];
 export const BEAMS = ['vigaConcreto', 'vigaMadeira', 'vigaMetalica', 'trelica'];
+/** Pilar que pode segurar a laje: do chão, e não marcado como só enfeite. */
+export const hopeful = (i: Item) => !i.hidden && i.bearing !== false && PILLARS.includes(i.type) && i.elev < 30;
+export const reaches = (i: Item, f: Floor) => i.elev + i.h >= f.height - 15;
 /** Concreto de 25 MPa, já com a margem de projeto, em kN/m². */
 export const FCD = 25000 / 1.4;
 

@@ -242,6 +242,8 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .partkey { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; } .partkey span { display: inline-flex; align-items: center; gap: 7px; } .partkey i { width: 14px; height: 14px; background: var(--c); }
 .partcard { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--rule); border-radius: var(--r); } .partcard p { margin: 0; } .sim .issues strong.grow { color: var(--mark); }
 
+.stepper { display: flex; align-items: center; gap: 6px; } .stepper output { min-width: 44px; text-align: center; font-size: 18px; font-weight: 700; } .stepper .btn { min-width: 48px; border: 1px solid var(--rule); }
+
 .report { display: none; }
 @media print {
   #root { display: none; } html, body { height: auto; background: #fff; }

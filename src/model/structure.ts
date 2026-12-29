@@ -4,7 +4,9 @@
  */
 import type { Area, Floor, Item, Opening, Project, Pt, Selection, StructOpts, Wall } from './types';
 import { corners } from './arrange';
-import { beamUse, BEAMS, beamWeight, FCD, pillarCap, PILLARS, slenderness } from './beams';
+import { beamUse, BEAMS, beamWeight, FCD, hopeful, pillarCap, reaches, slenderness } from './beams';
+import { embedded, SPACING, widest } from './columns';
+export { hopeful, reaches };
 import { itemDef, nameOf } from './catalog';
 import { detectFaces, dist, inFace, inside, lerp, project as onto, roomFaces, unit, wallLen } from './geometry';
 import { NU, solvePlate, spotAt, valueAt, type Plate, type Spot } from './plate';
@@ -31,7 +33,7 @@ export interface StructIssue { key: string; n: number; level: 'erro' | 'aviso' |
   /** Trechos sem apoio, ou paredes envolvidas, para a correção automática. */
   runs?: [Pt, Pt][]; walls?: string[] }
 /** Trecho que segura a laje. `use` é o esforço dividido pelo que se costuma aceitar. */
-export interface Hold { id: string; type: 'wall' | 'pillar' | 'beam'; a: Pt; b: Pt; thick: number; load: number; use: number; /** Maior momento da viga, em kNm. */ moment?: number }
+export interface Hold { id: string; type: 'wall' | 'pillar' | 'beam'; a: Pt; b: Pt; thick: number; load: number; use: number; /** Peso que a coluna recebe da parede em que está. */ share?: number; /** Maior momento da viga, em kNm. */ moment?: number }
 /** Laje sobre um andar, com a descida final de cada nó da malha em cm. */
 export interface Level {
   floorId: string; name: string; top: boolean; solid: boolean;
@@ -57,8 +59,6 @@ const alive = (w: Wall) => !w.hidden && w.state !== 'demolir' && wallLen(w) > 5;
 const tall = (w: Wall, f: Floor) => Math.min(w.height ?? f.height, w.heightB ?? w.height ?? f.height) >= f.height - 10;
 /** Parede que segura a laje: inteira, de alvenaria, da altura do andar e não marcada como só vedação. */
 export const strong = (w: Wall, f: Floor, o: StructOpts) => alive(w) && !w.glass && !w.cobogo && tall(w, f) && (w.bearing ?? (o.bearing === 'todas' && w.thickness >= 9));
-export const hopeful = (i: Item) => !i.hidden && i.bearing !== false && PILLARS.includes(i.type) && i.elev < 30;
-export const reaches = (i: Item, f: Floor) => i.elev + i.h >= f.height - 15;
 
 /** Peso da parede em kN por metro, já descontando portas e janelas. */
 function wallWeight(w: Wall, f: Floor) {
@@ -70,13 +70,32 @@ function wallWeight(w: Wall, f: Floor) {
 
 /** Espessura mínima da parede que sustenta, com e sem andar em cima, e quantas vezes ela a altura pode ter. */
 export const MIN_WALL = { floor: 14, roof: 11.5, slim: 24 };
-/** Esforço da parede: peso que chega ao pé dela, dividido pelo que um bloco comum costuma aguentar. */
-export function wallUse(w: Wall, f: Floor, load: number) {
-  const L = wallLen(w), holes = f.openings.filter((o) => o.wallId === w.id).reduce((s, o) => s + o.width, 0), net = Math.max(20, L - holes) / 100, N = Math.max(0, load) + wallWeight(w, f) * (L / 100);
-  // Bloco comum: resistência da parede de projeto perto de 0,5 MPa, menor quando ela é alta e fina.
-  const cap = 500 * Math.max(0.15, 1 - (f.height / w.thickness / 40) ** 3);
-  return { net, N, use: N / (net * (w.thickness / 100)) / cap };
+/** Quantas vezes o concreto é mais rígido que o bloco: na mesma parede, cada cm² de coluna recebe perto disso a mais. */
+const STIFF = 8;
+/** Quanto as colunas "engrossam" a parede contra a flambagem, pela distância entre elas e pela largura de cada uma. */
+function stiffen(t: number, columns: ReturnType<typeof embedded>, gap: number) {
+  if (!columns.length) return t;
+  const wide = columns.reduce((s, c) => s + c.along, 0) / columns.length, deep = columns.reduce((s, c) => s + c.across, 0) / columns.length;
+  const table: [number, number, number][] = [[6, 1.4, 2], [8, 1.3, 1.7], [10, 1.2, 1.4], [15, 1.1, 1.2], [20, 1, 1]], r = Math.min(20, Math.max(6, gap / wide)), k = Math.max(1, table.findIndex(([x]) => x >= r));
+  const [x0, a0, b0] = table[k - 1], [x1, a1, b1] = table[k], u = (r - x0) / (x1 - x0), two = a0 + (a1 - a0) * u, three = b0 + (b1 - b0) * u, d = Math.min(3, Math.max(1, deep / t));
+  return t * (d <= 2 ? 1 + (two - 1) * (d - 1) : two + (three - two) * (d - 2));
 }
+/**
+ * Esforço da parede: peso que chega ao pé dela, dividido pelo que ela costuma aguentar com as colunas que tem dentro.
+ * Supõe uma cinta de concreto no alto, que leva o peso às colunas. `loads` é o que cada coluna já recebe direto da laje.
+ */
+export function wallUse(w: Wall, f: Floor, load: number, loads: (id: string) => number = () => 0) {
+  const L = wallLen(w), holes = f.openings.filter((o) => o.wallId === w.id).reduce((s, o) => s + o.width, 0), N = Math.max(0, load) + wallWeight(w, f) * (L / 100);
+  const columns = embedded(w, f), gap = widest(w, columns), net = Math.max(20, L - holes - columns.reduce((s, c) => s + c.along / c.walls, 0)) / 100, thick = stiffen(w.thickness, columns, gap);
+  // Bloco comum: resistência da parede de projeto perto de 0,5 MPa, menor quando ela é alta e fina.
+  const cap = 500 * Math.max(0.15, 1 - (f.height / thick / 40) ** 3), spare = columns.map((c) => Math.max(0, (0.95 * pillarCap(c.item, f.height) - loads(c.item.id)) / c.walls)), help = columns.map((c, k) => Math.min(spare[k], ((c.item.type === 'pilarMadeira' ? 3 : STIFF) * cap * c.item.w * c.item.d) / 1e4 / c.walls));
+  const sum = (l: number[]) => l.reduce((a, b) => a + b, 0), joint = N / (net * (w.thickness / 100) * cap + sum(help));
+  // Colunas próximas e fortes o bastante para levar tudo: a parede só fecha o vão.
+  const alone = gap <= SPACING && w.thickness >= 9 ? N / Math.max(0.01, sum(spare)) : Infinity, framed = columns.length > 0 && alone <= 1, use = framed ? Math.min(alone, joint) : joint;
+  return { net, N, use, thick, framed, columns: columns.length, shares: columns.map((c, k) => ({ id: c.item.id, load: Math.min(1, use) * (framed && alone < joint ? spare[k] : help[k]) })) };
+}
+/** Parede fina demais para sustentar. Com colunas que levam todo o peso, ela não precisa da espessura mínima. */
+export const tooThin = (f: Floor, floorAbove: boolean, u: Pick<ReturnType<typeof wallUse>, 'thick' | 'framed'>) => !u.framed && (u.thick < (floorAbove ? MIN_WALL.floor : MIN_WALL.roof) || f.height / u.thick > MIN_WALL.slim);
 
 const sortRank = { erro: 0, aviso: 1, dica: 2 };
 
@@ -283,17 +302,18 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
       const thin: Wall[] = [];
       for (const w of held) {
         const hold = level.holds.find((h) => h.id === w.id)!, L = wallLen(w), ops = f.openings.filter((o) => o.wallId === w.id).map((o) => ({ o, a: o.t * L - o.width / 2, b: o.t * L + o.width / 2 })).sort((a, b) => a.a - b.a);
-        const slim = f.height / w.thickness, { net, N, use } = wallUse(w, f, hold.load);
+        const direct = (id: string) => Math.max(0, level.holds.find((h) => h.id === id)?.load ?? 0), u = wallUse(w, f, hold.load, direct), { net, N, use } = u;
         hold.use = use;
         if (hold.load < 1) continue;
-        if (hold.use > 1) issues.push({ key: `carga:${w.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', kind: 'parede', floorId: f.id, title: `Parede ${wallName(f, w, rooms)} com muito peso`, text: `Ela recebe ${tonText(N)}${ops.length ? ` e, tirando portas e janelas, sobram só ${cm(net * 100)} de parede para segurar` : ''}. É ${hold.use.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} vez${hold.use >= 2 ? 'es' : ''} o que um bloco comum costuma aguentar.`, fix: 'Costuma resolver: parede mais grossa, pilares e viga, bloco estrutural mais resistente, ou aberturas menores.', walls: [w.id], sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
-        if (w.thickness < (above ? MIN_WALL.floor : MIN_WALL.roof) || slim > MIN_WALL.slim) thin.push(w);
+        for (const c of u.shares) { const h = level.holds.find((k) => k.id === c.id); if (h) h.share = (h.share ?? 0) + c.load; }
+        if (hold.use > 1) issues.push({ key: `carga:${w.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', kind: 'parede', floorId: f.id, title: `Parede ${wallName(f, w, rooms)} com muito peso`, text: `Ela recebe ${tonText(N)}${ops.length ? ` e, tirando portas e janelas, sobram só ${cm(net * 100)} de parede para segurar` : ''}. É ${hold.use.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} vez${hold.use >= 2 ? 'es' : ''} o que ela costuma aguentar${u.columns ? ` com ${u.columns} coluna${u.columns > 1 ? 's' : ''}` : ''}.`, fix: 'Costuma resolver: parede mais grossa, colunas dentro dela, bloco estrutural mais resistente, ou aberturas menores.', walls: [w.id], sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
+        if (tooThin(f, !!above, u)) thin.push(w);
         for (const { o, a, b } of ops) checkOpening(w, o, a, b, L);
         for (let k = 1; k < ops.length; k++) { const gap = ops[k].a - ops[k - 1].b, c = lerp(w.a, w.b, (ops[k].a + ops[k - 1].b) / 2 / L); if (pillars.some((i) => dist(i, c) < 25)) continue; if (gap < 40 && gap > -1 && ops[k].o.width + ops[k - 1].o.width > 200) issues.push({ key: `pilarete:${ops[k].o.id}`, level: 'aviso', kind: 'abertura', floorId: f.id, title: `Pouca parede entre duas aberturas ${wallName(f, w, rooms)}`, text: `Sobram ${Math.max(0, Math.round(gap))} cm para receber o peso dos dois lados.`, fix: 'Afaste as aberturas ou preveja um pilar entre elas.', sel: { type: 'opening', id: ops[k].o.id }, at: lerp(w.a, w.b, (ops[k].a + ops[k - 1].b) / 2 / L) }); }
       }
       if (thin.length) {
         const w = thin.reduce((a, b) => (a.thickness <= b.thickness ? a : b));
-        issues.push({ key: `fina:${f.id}`, level: above ? 'aviso' : 'dica', kind: 'parede', floorId: f.id, title: thin.length === 1 ? `Parede fina segurando peso em ${f.name}` : `${thin.length} paredes finas segurando peso em ${f.name}`, text: `A mais fina tem ${Math.round(w.thickness)} cm para ${cm(f.height)} de altura. Parede que sustenta costuma ter 14 cm ou mais, e altura de até 24 vezes a espessura.`, fix: 'Engrosse essas paredes ou sustente a laje com pilares e vigas.', walls: thin.map((k) => k.id), sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
+        issues.push({ key: `fina:${f.id}`, level: above ? 'aviso' : 'dica', kind: 'parede', floorId: f.id, title: thin.length === 1 ? `Parede fina segurando peso em ${f.name}` : `${thin.length} paredes finas segurando peso em ${f.name}`, text: `A mais fina tem ${Math.round(w.thickness)} cm para ${cm(f.height)} de altura. Parede que sustenta costuma ter 14 cm ou mais, e altura de até 24 vezes a espessura.`, fix: 'Engrosse essas paredes, ponha colunas nelas ou sustente a laje com pilares e vigas.', walls: thin.map((k) => k.id), sel: { type: 'wall', id: w.id }, at: lerp(w.a, w.b, 0.5) });
       }
     }
 
@@ -312,9 +332,10 @@ export async function simulate(p: Project, opts: StructOpts, step: (name: string
     function checkPillars() {
       for (const hold of level.holds.filter((h) => h.type === 'pillar')) {
         const i = f.items.find((k) => k.id === hold.id)!, soft = i.type === 'pilarMetalico' || i.type === 'pilarMadeira';
-        hold.use = Math.max(0, hold.load) / pillarCap(i, f.height);
+        const total = Math.max(0, hold.load) + (hold.share ?? 0);
+        hold.use = total / pillarCap(i, f.height);
         const base = { kind: 'pilar', floorId: f.id, sel: { type: 'item', id: i.id }, at: { x: i.x, y: i.y } } as const;
-        if (hold.use > 1) issues.push({ ...base, key: `pilar:${i.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', title: `${nameOf(i)} com muito peso`, text: `Recebe ${tonText(hold.load)} com ${Math.round(i.w)} × ${Math.round(i.d)} cm.`, fix: 'Aumente o pilar ou divida o peso com outro.' });
+        if (hold.use > 1) issues.push({ ...base, key: `pilar:${i.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', title: `${nameOf(i)} com muito peso`, text: `Recebe ${tonText(total)} com ${Math.round(i.w)} × ${Math.round(i.d)} cm.`, fix: 'Aumente o pilar ou divida o peso com outro.' });
         else if (!soft && hold.thick < 19) issues.push({ ...base, key: `pilarFino:${i.id}`, level: hold.thick < 14 ? 'aviso' : 'dica', title: `${nameOf(i)} fino`, text: `O lado menor tem ${Math.round(hold.thick)} cm. Pilar de concreto parte de 19 cm. Entre 14 e 19 cm, só com conta reforçada.`, fix: 'Use 19 cm ou mais no lado menor.' });
       }
     }

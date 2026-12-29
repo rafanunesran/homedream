@@ -1,5 +1,6 @@
 /** Edição direta da planta: arrastar lados, mover, excluir cômodos e dividir paredes. */
 import type { Floor, Opening, Pt, Wall } from './types';
+import { followWalls } from './columns';
 import { uid } from './types';
 import { addWall, clampOpening, detectFaces, dist, inFace, inside, interiorPoint, lerp, onBody, project, roomFaces, same, signedArea, sub, syncRooms, unit, wallLen, type Face } from './geometry';
 
@@ -320,6 +321,7 @@ export function snapMove(floor: Floor, face: Face, by: Pt, tol: number): { by: P
 export function editCopy(base: Floor, fn: (f: Floor) => void): Floor {
   const f = structuredClone(base);
   fn(f);
+  followWalls(base, f);
   syncRooms(f);
   return f;
 }

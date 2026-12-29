@@ -7,6 +7,7 @@ import { corners } from './arrange';
 import { BEAMS, growBeam, growPillar, PILLARS, slenderness } from './beams';
 import { itemDef, nameOf } from './catalog';
 import { dist, inFace, lerp, project as onto, roomFaces, unit, wallLen } from './geometry';
+import { blocked } from './columns';
 import { hopeful, reaches, simulate, strong, type StructIssue, type StructResult } from './structure';
 import { newItem } from './templates';
 
@@ -78,20 +79,13 @@ export async function reinforce(source: Project, opts: StructOpts, step: (name: 
     if (kind === 'laje') return halve(n, i.at);
     if (['verga', 'viga', 'semViga', 'pilarete'].includes(kind)) return overOpening(f, n, id!, kind);
     if (kind === 'carga' || kind === 'fina') return (i.walls ?? []).map((w) => frameWall(n, w)).some(Boolean);
-    if ((kind === 'pilar' || kind === 'pilarFino') && item) return thicken(item, f, after.levels[n].holds.find((h) => h.id === id)?.load ?? 0);
+    if ((kind === 'pilar' || kind === 'pilarFino') && item) return thicken(item, f, after.levels[n].holds.find((h) => h.id === id)?.load ?? 0, after.levels[n].holds.find((h) => h.id === id)?.share);
     if (kind === 'vigaFina' && item) return stiffen(n, item, after.levels[n].holds.find((h) => h.id === id)?.moment ?? 0);
     return false;
   }
 
   /* ---------- Onde pode ter pilar ---------- */
 
-  /** Porta, janela ou escada no caminho do pilar, neste andar. */
-  function blocked(f: Floor, q: Pt) {
-    return f.openings.some((o) => { const w = f.walls.find((k) => k.id === o.wallId); if (!w || w.state === 'demolir') return false; const h = onto(q, w.a, w.b), L = wallLen(w); const near = Math.abs(h.t - o.t) * L - o.width / 2;
-      // Na linha da parede, o pilar de 30 cm não entra no vão. Na frente de uma porta, sobra o espaço de passar.
-      return h.d < w.thickness / 2 + 12 ? near < 14.5 : o.sill < 30 && h.d < w.thickness / 2 + 90 && near < 14.5; })
-      || f.items.some((i) => !i.hidden && itemDef(i.type).stairs && dist(i, q) < 400 && (() => { const c = corners({ ...i, w: i.w + 20, d: i.d + 20 }), s = c.map((a, k) => { const b = c[(k + 1) % 4]; return (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x); }); return s.every((v) => v > 0) || s.every((v) => v < 0); })());
-  }
   function pillarAt(f: Floor, q: Pt, reach: number) { return f.items.filter((i) => hopeful(i) && reaches(i, f)).sort((a, b) => dist(a, q) - dist(b, q)).find((i) => dist(i, q) < reach); }
   /** Andares por onde o pilar desce até o chão. O térreo que passa do subsolo já está no terreno. */
   function shaft(n: number, q: Pt) { const l: number[] = []; for (let k = n; k >= 0; k--) { if (k < n && floors[k].sub && !roomFaces(floors[k]).some((r) => inFace(q, r.face)) && !onWall(k, q, 15)) break; l.push(k); } return l; }
@@ -254,9 +248,9 @@ export async function reinforce(source: Project, opts: StructOpts, step: (name: 
 
   /* ---------- Tamanhos ---------- */
 
-  function thicken(i: Item, f: Floor, load: number): boolean {
+  function thicken(i: Item, f: Floor, load: number, share = 0): boolean {
     const old = `${i.w}|${i.d}`;
-    growPillar(i, f.height, load);
+    growPillar(i, f.height, load + share);
     return old !== `${i.w}|${i.d}`;
   }
   function stiffen(n: number, i: Item, moment: number): boolean {
@@ -280,7 +274,7 @@ export async function reinforce(source: Project, opts: StructOpts, step: (name: 
     }
   }
   /** Aproveita a rodada para acertar vigas e pilares que já passaram do limite. */
-  function resize(r: StructResult) { r.levels.forEach((l, n) => { for (const h of l.holds) { const i = h.type === 'pillar' && h.use > 1 && floors[n].items.find((k) => k.id === h.id); if (i) thicken(i, floors[n], h.load); } }); }
+  function resize(r: StructResult) { r.levels.forEach((l, n) => { for (const h of l.holds) { const i = h.type === 'pillar' && h.use > 1 && floors[n].items.find((k) => k.id === h.id); if (i) thicken(i, floors[n], h.load, h.share); } }); }
 }
 
 /** Resume o que mudou, para a pessoa decidir. */
