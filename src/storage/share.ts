@@ -11,7 +11,7 @@ export async function shareLink(p: Project) {
     for (const r of f.rooms) { delete r.floorImg; delete r.wallImg; }
     for (const n of f.notes ?? []) delete n.img;
   }
-  delete light.sun?.skyImg; delete light.prices; delete light.client; delete light.tasks; delete light.board;
+  delete light.sun?.skyImg; delete light.prices; delete light.budget; delete light.client; delete light.tasks; delete light.board;
   const z = await pipe(JSON.stringify({ project: light }), new CompressionStream('deflate-raw'));
   let s = '';
   for (let i = 0; i < z.length; i += 8192) s += String.fromCharCode(...z.subarray(i, i + 8192));

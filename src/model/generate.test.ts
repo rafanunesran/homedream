@@ -89,7 +89,7 @@ describe('formas, móveis e contas', () => {
   it('quantidades, CSV e DXF', () => {
     const p = generateHouse('x', BRIEF), q = quantities(p);
     expect(q.works.find((w) => w.key === 'piso:madeira')!.qty).toBeGreaterThan(20);
-    expect(csv(p).split('\r\n').length).toBe(1 + q.items.length + q.works.length);
+    expect(csv(p).split('\r\n').length).toBe(4 + q.items.length + q.works.length);
     const d = dxf(p.floors[0]);
     expect(d.endsWith('EOF')).toBe(true); expect(/^[\x00-\x7f]*$/.test(d)).toBe(true);
   });
