@@ -7,19 +7,20 @@ import { SUN, uid } from '../model/types';
 import {
   addWall, clampOpening, dist, inside, lerp, movePoints, nearestWall, onBody, project as onto, roomFaces, same, snapItemToWall, snapPoint, unit, wallLen, wallShape, type Snap,
 } from '../model/geometry';
-import { dragSide, moveRoom, roomSides, snapMove, type Side } from '../model/edit';
+import { chosenWalls, dragSide, moveRoom, roomSides, snapMove, type Side } from '../model/edit';
 import { AREAS, itemDef, LINES } from '../model/catalog';
 import { cobogoGrid, COBOGO_COLORS } from '../model/cobogo';
 import { styleOf } from '../model/openings';
 import { newOpening } from '../model/templates';
 import { floorUrl, TILE_CM } from '../model/textures';
 import { clearance, corners } from '../model/arrange';
-import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, pickItems, placed, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
+import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, followWall, pickItems, pickRun, placed, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
 import { meters, sqm } from '../ui/format';
 import { ItemSymbol, soften } from './ItemSymbol';
 import { DrawBar } from './DrawBar';
 import { AreaPatterns, WallHatch, wallLook, AreaShape, BackdropLayer, Compass, DimShape, dimEnds, DuctMark, HOT, hitArea, hitExtra, LabelShape, LineShape, newLine, NotePins, RoofMarks, SoffitMarks } from './layers2D';
 import { settle } from '../ui/settle';
+import { flash } from '../ui/dialog';
 import { RED, THEMES, type Theme } from './theme';
 
 interface View { x: number; y: number; k: number }
@@ -31,7 +32,7 @@ type Drag =
   | { kind: 'item'; id: string; off: Pt }
   | { kind: 'turn'; id: string }
   | { kind: 'corner'; at: Pt }
-  | { kind: 'side'; base: Floor; side: Side; from: Pt; tap: () => void; done?: () => void }
+  | { kind: 'side'; base: Floor; side: Side; from: Pt; tap: () => void; done?: () => void; at?: Pt }
   | { kind: 'room'; base: Floor; id: string; from: Pt; fits: boolean; tap: () => void }
   | { kind: 'opening'; id: string }
   | { kind: 'items'; from: Pt; orig: Map<string, Pt> }
@@ -120,6 +121,24 @@ export function Plan2D() {
   const moved = useRef(false);
   const start = useRef<Pt>({ x: 0, y: 0 });
   const pinch = useRef<{ d: number; mid: Pt; view: View } | null>(null);
+  /** Último toque em uma parede. O segundo toque é reconhecido pelo lugar na tela, porque o painel que se abre pode mexer na planta. */
+  const last = useRef<{ t: number; x: number; y: number } | null>(null);
+  const second = useRef(false);
+  const again = (e: { clientX: number; clientY: number }) => !!last.current && performance.now() - last.current.t < 400 && Math.hypot(e.clientX - last.current.x, e.clientY - last.current.y) < 26;
+  const swap = () => { last.current = null; if (!pickRun()) flash('Nenhuma parede cruza com esta: a parede inteira e o trecho são iguais.'); };
+  useEffect(() => {
+    // O painel pode abrir bem embaixo do dedo: o segundo toque ainda é da parede, e não do botão que apareceu ali.
+    const down = (e: PointerEvent) => {
+      if (!again(e) || svg.current!.contains(e.target as Node)) return;
+      const stop = (k: Event) => { k.preventDefault(); k.stopPropagation(); };
+      stop(e);
+      addEventListener('click', stop, { capture: true, once: true });
+      setTimeout(() => removeEventListener('click', stop, { capture: true }), 500);
+      swap();
+    };
+    addEventListener('pointerdown', down, { capture: true });
+    return () => removeEventListener('pointerdown', down, { capture: true });
+  }, []);
 
   useLayoutEffect(() => {
     const el = svg.current!;
@@ -174,6 +193,7 @@ export function Plan2D() {
   }, [draft.from, trail]);
 
   const faces = useMemo(() => roomFaces(floor), [floor.walls, floor.rooms]);
+  const selWalls = useMemo(() => (selection?.type === 'wall' ? chosenWalls(floor, selection.id, selection.pick) : null), [floor.walls, selection]);
   // Ao abrir um painel a área muda de tamanho: mantém no meio o que estava no meio.
   const oldSize = useRef(size);
   useLayoutEffect(() => {
@@ -182,7 +202,7 @@ export function Plan2D() {
     // No meio de um arraste não mexe, para a planta não fugir do cursor.
     if (!o.w || !size.w || drag.current) return;
     const face = selection?.type === 'room' ? faces.find((f) => f.room.id === selection.id)?.face : undefined;
-    const wall = selection?.type === 'wall' ? floor.walls.find((w) => w.id === selection.id) : undefined;
+    const wall = selWalls;
     const seen = face?.poly ?? (wall ? [wall.a, wall.b] : []);
     if (!view) return;
     const own = framed.current === view, whole = own ? frame() : undefined;
@@ -232,12 +252,14 @@ export function Plan2D() {
   const selArea = selection?.type === 'area' ? floor.areas?.find((i) => i.id === selection.id) : undefined;
   const selPts = selLine?.pts ?? selArea?.pts;
   const selDim = selection?.type === 'dim' ? floor.dims?.find((i) => i.id === selection.id) : undefined;
-  const selWall = selection?.type === 'wall' ? floor.walls.find((w) => w.id === selection.id) : undefined;
+  const selWall = selWalls?.exact ? selWalls.wall : undefined;
+  /** Várias paredes, ou só um pedaço: não é uma peça do desenho, então não tem pontas para esticar. */
+  const selRun = selWalls && !selWalls.exact ? selWalls : null;
   /** Parede que dá para arrastar pela planta. A curva muda só pelos campos. */
   const grip = selWall?.arc ? undefined : selWall;
   const selFace = selection?.type === 'room' ? faces.find((f) => f.room.id === selection.id)?.face : undefined;
   /** Lados que podem ser arrastados, com a alça no meio de cada um. */
-  const sides: Side[] = prefs.lockWalls ? [] : selFace ? roomSides(selFace).filter((s) => dist(s.a, s.b) * v.k > 34) : grip ? [grip] : [];
+  const sides: Side[] = prefs.lockWalls ? [] : selFace ? roomSides(selFace).filter((s) => dist(s.a, s.b) * v.k > 34) : grip ? [grip] : selRun ? [selRun] : [];
   /** Medidas do cômodo escolhido, por fora e sem repetir lados iguais. */
   const measured = selFace ? sides.map((q) => {
     const d = unit(q.a, q.b), m = lerp(q.a, q.b, 0.5), k = px(Math.abs(d.x) > 0.7 ? 28 : 44);
@@ -313,6 +335,7 @@ export function Plan2D() {
     }
     if (touches.current.size > 2) return;
     moved.current = false;
+    second.current = again(e);
     start.current = s;
     const pan = (tap: () => void) => { drag.current = { kind: 'pan', view: v, tap }; };
     if (e.button === 1 || e.button === 2) return pan(() => {});
@@ -355,11 +378,20 @@ export function Plan2D() {
     if (selItem && !still(selItem) && grab(p, selItem, handleAt(selItem), touch ? 24 : 13)) { drag.current = { kind: 'turn', id: selItem.id }; beginGesture(); return; }
     if (grip && !prefs.lockWalls) for (const c of [grip.a, grip.b]) if (dist(p, c) < px(touch ? 22 : 11)) { drag.current = { kind: 'corner', at: { ...c } }; beginGesture(); return; }
     const hit = pick(p, touch);
-    const tap = () => (hit?.type === 'item' ? pickItems([hit.id]) : select(hit));
+    /** O toque caiu na reta ou no trecho que já está escolhido. */
+    const onRun = hit?.type === 'wall' && !!selRun && onto(p, selRun.a, selRun.b).d < THICK / 2 + px(touch ? 14 : 7);
+    const wallHit = hit?.type === 'wall' ? floor.walls.find((k) => k.id === hit.id) : undefined;
+    const tap = () => {
+      if (hit?.type === 'item') return pickItems([hit.id]);
+      if (!wallHit) return select(hit);
+      last.current = { t: performance.now(), x: e.clientX, y: e.clientY };
+      const mode = onRun || selWall?.id === wallHit.id ? selection?.pick?.mode : undefined;
+      select({ type: 'wall', id: wallHit.id, pick: { key: uid(), at: onto(p, wallHit.a, wallHit.b).q, ...(mode && { mode }) } });
+    };
     const edge = sides.find((q) => dist(p, lerp(q.a, q.b, 0.5)) < px(touch ? 24 : 14))
       ?? (selFace && hit?.type !== 'opening' ? sides.find((q) => onto(p, q.a, q.b).d < THICK / 2 + px(touch ? 11 : 5)) : undefined);
     if (edge) { drag.current = { kind: 'side', base: floor, side: edge, from: p, tap }; beginGesture(); return; }
-    const chosen = hit && selection?.id === hit.id;
+    const chosen = hit && (hit.type === 'wall' ? onRun || selWall?.id === hit.id : selection?.id === hit.id);
     if (hit && (hit.type === 'label' || hit.type === 'note' || hit.type === 'dim' || hit.type === 'line' || hit.type === 'area') && (chosen || !touch)) {
       drag.current = { kind: 'extra', type: hit.type, id: hit.id, from: p, base: floor, tap };
       beginGesture();
@@ -383,7 +415,7 @@ export function Plan2D() {
     if (hit?.type === 'opening' && (chosen || !touch) && !prefs.lockWalls) { select(hit); drag.current = { kind: 'opening', id: hit.id }; beginGesture(); return; }
     if (hit?.type === 'wall' && (chosen || !touch) && !prefs.lockWalls) {
       // Só escolhe ao soltar: o painel que se abre não pode cobrir a parede durante o arraste.
-      drag.current = { kind: 'side', base: floor, side: floor.walls.find((k) => k.id === hit.id)!, from: p, tap, done: tap };
+      drag.current = { kind: 'side', base: floor, side: onRun ? selRun! : wallHit!, from: p, tap, done: () => { if (!chosen) { tap(); last.current = null; } } };
       beginGesture();
       return;
     }
@@ -500,6 +532,9 @@ export function Plan2D() {
       let went = 0;
       editFrom(g.base, (f) => { went = off ? dragSide(f, a, b, off) : 0; });
       setGuides(Math.abs(went - off) < 0.1 ? nx : []);
+      // O ponto do toque anda junto, para a mesma reta ou trecho continuar escolhido.
+      const now = useEditor.getState().selection;
+      if (now?.type === 'wall' && now.pick) { g.at ??= now.pick.at; followWall({ x: g.at.x + n.x * went - now.pick.at.x, y: g.at.y + n.y * went - now.pick.at.y }); }
     }
     if (g.kind === 'room') {
       const face = roomFaces(g.base).find((k) => k.room.id === g.id)?.face;
@@ -530,6 +565,7 @@ export function Plan2D() {
     drag.current = null;
     setGuides([]);
     if (e.type === 'pointercancel') { endGesture(true); setBlocked(false); setDraft({ from: null, at: null }); return; }
+    if (second.current && !moved.current && e.type === 'pointerup') { second.current = false; endGesture(); swap(); return; }
     if (g?.kind === 'pan' && !moved.current) g.tap();
     if ((g?.kind === 'side' || g?.kind === 'room' || g?.kind === 'extra') && !moved.current) g.tap();
     if (g?.kind === 'extra' && moved.current) select({ type: g.type, id: g.id });
@@ -660,6 +696,7 @@ export function Plan2D() {
             return <g key={w.id}><polygon points={pts(s.poly)} {...look} {...on} />{w.cobogo && <CobogoMarks w={w} color={selWall?.id === w.id ? '#fff' : INK} />}{w.bearing && <path d={`M${w.a.x} ${w.a.y}L${w.b.x} ${w.b.y}`} stroke={theme.mono ? theme.paper : '#f2b632'} strokeWidth={3} strokeDasharray="14 10" fill="none" />}</g>;
           })}
         </g>
+        {selRun && <g data-aux stroke={MARK} fill="none">{selRun.walls.map((w) => { const [p, q] = [onto(w.a, selRun.a, selRun.b).q, onto(w.b, selRun.a, selRun.b).q]; return <path key={w.id} d={`M${p.x} ${p.y}L${q.x} ${q.y}`} strokeWidth={w.hidden ? 5 : w.thickness} />; })}</g>}
         {floor.openings.map((o) => { const w = floor.walls.find((k) => k.id === o.wallId); return w && <OpeningSymbol key={o.id} o={o} wall={w} on={selection?.id === o.id} theme={theme} />; })}
         {items.filter((i) => PILLARS.includes(i.type) && floor.walls.some((w) => !w.hidden && onto(i, w.a, w.b).d < w.thickness / 2)).map((i) => <g key={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`} pointerEvents="none"><rect x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} fill={theme.room} stroke={INK} strokeWidth={2} /><path d={`M${-i.w / 2} ${-i.d / 2}L${i.w / 2} ${i.d / 2}M${i.w / 2} ${-i.d / 2}L${-i.w / 2} ${i.d / 2}`} stroke={INK} strokeWidth={1.4} /></g>)}
         {ghost && <g opacity={0.6} data-aux><OpeningSymbol on theme={theme} o={{ ...newOpening(openingKind, ghost.wall.id, ghost.t, openingStyle), id: 'g' }} wall={ghost.wall} /></g>}
@@ -727,6 +764,11 @@ export function Plan2D() {
               </g>
             );
           })}
+          {selRun && (() => {
+            const d = unit(selRun.a, selRun.b), m = lerp(selRun.a, selRun.b, 0.5), k = px(Math.abs(d.x) > 0.7 ? 28 : 46);
+            const at = [1, -1].map((s) => ({ x: m.x + d.y * k * s, y: m.y - d.x * k * s })), free = at.find((q) => !faces.some(({ face }) => inside(q, face.poly)) && q.x > v.x + px(34) && q.x < v.x + (size.w / v.k) - px(34));
+            return label(free ?? at[0], meters(dist(selRun.a, selRun.b)), true);
+          })()}
           {!blocked && measured.map((q, i) => <g key={i}>{label(q.at, meters(q.l), true)}</g>)}
           {blocked && selFace && label({ x: selFace.poly.reduce((s, p) => s + p.x, 0) / selFace.poly.length, y: selFace.poly.reduce((s, p) => s + p.y, 0) / selFace.poly.length }, 'Não cabe aqui', true)}
           {grip && !prefs.lockWalls && [grip.a, grip.b].map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={px(9)} fill="#fff" stroke={MARK} strokeWidth={px(3)} />)}
