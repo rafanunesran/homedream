@@ -4,7 +4,7 @@
  */
 import type { Floor, Item, Project, Pt, StructOpts, Wall } from './types';
 import { corners } from './arrange';
-import { BEAMS, growBeam, growPillar, PILLARS, slenderness } from './beams';
+import { BEAMS, growBeam, growPillar, inConcrete, PILLARS, slenderness, touches } from './beams';
 import { itemDef, nameOf } from './catalog';
 import { dist, inFace, lerp, project as onto, roomFaces, unit, wallLen } from './geometry';
 import { blocked } from './columns';
@@ -26,7 +26,7 @@ export const ends = (i: Item) => { const c = corners({ ...i, d: 0 }); return [c[
 const shiftBy = (p: Pt, d: Pt, k: number): Pt => ({ x: p.x + d.x * k, y: p.y + d.y * k });
 
 /** Avisos que vigas e pilares podem resolver. */
-export const canFix = (i: StructIssue) => i.level !== 'dica' ? !i.key.startsWith('semApoio') : /^(verga|pilarFino|pilarBaixo)/.test(i.key);
+export const canFix = (i: StructIssue) => i.level !== 'dica' ? !i.key.startsWith('semApoio') : /^(verga|pilarFino|pilarBaixo|vigaBaixa)/.test(i.key);
 
 /** Altura que cabe no trecho: acima das portas quando a viga corre na parede, ou deixando passagem quando cruza o cômodo. */
 export function roomFor(f: Floor, a: Pt, b: Pt) {
@@ -37,13 +37,14 @@ export function roomFor(f: Floor, a: Pt, b: Pt) {
   return Math.min(MAX_H, f.height - Math.max(0, ...heads));
 }
 
-export async function reinforce(source: Project, opts: StructOpts, step: (name: string, done: number) => Promise<void> | void = () => undefined): Promise<Reinforced> {
+/** Com `only`, só apoia essa viga e não mexe no resto. */
+export async function reinforce(source: Project, opts: StructOpts, step: (name: string, done: number) => Promise<void> | void = () => undefined, only?: string): Promise<Reinforced> {
   const p = structuredClone(withMade(source, opts)), { floors } = p, tries = new Map<string, number>(), ROUNDS = 14;
   const hear = (name: string, k: number) => (s: string, at: number) => step(`${name}: ${s.toLowerCase()}`, k + at / (ROUNDS + 2));
   const before = await simulate(source, opts, hear('Antes', 0));
   let after = before, fine = true;
   for (let round = 1; round <= ROUNDS; round++) {
-    const todo = after.issues.filter((i) => canFix(i) && (tries.get(i.key) ?? 0) < 4).sort((a, b) => order(a) - order(b));
+    const todo = after.issues.filter((i) => (only ? i.sel?.id === only && /^viga(Solta|Baixa):/.test(i.key) : canFix(i)) && (tries.get(i.key) ?? 0) < 4).sort((a, b) => order(a) - order(b));
     let changed = false;
     if (todo.length) {
       // Um tipo de problema por vez: resolver um costuma mudar os outros.
@@ -55,7 +56,7 @@ export async function reinforce(source: Project, opts: StructOpts, step: (name: 
       }
       for (const i of todo) { if (order(i) !== first && changed) break; if (i.key.startsWith('solta')) continue; tries.set(i.key, (tries.get(i.key) ?? 0) + 1); if (solve(i)) changed = true; }
     }
-    if (changed) { cutAtPillars(); resize(after); }
+    if (changed && !only) { cutAtPillars(); resize(after); }
     if (!changed && fine) break;
     // A malha grossa basta para procurar; a resposta final sai sempre da malha fina.
     fine = !changed;
@@ -64,13 +65,16 @@ export async function reinforce(source: Project, opts: StructOpts, step: (name: 
   if (!fine) after = await simulate(p, opts, hear('Conferindo', ROUNDS / (ROUNDS + 2)));
   return { project: p, before, after, ...describe(source, p) };
 
-  function order(i: StructIssue) { return ['pilarBaixo', 'vigaSolta', 'pilarSolto', 'solta', 'balanco', 'laje', 'verga', 'viga', 'semViga', 'pilarete', 'carga', 'fina'].indexOf(i.key.split(':')[0]) + 1 || 20; }
+  function order(i: StructIssue) { return ['pilarBaixo', 'vigaBaixa', 'vigaSolta', 'pilarSolto', 'solta', 'balanco', 'laje', 'verga', 'viga', 'semViga', 'pilarete', 'carga', 'fina'].indexOf(i.key.split(':')[0]) + 1 || 20; }
 
   function solve(i: StructIssue): boolean {
     const n = floors.findIndex((f) => f.id === i.floorId), f = floors[n], kind = i.key.split(':')[0], id = i.sel?.id, item = f.items.find((k) => k.id === id);
     if (kind === 'pilarBaixo' && item) { item.h = f.height - item.elev; return true; }
+    if (kind === 'vigaBaixa' && item) { item.elev = Math.max(0, f.height - item.h); return true; }
     if (kind === 'vigaSolta' && item && i.runs) {
-      const [a, b] = i.runs[0], d = unit(a, b), s = seat(n, a, { x: -d.x, y: -d.y }), e = seat(n, b, d);
+      // A ponta que já descansa em outra viga fica onde está.
+      const onBeam = (q: Pt) => after.levels[n].holds.some((h) => h.type === 'beam' && onto(q, h.a, h.b).d < 25);
+      const [a, b] = i.runs[0], d = unit(a, b), s = onBeam(a) ? a : seat(n, a, { x: -d.x, y: -d.y }), e = onBeam(b) ? b : seat(n, b, d);
       if (!s || !e) return false;
       lay(item, s, e, f);
       return true;
@@ -81,7 +85,7 @@ export async function reinforce(source: Project, opts: StructOpts, step: (name: 
     if (['verga', 'viga', 'semViga', 'pilarete'].includes(kind)) return overOpening(f, n, id!, kind);
     if (kind === 'carga' || kind === 'fina') return (i.walls ?? []).map((w) => frameWall(n, w)).some(Boolean);
     if ((kind === 'pilar' || kind === 'pilarFino') && item) return thicken(item, f, after.levels[n].holds.find((h) => h.id === id)?.load ?? 0, after.levels[n].holds.find((h) => h.id === id)?.share);
-    if (kind === 'vigaFina' && item) return stiffen(n, item, after.levels[n].holds.find((h) => h.id === id)?.moment ?? 0);
+    if (kind === 'vigaFina' && item) { const h = after.levels[n].holds.find((k) => k.id === id); return stiffen(n, item, h?.moment ?? 0, h?.span ?? item.w); }
     return false;
   }
 
@@ -125,6 +129,8 @@ export async function reinforce(source: Project, opts: StructOpts, step: (name: 
   /** Apoio para a ponta de uma viga: pilar que já existe, pilar novo, ou parede quando não cabe pilar. */
   function land(n: number, q: Pt, along: Pt): Pt | null {
     const w = onWall(n, q, 20);
+    // Para apoiar uma viga só, a parede que sustenta já basta.
+    if (only && w) return q;
     // Porta ou janela no lugar: desliza um pouco pela parede, para o pilar não sobrar no meio do cômodo.
     const at = (w && column(n, q, 0)) || (w && column(n, q, 30, unit(w.a, w.b))) || column(n, q, 45, along);
     if (at) return at;
@@ -142,7 +148,7 @@ export async function reinforce(source: Project, opts: StructOpts, step: (name: 
   /* ---------- Vigas ---------- */
 
   function lay(i: Item, a: Pt, b: Pt, f: Floor) { const c = mid(a, b), L = dist(a, b), h = i.h; Object.assign(i, { x: c.x, y: c.y, w: L, rot: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI, elev: f.height - h }); }
-  function beamsOf(f: Floor) { return f.items.filter((i) => !i.hidden && i.bearing !== false && BEAMS.includes(i.type) && i.elev + i.h >= f.height - 25); }
+  function beamsOf(f: Floor) { return f.items.filter((i) => !i.hidden && i.bearing !== false && BEAMS.includes(i.type) && touches(i, f)); }
   function covered(f: Floor, a: Pt, b: Pt) { return beamsOf(f).some((i) => { const [s, e] = ends(i); return onto(a, s, e).d < 20 && onto(b, s, e).d < 20; }); }
   function beam(n: number, a: Pt, b: Pt): boolean {
     const f = floors[n], L = dist(a, b);
@@ -254,13 +260,13 @@ export async function reinforce(source: Project, opts: StructOpts, step: (name: 
     growPillar(i, f.height, load + share);
     return old !== `${i.w}|${i.d}`;
   }
-  function stiffen(n: number, i: Item, moment: number): boolean {
+  function stiffen(n: number, i: Item, moment: number, span: number): boolean {
     const f = floors[n], [a, b] = ends(i), room = Math.max(i.h, roomFor(f, a, b)), old = JSON.stringify(i);
-    const grow = (wide: number) => { const g = growBeam(i, moment, room, wide); if (g) Object.assign(i, g, { elev: f.height - g.h }); return !!g; };
+    const grow = (wide: number) => { const g = growBeam({ ...i, w: span }, moment, room, wide); if (g) Object.assign(i, g, { elev: f.height - g.h }); return !!g; };
     if (grow(onWall(n, mid(a, b), 12) ? 20 : 25)) return old !== JSON.stringify(i);
-    if (i.type === 'vigaConcreto') { const keep = { ...i }; Object.assign(i, { type: 'vigaMetalica', color: itemDef('vigaMetalica').color, d: 15, h: Math.max(20, up5(i.w / slenderness('vigaMetalica'))) }); if (grow(30)) return true; Object.assign(i, keep); }
+    if (inConcrete(i.type)) { const keep = { ...i }; Object.assign(i, { type: 'vigaMetalica', color: itemDef('vigaMetalica').color, d: 15, h: Math.max(20, up5(span / slenderness('vigaMetalica'))) }); if (grow(30)) return true; Object.assign(i, keep); }
     // Não cabe viga maior: divide o vão com um pilar.
-    const c = i.w > 250 ? column(n, mid(a, b), 60, unit(a, b)) : null;
+    const c = span > 250 ? column(n, mid(a, b), 60, unit(a, b)) : null;
     return !!c && split(f, i, c);
   }
   function split(f: Floor, i: Item, c: Pt) { const [a, b] = ends(i), more = { ...i, id: newItem(i.type, 0, 0).id }; lay(i, a, c, f); lay(more, c, b, f); f.items.push(more); return true; }

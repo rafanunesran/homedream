@@ -5,6 +5,7 @@ import { PREFS, ROOF, uid } from './model/types';
 import { addWall, lerp, project as onto, roomFaces, syncRooms, unit } from './model/geometry';
 import { itemDef } from './model/catalog';
 import { turn } from './model/arrange';
+import { fitHeight } from './model/beams';
 import { besideOnRoof, placeOnRoof, ROOF_EXTRAS, roofTop, settleRoof } from './model/roof';
 import { setUnits } from './ui/format';
 import { chosenWalls, editCopy, itemsInRoom, removeRoom, takeChosen } from './model/edit';
@@ -184,6 +185,7 @@ export function addItem(type: string, more: Partial<Item> = {}) {
     editFloor((f) => {
       const i = f.items.find((k) => k.id === replacing);
       if (!i) return;
+      fitHeight(c, f);
       // O fundo continua encostado no mesmo lugar.
       const by = turn({ x: 0, y: (c.d - i.d) / 2 }, i.rot);
       Object.assign(i, c, { id: i.id, x: i.x + by.x, y: i.y + by.y, rot: i.rot, group: i.group, tint: undefined, img: undefined, asset: undefined, mod: undefined, open: undefined, label: undefined }, more);
@@ -192,7 +194,8 @@ export function addItem(type: string, more: Partial<Item> = {}) {
     return;
   }
   const it = { ...newItem(type, Math.round(center.x), Math.round(center.y)), ...more };
-  editFloor((f) => { f.items.push(it); });
+  // Viga nova já encosta na laje e pilar novo já vai do chão ao teto, seja qual for a altura do andar.
+  editFloor((f) => { if (!more.elev && !more.h) fitHeight(it, f); f.items.push(it); });
   set((s) => ({ selection: { type: 'item', id: it.id }, tool: 'mover', panel: null, shopping: s.panel === 'catalogo' ? it.id : null }));
 }
 

@@ -276,3 +276,4 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .dialog:has(.foot) > .fields { padding: 0; overflow: visible; }
 .costs li a { color: var(--green); }
 @media (max-width: 480px) { .foot { gap: 8px; } .foot .btn { flex: 1; padding: 0 8px; } }
+@media (max-width: 480px) { .row.stick:has(> :nth-child(3)) { gap: 8px; } .row.stick:has(> :nth-child(3)) > .btn { padding-inline: 8px; flex: 1 1 auto; } }

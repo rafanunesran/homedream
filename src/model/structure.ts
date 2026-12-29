@@ -4,7 +4,7 @@
  */
 import type { Area, Floor, Item, Opening, Project, Pt, Selection, StructOpts, Wall } from './types';
 import { corners } from './arrange';
-import { beamUse, BEAMS, beamWeight, FCD, hopeful, pillarCap, reaches, slenderness } from './beams';
+import { beamUse, BEAMS, beamWeight, FCD, hopeful, pillarCap, reaches, slenderness, touches } from './beams';
 import { embedded, SPACING, widest } from './columns';
 export { hopeful, reaches };
 import { itemDef, nameOf } from './catalog';
@@ -34,7 +34,7 @@ export interface StructIssue { key: string; n: number; level: 'erro' | 'aviso' |
   /** Trechos sem apoio, ou paredes envolvidas, para a correção automática. */
   runs?: [Pt, Pt][]; walls?: string[] }
 /** Trecho que segura a laje. `use` é o esforço dividido pelo que se costuma aceitar. */
-export interface Hold { id: string; type: 'wall' | 'pillar' | 'beam'; a: Pt; b: Pt; thick: number; load: number; use: number; /** Peso que a coluna recebe da parede em que está. */ share?: number; /** Maior momento da viga, em kNm. */ moment?: number }
+export interface Hold { id: string; type: 'wall' | 'pillar' | 'beam'; a: Pt; b: Pt; thick: number; load: number; use: number; /** Peso que a coluna recebe da parede em que está. */ share?: number; /** Maior momento da viga, em kNm. */ moment?: number; /** Maior distância entre dois apoios da viga, em cm. */ span?: number }
 /** Laje sobre um andar, com a descida final de cada nó da malha em cm. */
 export interface Level {
   floorId: string; name: string; top: boolean; solid: boolean;
@@ -149,7 +149,12 @@ export async function simulate(source: Project, opts: StructOpts, step: (name: s
       rest(hold, Array.from({ length: k + 1 }, (_, i) => i / k).filter((u) => !gaps.some(([a, b]) => u > a + 0.001 && u < b - 0.001)).map((u) => lerp(w.a, w.b, u)));
     }
     const pillars = f.items.filter(hopeful);
-    const beams = f.items.filter((i) => !i.hidden && i.bearing !== false && BEAMS.includes(i.type) && i.elev + i.h >= f.height - 25).map((i) => { const c = corners({ ...i, d: 0 }); return { i, a: c[0], b: c[1] }; });
+    const wanted = f.items.filter((i) => !i.hidden && i.bearing !== false && BEAMS.includes(i.type));
+    for (const i of wanted.filter((k) => !touches(k, f))) {
+      const over = i.elev >= f.height;
+      issues.push({ key: `vigaBaixa:${i.id}`, level: 'dica', kind: 'viga', floorId: f.id, title: `${nameOf(i)} não encosta na laje`, text: over ? `Ela começa a ${cm(i.elev)} do chão, acima da laje, que fica a ${cm(f.height)}. Por isso não entra na conta.` : `O alto dela fica a ${cm(i.elev + i.h)} do chão e a laje fica a ${cm(f.height)}. Por isso não entra na conta.`, fix: `Se ela sustenta a laje, ${over ? 'desça' : 'suba'} a viga até encostar. Se é só enfeite, marque assim nos ajustes dela.`, sel: { type: 'item', id: i.id }, at: { x: i.x, y: i.y } });
+    }
+    const beams = wanted.filter((i) => touches(i, f)).map((i) => { const c = corners({ ...i, d: 0 }); return { i, a: c[0], b: c[1] }; });
     for (const i of pillars) {
       if (!reaches(i, f)) { issues.push({ key: `pilarBaixo:${i.id}`, level: 'dica', kind: 'pilar', floorId: f.id, title: `${nameOf(i)} não chega ao teto`, text: `Tem ${cm(i.elev + i.h)} de altura e o teto fica a ${cm(f.height)}. Por isso a simulação não conta com ele.`, fix: 'Se ele sustenta a laje, aumente a altura até o teto.', sel: { type: 'item', id: i.id }, at: i }); continue; }
       const hold: Hold = { id: i.id, type: 'pillar', a: i, b: i, thick: Math.min(i.w, i.d), load: 0, use: 0 };
@@ -161,14 +166,70 @@ export async function simulate(source: Project, opts: StructOpts, step: (name: s
     const relieved = (r: Rest) => r.hold.type === 'wall' && framed.some((k) => { const d = unit(k.a, k.b), e = unit(r.hold.a, r.hold.b); return Math.abs(d.x * e.y - d.y * e.x) < 0.05 && onto(r.at, k.a, k.b).d < 12; });
     const firm = rests.filter((r) => !relieved(r));
     rests.splice(0, rests.length, ...firm);
-    const ends = new Map<Hold, Rest[]>();
-    for (const { i, a, b } of beams) {
-      const by = [a, b].map((q) => firm.filter((r) => dist(r.at, q) < cell + 25).sort((r, s) => dist(r.at, q) - (r.hold.type === 'pillar' ? 30 : 0) - dist(s.at, q) + (s.hold.type === 'pillar' ? 30 : 0))[0]);
-      if (!by[0] || !by[1]) { issues.push({ key: `vigaSolta:${i.id}`, level: 'aviso', kind: 'apoio', floorId: f.id, title: `${nameOf(i)} sem apoio nas pontas`, text: 'Uma viga só ajuda se cada ponta chegar a uma parede que sustenta ou a um pilar.', fix: 'Estique a viga até as paredes ou ponha um pilar em cada ponta.', sel: { type: 'item', id: i.id }, at: { x: i.x, y: i.y }, runs: [[a, b]] }); continue; }
-      const hold: Hold = { id: i.id, type: 'beam', a, b, thick: i.d, load: 0, use: 0 }, k = Math.max(2, Math.ceil(i.w / cell));
-      level.holds.push(hold);
-      ends.set(hold, by);
-      rest(hold, Array.from({ length: k + 1 }, (_, j) => lerp(a, b, j / k)));
+    /** Apoio da viga, a `s` cm do começo dela. */
+    interface Prop { s: number; r: Rest }
+    const ends = new Map<Hold, Prop[]>();
+    const tipOf = (q: Pt) => firm.filter((r) => dist(r.at, q) < cell + 25).sort((r, s) => dist(r.at, q) - (r.hold.type === 'pillar' ? 30 : 0) - dist(s.at, q) + (s.hold.type === 'pillar' ? 30 : 0))[0] as Rest | undefined;
+    /** Onde a linha de `a` a `b` cruza a de `c` a `d`, em cm a partir de `a`. */
+    const cross = (a: Pt, b: Pt, c: Pt, d: Pt): number | null => {
+      const u = unit(a, b), v = { x: d.x - c.x, y: d.y - c.y }, k = u.x * v.y - u.y * v.x;
+      if (Math.abs(k) < 0.1 * dist(c, d)) return null;
+      const s = ((c.x - a.x) * v.y - (c.y - a.y) * v.x) / k, t = ((c.x - a.x) * u.y - (c.y - a.y) * u.x) / k;
+      return s >= 0 && s <= dist(a, b) && t >= -0.01 && t <= 1.01 ? s : null;
+    };
+    const overHole = (r: Rest) => { const w = held.find((k) => k.id === r.hold.id)!, L = wallLen(w), at = onto(r.at, w.a, w.b).t * L; return f.openings.some((o) => o.wallId === w.id && Math.abs(o.t * L - at) < o.width / 2); };
+    /** Tudo em que a viga se apoia: o que está nas pontas e o que ela cruza no caminho. */
+    const propsOf = (a: Pt, b: Pt, others: Hold[]): Prop[] => {
+      const L = dist(a, b), tips = [tipOf(a), tipOf(b)], out: Prop[] = tips.flatMap((r, k) => (r ? [{ s: k * L, r }] : []));
+      for (const r of firm) if (r.hold.type === 'pillar' && !tips.includes(r)) { const o = onto(r.at, a, b); if (o.d < 20) out.push({ s: o.t * L, r }); }
+      // De pilar a pilar, a viga forma um quadro que tira o peso das paredes: elas não contam como apoio dela.
+      const frame = tips.every((r) => r?.hold.type === 'pillar');
+      if (!frame) for (const h of level.holds) if (h.type === 'wall') {
+        const mine = firm.filter((r) => r.hold === h), d = unit(a, b), e = unit(h.a, h.b);
+        if (Math.abs(d.x * e.y - d.y * e.x) < 0.1) { for (const r of mine) { const o = onto(r.at, a, b); if (o.d < 12 && !overHole(r)) out.push({ s: o.t * L, r }); } continue; }
+        const s = cross(a, b, h.a, h.b), q = s === null ? null : lerp(a, b, s / L), r = q && mine.sort((x, y) => dist(x.at, q) - dist(y.at, q))[0];
+        if (r && dist(r.at, q) < cell + 5) out.push({ s: s!, r });
+      }
+      for (const h of others) {
+        const on = (q: Pt, s: number) => { const at = onto(q, h.a, h.b).q, k = spot(at); if (k) out.push({ s, r: { s: k, at, hold: h } }); };
+        const loose = [a, b].map((q, k) => !tips[k] && onto(q, h.a, h.b).d < 25 + h.thick / 2);
+        loose.forEach((yes, k) => { if (yes) on(k ? b : a, k * L); });
+        const s = loose.some(Boolean) ? null : cross(a, b, h.a, h.b);
+        if (s !== null) on(lerp(a, b, s / L), s);
+      }
+      return out.sort((x, y) => x.s - y.s).filter((k, j, l) => !j || k.s - l[j - 1].s > 1);
+    };
+    /** Dois apoios, com sobra pequena para fora deles. */
+    const stands = (l: Prop[], L: number) => l.length > 1 && Math.max(l[0].s, L - l.at(-1)!.s) <= Math.min(200, (l.at(-1)!.s - l[0].s) / 2);
+    let waiting = beams;
+    // Primeiro as que chegam a paredes e pilares; depois as que se apoiam nessas vigas.
+    for (let again = true, first = true; again; first = false) {
+      again = first;
+      const ready = [...ends.keys()];
+      for (const k of [...waiting]) {
+        const { i, a, b } = k, by = propsOf(a, b, ready);
+        if (!stands(by, i.w)) continue;
+        const hold: Hold = { id: i.id, type: 'beam', a, b, thick: i.d, load: 0, use: 0 }, m = Math.max(2, Math.ceil(i.w / cell));
+        level.holds.push(hold);
+        ends.set(hold, by);
+        // Onde já há apoio, outro quase no mesmo ponto faria a conta dividir o peso entre os dois ao acaso.
+        rest(hold, Array.from({ length: m + 1 }, (_, j) => lerp(a, b, j / m)).filter((q) => !rests.some((r) => r.hold !== hold && dist(r.at, q) < cell / 2)));
+        waiting = waiting.filter((o) => o !== k);
+        again = true;
+      }
+    }
+    for (const { i, a, b } of waiting) {
+      const by = propsOf(a, b, [...ends.keys()]), free = [a, b].filter((_, k) => !by.some((o) => Math.abs(o.s - k * i.w) < 1)), why = [...new Set(free.map(missing))];
+      issues.push({ key: `vigaSolta:${i.id}`, level: 'aviso', kind: 'apoio', floorId: f.id, title: `${nameOf(i)} sem apoio ${free.length === 1 ? 'em uma ponta' : 'nas pontas'}`, text: `Uma viga só entra na conta se cada ponta chegar a uma parede que sustenta, a um pilar ou a outra viga apoiada. ${why.join(' ')}`, fix: 'Estique a viga até o apoio ou ponha um pilar em cada ponta solta.', sel: { type: 'item', id: i.id }, at: { x: i.x, y: i.y }, runs: [[a, b]] });
+    }
+    /** O que falta na ponta solta de uma viga. */
+    function missing(q: Pt): string {
+      const w = f.walls.filter((k) => alive(k) && !held.includes(k)).find((k) => onto(q, k.a, k.b).d < 25 + k.thickness / 2);
+      if (w) return `Uma ponta chega à parede ${wallName(f, w, rooms)}, que não sustenta: ${w.bearing === false ? 'ela está marcada como só vedação.' : w.glass || w.cobogo ? 'é de vidro ou cobogó.' : !tall(w, f) ? 'ela não vai até o teto.' : madeOf(w)?.holds === false ? 'o material dela é só de vedação.' : w.bearing === undefined && opts.bearing === 'marcadas' ? 'ela não está marcada como estrutural.' : 'ela é fina demais.'}`;
+      const c = f.items.find((k) => !k.hidden && /^(coluna|pilar)/.test(k.type) && dist(k, q) < 40 + Math.max(k.w, k.d) / 2);
+      if (c) return `Uma ponta chega a ${nameOf(c).toLowerCase()}, que ${c.bearing === false ? 'está marcada como só enfeite' : hopeful(c) || c.elev >= 30 ? 'não vai do chão ao teto' : 'é só decoração'}.`;
+      const near = Math.min(...firm.map((r) => dist(r.at, q)));
+      return near < 1e4 ? `Da ponta solta até o apoio mais perto faltam ${near < 100 ? `${Math.round(near)} cm` : cm(near)}.` : 'Não há parede que sustenta nem pilar neste andar.';
     }
 
     /* ---------- Pesos ---------- */
@@ -201,15 +262,26 @@ export async function simulate(source: Project, opts: StructOpts, step: (name: s
 
     /* ---------- Quem segura o quê ---------- */
     const force = rests.map((r, k) => ({ ...r, g: out.r[0][k], q: out.r[1][k] }));
-    for (const [hold, by] of ends) {
-      const mine = force.filter((k) => k.hold === hold), L = dist(hold.a, hold.b) / 100, i = f.items.find((k) => k.id === hold.id)!;
-      const at = mine.map((k) => ({ s: onto(k.at, hold.a, hold.b).t * L, g: k.g, q: k.q })), g = at.reduce((s, k) => s + k.g, 0), q = at.reduce((s, k) => s + k.q, 0);
-      const farG = at.reduce((s, k) => s + (k.g * k.s) / L, 0), farQ = at.reduce((s, k) => s + (k.q * k.s) / L, 0);
-      hold.load = q;
-      hold.moment = Math.max(0, ...at.map((c) => (q - farQ) * c.s - at.reduce((s, k) => s + (k.s < c.s ? k.q * (c.s - k.s) : 0), 0)));
-      hold.use = beamUse(i, hold.moment);
-      force.push({ ...by[0], g: g - farG, q: q - farQ }, { ...by[1], g: farG, q: farQ });
-      if (hold.use > 1) issues.push({ key: `vigaFina:${i.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', kind: 'viga', floorId: f.id, title: `${nameOf(i)} fraca para o vão`, text: `Ela vence ${cm(i.w)} com ${Math.round(i.d)} × ${Math.round(i.h)} cm e segura ${tonText(Math.max(0, q))}. Só pelo tamanho do vão, pediria uns ${Math.ceil(i.w / slenderness(i.type))} cm de altura.`, fix: 'Aumente a viga ou ponha um pilar no meio.', sel: { type: 'item', id: i.id }, at: { x: i.x, y: i.y } });
+    // De trás para a frente: a viga apoiada em outra passa o peso antes de a outra ser conferida.
+    for (const [hold, by] of [...ends].reverse()) {
+      const i = f.items.find((k) => k.id === hold.id)!, L = dist(hold.a, hold.b) / 100, P = by.map((k) => k.s / 100), last = P.length - 1, G = P.map(() => 0), Q = P.map(() => 0);
+      const at = force.filter((k) => k.hold === hold).map((k) => ({ s: onto(k.at, hold.a, hold.b).t * L, g: k.g, q: k.q }));
+      let moment = 0, tipA = 0, tipB = 0;
+      // Cada trecho entre dois apoios trabalha sozinho; o que passa do último apoio fica em balanço.
+      for (const c of at) if (c.s < P[0]) { G[0] += c.g; Q[0] += c.q; tipA += c.q * (P[0] - c.s); } else if (c.s > P[last]) { G[last] += c.g; Q[last] += c.q; tipB += c.q * (c.s - P[last]); }
+      const inner = at.filter((c) => c.s >= P[0] && c.s <= P[last]).map((c) => ({ ...c, j: Math.min(last - 1, P.findLastIndex((v) => v <= c.s)) }));
+      for (let j = 0; j < last; j++) {
+        const mine = inner.filter((c) => c.j === j), W = P[j + 1] - P[j], far = (c: { s: number }) => (c.s - P[j]) / W;
+        let left = 0;
+        for (const c of mine) { const u = far(c); G[j] += c.g * (1 - u); G[j + 1] += c.g * u; Q[j] += c.q * (1 - u); Q[j + 1] += c.q * u; left += c.q * (1 - u); }
+        moment = Math.max(moment, ...mine.map((c) => left * (c.s - P[j]) - mine.reduce((s, k) => s + (k.s < c.s ? k.q * (c.s - k.s) : 0), 0)));
+      }
+      hold.load = at.reduce((s, k) => s + k.q, 0);
+      hold.moment = Math.max(moment, tipA, tipB);
+      hold.span = 100 * Math.max(2 * P[0], 2 * (L - P[last]), ...P.slice(1).map((v, k) => v - P[k]));
+      hold.use = beamUse({ ...i, w: hold.span }, hold.moment);
+      by.forEach((k, j) => force.push({ ...k.r, g: G[j], q: Q[j] }));
+      if (hold.use > 1) issues.push({ key: `vigaFina:${i.id}`, level: hold.use > 1.6 ? 'erro' : 'aviso', kind: 'viga', floorId: f.id, title: `${nameOf(i)} fraca para o vão`, text: `Ela vence ${cm(hold.span)} com ${Math.round(i.d)} × ${Math.round(i.h)} cm e segura ${tonText(Math.max(0, hold.load))}. Só pelo tamanho do vão, pediria uns ${Math.ceil(hold.span / slenderness(i.type))} cm de altura.`, fix: 'Aumente a viga ou ponha um pilar no meio.', sel: { type: 'item', id: i.id }, at: { x: i.x, y: i.y } });
     }
     const onWalls = force.filter((k) => k.hold.type !== 'beam');
     for (const k of onWalls) k.hold.load += k.q;

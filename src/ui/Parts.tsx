@@ -1,12 +1,13 @@
 /** O que sustenta a casa: a pessoa marca paredes, vigas e pilares, e o app calcula a espessura de cada peça. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BrickWall, Check as Tick, Columns3, MapPin, MoveHorizontal, Split, TriangleAlert } from 'lucide-react';
+import { BrickWall, Check as Tick, Columns3, Link2, MapPin, MoveHorizontal, Split, TriangleAlert } from 'lucide-react';
 import type { Floor, Item, Project, StructOpts, Wall } from '../model/types';
 import { corners } from '../model/arrange';
 import type { Chosen } from '../model/edit';
 import { nameOf } from '../model/catalog';
 import { roomFaces, wallShape } from '../model/geometry';
 import { setColumns } from '../model/columns';
+import { reinforce } from '../model/reinforce';
 import { applySizes, partText, partType, sizeParts, type Part, type Sized } from '../model/sizing';
 import { madeName, withMade } from '../model/walls';
 import { STRUCT, strong, wallName } from '../model/structure';
@@ -53,6 +54,7 @@ export function Bearing({ piece, floor, group }: { piece: Wall | Item; floor: Fl
       {mine.length > 1 && <p className="quiet">São {mine.length} pedaços nesta reta. Este é o que mais precisa de atenção.</p>}
       {grow.length > 0 && <button className="btn main" onClick={() => editProject((d) => applySizes(d, out!.sized, grow.map((k) => k.id)))}><MoveHorizontal size={17} />{grow.length > 1 ? `Engrossar os ${grow.length} pedaços` : `Engrossar para ${grow[0].need}`}</button>}
       <PutColumns part={part} />
+      <Prop key={part.id} part={part} />
       {part.grade && <button className="btn" onClick={() => editWalls({ made: (part.made && withMade(p, o).floors.flatMap((f) => f.walls).find((w) => w.id === part.id)?.made) || undefined, fbk: part.grade })}><BrickWall size={17} />Usar bloco de {part.grade} MPa</button>}
       <button className="btn" onClick={() => show('estrutura', `peca:${piece.id}`)}>Ver todas as peças</button>
       <small className="quiet">Estimativa para o engenheiro conferir.</small>
@@ -61,6 +63,25 @@ export function Bearing({ piece, floor, group }: { piece: Wall | Item; floor: Fl
     {failed && <p className="note wide">Não consegui terminar a conta.</p>}
     {!part && piece.bearing === false && <button className="btn wide" onClick={() => show('estrutura', `peca:${piece.id}`)}>Ver todas as peças</button>}
   </>;
+}
+
+/** Viga fora da conta: encosta na laje e chega aos apoios, sem mexer no resto da casa. */
+function Prop({ part }: { part: Part }) {
+  const [busy, setBusy] = useState(false), [no, setNo] = useState(''), live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  if (!part.loose) return null;
+  const go = async () => {
+    const p = useEditor.getState().project!;
+    setBusy(true); setNo('');
+    try {
+      const r = await reinforce(p, optsOf(p), async () => { if (!live.current) throw new Error('parou'); await new Promise((k) => setTimeout(k, 0)); }, part.id);
+      if (!live.current || useEditor.getState().project!.floors !== p.floors) return;
+      if (r.after.levels.some((l) => l.holds.some((h) => h.id === part.id))) editProject((d) => { for (const f of d.floors) f.items = r.project.floors.find((k) => k.id === f.id)!.items; });
+      else setNo('Não achei lugar para os apoios, talvez por causa de portas, janelas ou escadas. Mova a viga até encostar em uma parede estrutural ou em um pilar.');
+    } catch { if (live.current) setNo('Não consegui terminar a conta.'); } finally { if (live.current) setBusy(false); }
+  };
+  return <><button className="btn main" disabled={busy} onClick={go}><Link2 size={17} />{busy ? 'Procurando os apoios' : 'Fazer esta viga entrar na conta'}</button>
+    <p className="quiet">{no || 'O app encosta a viga na laje, estica até a parede mais perto e põe pilar onde faltar. Dá para desfazer. Se ela é só enfeite, marque assim.'}</p></>;
 }
 
 /** Opção a engrossar: pôr as colunas que bastam. */
@@ -103,7 +124,7 @@ export function Parts({ start, floorId, setFloorId, onSized }: { start?: string;
 
   const f = p.floors.find((k) => k.id === floorId) ?? p.floors[0], piece = f.walls.find((w) => w.id === picked) ?? f.items.find((i) => i.id === picked);
   const parts = busy ? [] : sized?.parts ?? [], here = parts.filter((k) => k.floorId === f.id), part = parts.find((k) => k.id === picked);
-  const grow = parts.filter((k) => k.need), bad = parts.filter((k) => k.fail), fine = parts.filter((k) => !k.need && !k.fail), left = busy ? 0 : sized?.after.issues.filter((i) => i.level !== 'dica' && !bad.some((k) => k.id === i.sel?.id)).length ?? 0;
+  const grow = parts.filter((k) => k.need), out = parts.filter((k) => k.fail && !k.load), bad = parts.filter((k) => k.fail && k.load), beams = parts.filter((k) => k.type === 'beam'), fine = parts.filter((k) => !k.need && !k.fail), left = busy ? 0 : sized?.after.issues.filter((i) => i.level !== 'dica' && !parts.some((k) => k.fail && k.id === i.sel?.id)).length ?? 0;
   const loose = !busy && !!sized?.after.issues.some((i) => i.key.startsWith('semApoio'));
   const pick = (id: string, floor?: string) => { setPicked(id === picked && !floor ? null : id); if (floor) { setFloorId(floor); document.querySelector('.partmap')?.scrollIntoView({ block: 'center' }); } };
   const all = (m: Mark) => editProject((d) => { const g = d.floors.find((k) => k.id === f.id)!; for (const w of g.walls) if (!w.hidden) w.bearing = fromMark(m); for (const i of g.items) if (partType(i)) i.bearing = fromMark(m); });
@@ -111,21 +132,24 @@ export function Parts({ start, floorId, setFloorId, onSized }: { start?: string;
   const wall = !!piece && 'thickness' in piece;
 
   return <>
-    <p role="status" className="simsay"><b>{busy ? 'Calculando as medidas' : failed ? 'Não consegui terminar a conta desta planta.' : loose ? 'Falta apoio: há laje sem nada estrutural embaixo' : grow.length ? `${grow.length} ${grow.length === 1 ? 'peça precisa' : 'peças precisam'} engrossar` : bad.length ? 'Engrossar não resolve tudo' : parts.length ? 'Nenhuma peça precisa engrossar' : 'Nenhuma peça estrutural'}</b>
-      <span className="quiet">Toque em uma parede, viga ou pilar para dizer se ela sustenta a casa. A conta se refaz a cada mudança.</span></p>
+    <p role="status" className="simsay"><b>{busy ? 'Calculando as medidas' : failed ? 'Não consegui terminar a conta desta planta.' : loose ? 'Falta apoio: há laje sem nada estrutural embaixo' : grow.length ? `${grow.length} ${grow.length === 1 ? 'peça precisa' : 'peças precisam'} engrossar` : out.length ? `${out.length} ${out.length === 1 ? 'peça ficou' : 'peças ficaram'} fora da conta` : bad.length ? 'Engrossar não resolve tudo' : parts.length ? 'Nenhuma peça precisa engrossar' : 'Nenhuma peça estrutural'}</b>
+      <span className="quiet">Toque em uma parede, viga ou pilar para dizer se ela sustenta a casa. A conta se refaz a cada mudança.</span>
+      {beams.length > 0 && <span>{beams.length === 1 ? (beams[0].loose ? 'A viga da casa está fora da conta.' : 'A viga da casa entrou na conta.') : `Vigas na conta: ${beams.filter((k) => !k.fail || k.load).length} de ${beams.length}.`}</span>}</p>
     {p.floors.length > 1 && <div className="floors">{p.floors.map((k) => <button key={k.id} className="btn" aria-pressed={k.id === f.id} onClick={() => { setFloorId(k.id); setPicked(null); }}>{k.name}</button>)}</div>}
     <HouseMaterial p={p} opts={o} />
     <PartMap floor={f} opts={o} parts={here} picked={picked} onPick={pick} />
-    <div className="partkey"><span className="yes"><i />Estrutural</span><span className="grow"><i />Precisa engrossar</span><span className="no"><i />Não sustenta</span>{bad.length > 0 && <span className="bad"><i />Engrossar não resolve</span>}</div>
+    <div className="partkey"><span className="yes"><i />Estrutural</span><span className="grow"><i />Precisa engrossar</span><span className="no"><i />Não sustenta</span>{(bad.length > 0 || out.length > 0) && <span className="bad"><i />{!bad.length ? 'Fora da conta' : out.length ? 'Fora da conta ou sem solução' : 'Engrossar não resolve'}</span>}</div>
     {piece && <div className="partcard"><b>{wall ? `Parede ${wallName(f, piece as Wall, roomFaces(f))}` : nameOf(piece as Item)}</b>
       <Segment label="Na estrutura" value={markOf(piece.bearing)} options={MARKS(wall)} onChange={(m) => editFloorById(f.id, (g) => setMark(g, piece.id, m))} />
       {wall && <p className="quiet">{madeName(withMade(p, o).floors.flatMap((g) => g.walls).find((w) => w.id === piece.id)!)}</p>}
       <p>{busy ? 'Calculando' : part ? partText(part) : counts(piece, f, o) ? 'Esta peça não segura nada nesta casa.' : 'A simulação não conta com ela para segurar a casa.'}</p>
       {part && <PutColumns part={part} />}
+      {part && <Prop key={part.id} part={part} />}
       {wall && piece.bearing !== false && <Columns key={piece.id} walls={[piece as Wall]} floor={f} />}
       <button className="btn" onClick={() => { useEditor.setState({ floorId: f.id }); goTo({ type: wall ? 'wall' : 'item', id: piece.id }, wall ? { x: ((piece as Wall).a.x + (piece as Wall).b.x) / 2, y: ((piece as Wall).a.y + (piece as Wall).b.y) / 2 } : (piece as Item)); }}><MapPin size={17} />Mostrar na planta</button></div>}
     <div className="field"><span>Marcar tudo em {f.name}</span><div className="pair"><button className="btn" onClick={() => all('sim')}>Tudo estrutural</button><button className="btn" onClick={() => all('nao')}>Nada estrutural</button></div></div>
     {left > 0 && <p className="note">Mesmo com as medidas novas, a simulação ainda aponta {left} {left === 1 ? 'ponto' : 'pontos'} para rever, como vão grande ou parede sem apoio. Volte à simulação para ver e corrigir com vigas e pilares.</p>}
+    {out.length > 0 && <div className="simplan"><h3>Ficaram fora da conta</h3><ul className="issues">{out.map(row)}</ul><p className="quiet">Toque em uma delas para ver como resolver.</p></div>}
     {grow.length > 0 && <div className="simplan"><h3>Precisam engrossar</h3><ul className="issues">{grow.map(row)}</ul><p className="quiet">A parede cresce metade para cada lado. Confira os móveis encostados nela.</p></div>}
     {bad.length > 0 && <div className="simplan"><h3>Engrossar não resolve</h3><ul className="issues">{bad.map(row)}</ul></div>}
     {fine.length > 0 && <Fold title={`Já têm medida suficiente (${fine.length})`}><ul className="issues wide">{fine.map(row)}</ul></Fold>}
