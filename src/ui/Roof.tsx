@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, Copy, Grid2x2Check, House, Palette, RotateCw, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, Grid2x2Check, Palette, RotateCw, Trash2, X } from 'lucide-react';
 import { ROOF_COLORS } from '../model/catalog';
-import { facing, fitsKind, overlapsRoof, PANEL, panelGrid, ROOF_EXTRAS, ROOF_KINDS, roofAt, roofTop } from '../model/roof';
+import { facing, fitsKind, overlapsRoof, PANEL, panelGrid, ROOF_EXTRAS, ROOF_KINDS, ROOF_SETS, roofAt, roofTop } from '../model/roof';
 import { roofArea } from '../model/roofArea';
 import { wallShape } from '../model/geometry';
 import { floorBounds } from '../editor/Plan2D';
-import { ROOF, type Pt, type Room, type Roof, type RoofExtra, type RoofExtraKind } from '../model/types';
+import { ROOF, type Pt, type Room, type Roof, type RoofExtra } from '../model/types';
 import { closeRoof, closeSelected, duplicateSelected, editRoof, editRoofExtra, removeSelected, roofRoom, rotateSelected, select, useEditor } from '../store';
 import { Check, NumField, Segment, Swatches } from './fields';
 import { flash } from './dialog';
+import { RoofThumb } from './Catalog';
 
 const KINDS = { sem: 'Sem', plana: 'Laje', uma: '1 água', duas: '2 águas', quatro: '4 águas', mansarda: 'Mansarda' };
 
@@ -25,17 +26,6 @@ export function RoofFields() {
       <NumField label="Platibanda (mureta em volta)" min={0} max={200} value={roof.parapet ?? 0} onChange={(v) => editRoof({ parapet: v || undefined })} />
     </>}
   </>;
-}
-
-/** Miniatura 3D da peça. */
-function Pic({ kind }: { kind: RoofExtraKind }) {
-  const [url, setUrl] = useState<string>();
-  useEffect(() => {
-    let live = true, stop = () => { live = false; };
-    void import('../editor/thumbs').then((t) => { if (live) { const drop = t.askRoof(kind, setUrl); stop = () => { live = false; drop(); }; } }).catch(() => {});
-    return () => stop();
-  }, [kind]);
-  return <span className="thumb">{url ? <img src={url} alt="" draggable={false} /> : <House size={34} strokeWidth={1.2} />}</span>;
 }
 
 function Bar({ title, children }: { title: string; children: ReactNode }) {
@@ -86,6 +76,7 @@ export function RoofPanel() {
   const row = useRef<HTMLDivElement>(null);
   // Traz para a vista a peça que já veio escolhida do catálogo.
   useEffect(() => { row.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [kind]);
+  const [set, setSet] = useState('');
   const list = roof?.extras ?? [];
   const open = (k: 'tipo' | 'onde') => { useEditor.setState({ roofKind: null, roofTab: tab === k ? 'pecas' : k }); };
   if (!roof || empty) return <section className="panel roofpanel" aria-label="Telhado">
@@ -100,8 +91,9 @@ export function RoofPanel() {
       <button className="btn" aria-label="Tipo e cor" aria-pressed={tab === 'tipo'} onClick={() => open('tipo')}><Palette size={17} />Tipo</button>
     </Bar>
     {tab === 'tipo' ? <div className="fields"><RoofFields /></div> : tab === 'onde' ? <Where /> : <>
+      <div className="chips" role="group" aria-label="Filtrar">{ROOF_SETS.filter((g) => ROOF_KINDS.some((k) => ROOF_EXTRAS[k].set === g && fitsKind(roof, k))).map((g) => <button key={g} aria-pressed={set === g} onClick={() => { setSet(set === g ? '' : g); row.current!.scrollLeft = 0; }}>{g}</button>)}</div>
       <div className="rooftiles" ref={row}>
-        {ROOF_KINDS.filter((k) => fitsKind(roof, k)).map((k) => <button key={k} aria-pressed={kind === k} onClick={() => useEditor.setState({ roofKind: kind === k ? null : k, selection: null })}><Pic kind={k} />{ROOF_EXTRAS[k].name}</button>)}
+        {ROOF_KINDS.filter((k) => fitsKind(roof, k) && (!set || ROOF_EXTRAS[k].set === set)).map((k) => <button key={k} aria-pressed={kind === k} onClick={() => useEditor.setState({ roofKind: kind === k ? null : k, selection: null })}><RoofThumb kind={k} />{ROOF_EXTRAS[k].name}</button>)}
       </div>
       {list.length > 0 && <div className="chips" role="group" aria-label="Já no telhado"><span className="quiet">Já no telhado:</span>{list.map((e, n) => <button key={e.id} disabled={!fitsKind(roof, e.kind)} onClick={() => select({ type: 'roof', id: e.id })}>{n + 1}. {ROOF_EXTRAS[e.kind].name}</button>)}</div>}
     </>}
@@ -117,6 +109,8 @@ export function RoofInspector({ id }: { id: string }) {
   const top = useMemo(() => roofTop(floor), [floor.walls, floor.roof]);
   if (!e) return null;
   const def = ROOF_EXTRAS[e.kind], at = roofAt(top, e.x, e.y), sun = e.kind === 'solar' || e.kind === 'aquecedor', { cols, rows } = panelGrid(e);
+  // Peça redonda tem uma medida só para os dois lados.
+  const round = !def.size.includes('d') && e.w === e.d;
   const set = (v: Partial<RoofExtra>) => { if (!editRoofExtra(id, (k) => { Object.assign(k, v); })) flash('Esse tamanho não cabe em nenhum lado do telhado.'); };
   const turn = () => { const old = e.rot ?? 0; rotateSelected(90); if ((useEditor.getState().project!.floors.at(-1)!.roof?.extras?.find((k) => k.id === id)?.rot ?? 0) === old) flash('Virada assim, a peça não cabe no telhado.'); };
   const full = overlapsRoof(top, e, list), side = at ? facing(e, at, project.sun?.north ?? 0) : '';
@@ -135,7 +129,7 @@ export function RoofInspector({ id }: { id: string }) {
         <NumField label="Fileiras" unit="un" min={1} max={6} value={rows} onChange={(n) => set({ d: n * PANEL.d })} />
         <p className="quiet wide">{cols * rows === 1 ? '1 placa' : `${cols * rows} placas`} de 1,10 × 1,70 m.</p>
       </>}
-      {def.size.map((k) => <NumField key={k} label={k === 'w' && !def.size.includes('d') ? 'Diâmetro' : SIZES[k]} min={30} max={600} value={e[k]} onChange={(v) => set(k === 'w' && !def.size.includes('d') ? { w: v, d: v } : { [k]: v })} />)}
+      {def.size.map((k) => <NumField key={k} label={k === 'w' && round ? 'Diâmetro' : SIZES[k]} min={30} max={600} value={e[k]} onChange={(v) => set(k === 'w' && round ? { w: v, d: v } : { [k]: v })} />)}
       {def.hole && <p className="quiet wide">A abertura desce até o teto do cômodo de baixo. Use Passear para ver a luz entrando.</p>}
     </div>
   </section>;

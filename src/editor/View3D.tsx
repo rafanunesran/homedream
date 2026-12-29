@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Camera, Footprints, Home, LogOut, PanelBottomClose, SquareDashed, SunMedium } from 'lucide-react';
 import { addRoofExtra, beginGesture, closeRoof, editFloor, editRoofExtra, endGesture, openRoof, pickItems, select, useEditor } from '../store';
-import { ROOF_EXTRAS } from '../model/roof';
+import { fitsKind, ROOF_EXTRAS, wrongRoof } from '../model/roof';
 import { flash } from '../ui/dialog';
 import { shoot } from '../ui/shots';
 import { MiniMap } from './MiniMap';
@@ -41,6 +41,7 @@ export default function View3D() {
           const kind = useEditor.getState().roofKind;
           if (!kind) { select(id ? { type: 'roof', id } : null); return; }
           if (!at) flash('Toque em cima do telhado.');
+          else if (!fitsKind(useEditor.getState().project!.floors.at(-1)!.roof!, kind)) flash(wrongRoof(kind));
           else if (!addRoofExtra(kind, at)) flash(`Não há espaço para ${ROOF_EXTRAS[kind].the} em nenhum lado deste telhado.`);
         },
         onRoofMove: (id, to) => { editRoofExtra(id, (e) => { Object.assign(e, to); }); },

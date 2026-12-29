@@ -85,7 +85,7 @@ export function askItem(type: string, tell: (url: string) => void) {
 /** Peça do telhado sobre um pedaço de telha. */
 export function askRoof(kind: RoofExtraKind, tell: (url: string) => void) {
   return ask(`telhado:${kind}`, () => {
-    const { w, d, h } = ROOF_EXTRAS[kind], slope = 0.45, W = w / 2 + 35, D = d / 2 + (kind === 'lucarna' ? 130 : 35), tile = mat('#a9573f', 't:telha');
+    const { w, d, h } = ROOF_EXTRAS[kind], flat = ROOF_EXTRAS[kind].flat, slope = flat ? 0 : 0.45, W = w / 2 + 35, D = d / 2 + (kind === 'lucarna' ? 130 : 35), tile = flat ? mat('#cfc3ae') : mat('#a9573f', 't:telha');
     const at = { z: 0, slope, up: { x: 0, y: -1 } }, face: P3[] = [[-W, -D * slope, D], [W, -D * slope, D], [W, D * slope, -D], [-W, D * slope, -D]];
     const g = roofPiece({ id: '', kind, x: 0, y: 0, w, d, h }, at, [face], { wall: mat('#e4ddd0'), slab: tile, soffit: mat('#e9e2d4') }), M = 0.01;
     const bed = new THREE.Mesh(new THREE.BoxGeometry(W * 2 * M, 6 * M, (D * 2 * M) / Math.cos(Math.atan(slope))), tile);
