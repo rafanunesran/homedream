@@ -67,7 +67,7 @@ export function buildModule(m: Mod, w: number, d: number, h: number): Part[] {
   }
   if (m.kind === 'geladeira') {
     const g = Math.min(w - 4, 75), gh = Math.min(182, h - 4);
-    out.push(box(0, 0, 2, g, d - 4, gh, METAL), box(0, d / 2 - 1, gh * 0.36, g - 1, 2, 1, DARK), box(-g / 2 + 5, d / 2, gh * 0.42, 2, 3, 34, DARK), box(-g / 2 + 5, d / 2, gh * 0.16, 2, 3, 24, DARK));
+    out.push(box(0, -2, 2, g, d - 8, gh, METAL), box(0, d / 2 - 4, 2.5, g - 0.6, 4, gh * 0.36 - 2, METAL), box(0, d / 2 - 4, gh * 0.36 + 1.4, g - 0.6, 4, gh * 0.64 + 0.2, METAL), box(-g / 2 + 5, d / 2 - 0.8, gh * 0.42, 2, 3, 34, DARK), box(-g / 2 + 5, d / 2 - 0.8, gh * 0.1, 2, 3, 24, DARK));
     if (h > gh + 20) { out.push(box(0, -4, gh + 6, w, d - 8, h - gh - 6, 'c')); out.push(box(-w / 2 + 0.9, -3, 0, 1.8, d - 6, h), box(w / 2 - 0.9, -3, 0, 1.8, d - 6, h)); }
     return out;
   }

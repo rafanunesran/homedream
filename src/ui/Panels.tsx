@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { FileUp, Fullscreen, LayoutList, Lightbulb, ListChecks, ScanEye, Smartphone, TriangleAlert, Utensils, ArrowDown, ArrowUp, BoxSelect, Camera as CameraIcon, Clapperboard, Download, FileJson, FlipHorizontal2, History, House, Image as ImageIcon, Images, Keyboard, Link as LinkIcon, MapPin, Move, Plus, Printer, Receipt, RotateCw, Ruler, Scaling, Sofa, Sparkles, Trash2, Type, UserRound, Weight, X, type LucideIcon } from 'lucide-react';
+import { DoorClosed, DoorOpen, FileUp, Fullscreen, LayoutList, Lightbulb, ListChecks, ScanEye, Smartphone, TriangleAlert, Utensils, ArrowDown, ArrowUp, BoxSelect, Camera as CameraIcon, Clapperboard, Download, FileJson, FlipHorizontal2, History, House, Image as ImageIcon, Images, Keyboard, Link as LinkIcon, MapPin, Move, Plus, Printer, Receipt, RotateCw, Ruler, Scaling, Sofa, Sparkles, Trash2, Type, UserRound, Weight, X, type LucideIcon } from 'lucide-react';
 import type { AreaKind, Backdrop, Layer, LineKind, Prefs, Sun } from '../model/types';
 import { SUN, uid } from '../model/types';
 import { AREAS, LINES, WALL_COLORS } from '../model/catalog';
@@ -10,7 +10,7 @@ import { syncRooms } from '../model/geometry';
 import { floorBounds } from '../editor/Plan2D';
 import { setLook, stage, useLook, type Flat, type Look } from '../editor/look';
 import { useAccount } from '../storage/sync';
-import { addBasement, copyFloor, editFloor, editProject, editQuiet, moveFloor, openRoof, removeFloor, select, setPrefs, setTool, showFloor, useEditor, useFloor, usePrefs } from '../store';
+import { openAll, addBasement, copyFloor, editFloor, editProject, editQuiet, moveFloor, openRoof, removeFloor, select, setPrefs, setTool, showFloor, useEditor, useFloor, usePrefs } from '../store';
 import { STATUS } from './Account';
 import { PdfPick } from './Extras';
 import { Finder } from './Finder';
@@ -223,6 +223,8 @@ export function ScenePanel() {
       <Segment label="Cortar a casa" value={look.cut?.axis ?? 'nao'} options={{ nao: 'Não', z: 'Pela frente', x: 'Pelo lado' }} onChange={(k) => setLook({ cut: k === 'nao' ? null : { axis: k as 'x' | 'z', at: look.cut?.at ?? 0.5 } })} />
       {look.cut && <Slider label="Posição do corte" min={0.02} max={1} step={0.01} value={look.cut.at} text={`${Math.round(look.cut.at * 100)}%`} onChange={(at) => setLook({ cut: { axis: look.cut!.axis, at } })} />}
       <Check label="Mostrar o telhado também nos andares" value={look.roof} onChange={(roof) => setLook({ roof })} />
+      <div className="pair wide"><button className="btn" onClick={() => openAll(true)}><DoorOpen size={17} />Abrir tudo</button><button className="btn" onClick={() => openAll(false)}><DoorClosed size={17} />Fechar tudo</button></div>
+      <p className="quiet wide">Abre portas, janelas, armários e eletros deste andar. No 3D e no passeio, toque em cada um para abrir ou fechar.</p>
       {p.floors.length > 1 && <Check label="Mostrar todos os andares" value={look.all} onChange={(all) => setLook({ all })} />}
       <Slider label="Altura dos olhos no passeio" min={60} max={220} step={5} value={look.eye} text={`${(look.eye / 100).toFixed(2).replace('.', ',')} m`} onChange={(eye) => setLook({ eye })} />
       <Slider label="Zoom da lente" min={25} max={95} step={1} value={120 - look.fov} text={look.fov > 62 ? 'aberta' : look.fov < 38 ? 'fechada' : 'normal'} onChange={(v) => setLook({ fov: 120 - v })} />

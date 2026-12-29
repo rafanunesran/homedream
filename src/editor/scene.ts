@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { Cam, Floor, Item, Project, Pt, Sun } from '../model/types';
+import type { Cam, Floor, Item, Opening, Project, Pt, Sun } from '../model/types';
 import { SUN } from '../model/types';
 import { inFace, inside, roomFaces, snapItemToWall } from '../model/geometry';
 import { roofAt, roofTop, skyHoles } from '../model/roof';
 import { roofArea } from '../model/roofArea';
 import { itemDef } from '../model/catalog';
+import { ajar, opened } from '../model/moves';
+import { canOpen, openness } from '../model/openings';
 import { tubeHeights } from '../model/earthTube';
-import { buildCeiling, buildFloors, ceilingLights, buildItem, buildOutside, buildRoof, buildTopSlab, buildWalls, roofHalo, drop, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
+import { buildCeiling, buildFloors, ceilingLights, buildItem, buildOutside, buildRoof, buildTopSlab, buildWalls, leavesIn, roofHalo, drop, swing, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
 import { LOOK, type Look } from './look';
 
 const LOW = 110;
@@ -15,9 +17,15 @@ const GROUND = { grama: '#a9bd94', areia: '#dccba4', cimento: '#bfc1bf', branco:
 
 interface Level { floor: Floor; y: number; key: string; sky: string; root: THREE.Group; walls: THREE.Group; ceiling: THREE.Group; roof: THREE.Group; outside: THREE.Group; tubes: string; cover: unknown[]; items: Map<string, { g: THREE.Group; i: Item }>; }
 
-export interface SceneEvents { onSelect(id: string | null, room: string | null): void; onMove(id: string, to: { x: number; y: number; rot?: number }): void; onMoveStart(): void; onMoveEnd(): void; onCenter(p: Pt): void; onWalk(at: { x: number; y: number; yaw: number }): void;
+export interface SceneEvents { onSelect(id: string | null, room: string | null): void; onMove(id: string, to: { x: number; y: number; rot?: number }): void; onMoveStart(): void; onMoveEnd(): void; onCenter(p: Pt): void; /** Toque numa porta ou janela, ou numa folha de móvel; sem `leaf`, o móvel inteiro. */ onOpening(id: string): void; onLeaf(id: string, leaf?: number): void; onWalk(at: { x: number; y: number; yaw: number }): void;
   /** Toque na vista do telhado: na peça `id` ou no ponto `at`. */ onRoof(id: string | null, at: Pt | null): void; onRoofMove(id: string, to: Pt): void;
   /** Toque no telhado fora da vista dele. */ onRoofHint(id: string | null): void }
+
+/** Mudou só o quanto as portas e janelas estão abertas. */
+const onlyOpen = (a: Opening[], b: Opening[]) => a.length === b.length && a.every((o, i) => o === b[i] || JSON.stringify({ ...o, open: 0 }) === JSON.stringify({ ...b[i], open: 0 }));
+const GEOMETRY = ['w', 'd', 'h', 'color', 'type', 'tint', 'flip', 'img', 'asset', 'off', 'glow'] as const;
+const sameShape = (a: Item, b: Item) => GEOMETRY.every((c) => a[c] === b[c]) && (a.mod === b.mod || JSON.stringify({ ...a.mod, open: 0 }) === JSON.stringify({ ...b.mod, open: 0 }));
+const SWING_MS = 450;
 
 export class HouseScene {
   private renderer: THREE.WebGLRenderer;
@@ -50,6 +58,8 @@ export class HouseScene {
   private target: THREE.Vector3 | null = null;
   private keys = new Set<string>();
   private last = 0;
+  /** Folhas em movimento. */
+  private swings: { o: THREE.Object3D; set: (v: number) => void; from: number; to: number; t0: number }[] = [];
   private ray = new THREE.Raycaster();
   private saved: { p: THREE.Vector3; t: THREE.Vector3 } | null = null;
   private down: { x: number; y: number; id: number; drag: Item | null; piece: string | null; off: Pt; moved: boolean } | null = null;
@@ -147,7 +157,7 @@ export class HouseScene {
       const l: Level = old ?? { floor, y, key: '', sky: '', root: new THREE.Group(), walls: new THREE.Group(), ceiling: new THREE.Group(), roof: new THREE.Group(), outside: new THREE.Group(), cover: [], tubes: '', items: new Map() };
       if (!old) this.scene.add(l.root);
       const p = l.floor, rooms = roomFaces(floor);
-      const rebuilt = !old || (moved && !!above) || l.key !== key || p.walls !== floor.walls || p.openings !== floor.openings || p.rooms !== floor.rooms || p.exteriorColor !== floor.exteriorColor || p.height !== floor.height || (relit && floor.rooms.some((r) => r.soffit));
+      const rebuilt = !old || (moved && !!above) || l.key !== key || p.walls !== floor.walls || !(p.openings === floor.openings || onlyOpen(p.openings, floor.openings)) || p.rooms !== floor.rooms || p.exteriorColor !== floor.exteriorColor || p.height !== floor.height || (relit && floor.rooms.some((r) => r.soffit));
       if (rebuilt) {
         drop(l.walls);
         l.walls = buildWalls(floor, rooms, cut, mode);
@@ -156,6 +166,10 @@ export class HouseScene {
         l.root.add(l.walls);
         shadows = true;
       }
+      else if (p.openings !== floor.openings) l.walls.traverse((g) => {
+        const o = g.userData.opening && floor.openings.find((k) => k.id === g.userData.opening);
+        if (o && !p.openings.includes(o)) this.move(g, g.userData.set, g.userData.now, openness(o));
+      });
       if (rebuilt || l.sky !== sky) { drop(l.ceiling); l.ceiling = buildCeiling(rooms, floor.height, holesUp, lit); l.root.add(l.ceiling); }
       if (rebuilt || moved) { drop(l.roof); l.roof = buildRoof(floor, cover, over); l.root.add(l.roof); shadows = true; }
       // Os dutos passam do telhado do último andar, por isso mudam quando outro andar muda.
@@ -175,8 +189,10 @@ export class HouseScene {
         const k = l.items.get(i.id);
         if (k?.i === i && !relit) { if (rebuilt) placeItem(k.g, i, rooms); continue; }
         shadows = true;
-        const same = k && !relit && (['w', 'd', 'h', 'color', 'type', 'tint', 'flip', 'img', 'asset', 'off', 'mod', 'glow'] as const).every((c) => k.i[c] === i[c]);
-        const g = same ? k.g : buildItem(i, lit);
+        const alike = k && !relit && sameShape(k.i, i), leaves = alike ? leavesIn(k.g) : [], same = alike && leaves.every((_, n) => ajar(k.i, n) === ajar(i, n));
+        const now = leaves.map((o) => o.userData.now as number | undefined ?? 0);
+        const g = same ? k.g : buildItem(i, lit, alike ? now : undefined);
+        leavesIn(g).forEach((o, n) => { if (same) return; o.userData.now = alike ? now[n] : ajar(i, n); if (alike) this.move(o, (v) => { swing(o, v); o.userData.now = v; }, now[n], ajar(i, n)); });
         if (!same) { if (k) drop(k.g); l.root.add(g); }
         placeItem(g, i, rooms);
         l.items.set(i.id, { g, i });
@@ -197,6 +213,50 @@ export class HouseScene {
     this.lightLamps();
     this.mark();
     this.draw();
+  }
+
+  /** Abre ou fecha uma folha aos poucos. */
+  private move(o: THREE.Object3D, set: (v: number) => void, from: number, to: number) {
+    this.swings = this.swings.filter((s) => s.o !== o);
+    if (from === to) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { set(to); this.renderer.shadowMap.needsUpdate = true; this.draw(); return; }
+    this.swings.push({ o, set, from, to, t0: 0 });
+    this.draw();
+  }
+  private swingStep(t: number) {
+    if (!this.swings.length) return false;
+    this.swings = this.swings.filter((s) => {
+      // Uma parede refeita ou um móvel excluído no meio do caminho.
+      if (!s.o.parent) return false;
+      s.t0 ||= t;
+      const k = Math.min(1, (t - s.t0) / SWING_MS);
+      s.set(s.from + (s.to - s.from) * k * k * (3 - 2 * k));
+      return k < 1;
+    });
+    this.renderer.shadowMap.needsUpdate = true;
+    if (!this.swings.length) this.mark();
+    return this.swings.length > 0;
+  }
+  /** O que há para abrir sob o dedo: porta ou janela, ou um móvel com a folha tocada. */
+  private openable(o: THREE.Object3D | null): { opening: string } | { item: string; leaf?: number } | null {
+    let leaf: number | undefined;
+    for (; o; o = o.parent) {
+      if (o.userData.leaf !== undefined) leaf = o.userData.leaf as number;
+      if (o.userData.opening) { const d = this.level.floor.openings.find((k) => k.id === o!.userData.opening); return d && canOpen(d) ? { opening: d.id } : null; }
+      if (o.userData.item) { const i = this.level.items.get(o.userData.item as string)?.i; return i && opened(i) ? { item: i.id, leaf } : null; }
+    }
+    return null;
+  }
+  private curtain(o: THREE.Object3D | null): boolean {
+    for (; o; o = o.parent) if (o.userData.item) return /^(cortina|persiana)/.test(this.level.items.get(o.userData.item as string)?.i.type ?? '');
+    return false;
+  }
+  private toggle(e: PointerEvent): boolean {
+    // A cortina não atrapalha: o toque vale para a janela atrás dela.
+    const hit = this.cast(e, [this.level.root]).find((h) => !this.curtain(h.object)), at = this.openable(hit?.object ?? null);
+    if (!at) return false;
+    if ('opening' in at) this.ev.onOpening(at.opening); else this.ev.onLeaf(at.item, at.leaf);
+    return true;
   }
 
   private setCut() {
@@ -459,10 +519,14 @@ export class HouseScene {
       let up: THREE.Object3D | null = this.cast(e, [this.level.root])[0]?.object ?? null;
       while (up && up !== this.level.roof) up = up.parent;
       if (up) { this.ev.onRoofHint(this.pieceAt(e)); return; }
-      const id = this.itemAt(e), hit = id ? null : this.cast(e, [this.level.root])[0]?.object.userData.room as string | undefined;
+      const id = this.itemAt(e);
+      // O primeiro toque escolhe o móvel; o seguinte abre. Portas e janelas abrem direto.
+      if ((!id || id === this.selected) && this.toggle(e)) return;
+      const hit = id ? null : this.cast(e, [this.level.root])[0]?.object.userData.room as string | undefined;
       this.ev.onSelect(id, hit ?? null);
       return;
     }
+    if (this.toggle(e)) return;
     const hit = this.cast(e, [this.level.root, ...this.scene.children.filter((o) => o.userData.ground)])[0];
     if (hit?.object.userData.ground) { this.target = hit.point.clone().setY(this.level.y * M + this.look.eye * M); this.last = 0; this.draw(); }
   };
@@ -543,6 +607,7 @@ export class HouseScene {
         this.ev.onWalk({ x: Math.round(p.x / M), y: Math.round(p.z / M), yaw: this.yaw });
       }
       this.last = more ? t : 0;
+      if (this.swingStep(t)) more = true;
       this.render();
       if (more) this.draw();
     });

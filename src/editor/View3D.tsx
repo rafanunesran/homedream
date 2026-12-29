@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Camera, Footprints, Home, LogOut, PanelBottomClose, SquareDashed, SunMedium } from 'lucide-react';
-import { addRoofExtra, beginGesture, closeRoof, editFloor, editRoofExtra, endGesture, openRoof, pickItems, select, useEditor } from '../store';
+import { Box, Camera, DoorClosed, DoorOpen, Footprints, Home, LogOut, PanelBottomClose, SquareDashed, SunMedium } from 'lucide-react';
+import { addRoofExtra, anyOpen, beginGesture, closeRoof, editFloor, editRoofExtra, endGesture, openAll, openRoof, pickItems, select, toggleLeaf, toggleOpening, useEditor, useFloor } from '../store';
 import { fitsKind, ROOF_EXTRAS, wrongRoof } from '../model/roof';
 import { flash } from '../ui/dialog';
 import { shoot } from '../ui/shots';
@@ -20,12 +20,15 @@ export default function View3D() {
   const roofing = useEditor((s) => s.roofing) && !walking;
   // A posição no passeio muda a cada quadro e não mexe na cena.
   const shown = useMemo(() => (roofing ? { ...look, roofing, walls: 'cheias' as const, roof: true, all: true, flat: null, cut: null } : look), [roofing, look.walls, look.roof, look.all, look.flat, look.cut, look.eye]);
+  const floor = useFloor(), ajar = useMemo(() => anyOpen(floor), [floor.openings, floor.items]);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     try {
       stage.scene = new HouseScene(canvas.current!, {
         onSelect: (id, room) => (id ? pickItems([id]) : select(room ? { type: 'room', id: room } : null)),
+        onOpening: toggleOpening,
+        onLeaf: toggleLeaf,
         onMoveStart: beginGesture,
         onMoveEnd: () => endGesture(),
         onMove: (id, to) => editFloor((f) => {
@@ -77,7 +80,7 @@ export default function View3D() {
   return (
     <div className="view3d">
       <canvas ref={canvas} aria-label="Casa em 3D" />
-      {walking && !job && <p className="tip">Toque no chão para andar e arraste para olhar</p>}
+      {walking && !job && <p className="tip">Toque para andar ou abrir. Arraste para olhar</p>}
       {walking && !job && <MiniMap />}
       {job && <div className="job" role="status"><p>{job.name}</p><progress value={job.at} /><small>Deixe esta tela aberta até terminar.</small></div>}
       {!panel && !job && <div className="float3d"><div className="strip">
@@ -86,7 +89,10 @@ export default function View3D() {
           <button aria-pressed={!above} onClick={() => { setLook({ above: false }); stage.scene?.roofView(false); }}><Box size={19} />Inclinada</button>
           <button onClick={closeRoof}><LogOut size={19} />Sair do telhado</button>
         </> : walking
-          ? <button onClick={() => setLook({ walking: false })}><LogOut size={19} />Sair do passeio</button>
+          ? <>
+            <button onClick={() => setLook({ walking: false })}><LogOut size={19} />Sair do passeio</button>
+            <button onClick={() => openAll(!ajar)}>{ajar ? <DoorClosed size={19} /> : <DoorOpen size={19} />}{ajar ? 'Fechar tudo' : 'Abrir tudo'}</button>
+          </>
           : <>
             <button aria-label="Baixar paredes" aria-pressed={look.walls === 'baixas'} onClick={() => setLook({ walls: look.walls === 'baixas' ? 'cheias' : 'baixas', flat: null })}><PanelBottomClose size={19} />Paredes</button>
             <button onClick={() => { select(null); setLook({ walking: true, flat: null }); }}><Footprints size={19} />Passear</button>

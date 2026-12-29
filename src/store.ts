@@ -10,6 +10,8 @@ import { setUnits } from './ui/format';
 import { editCopy, itemsInRoom, removeRoom } from './model/edit';
 import { newFloor, newItem } from './model/templates';
 import { asVariant } from './model/variants';
+import { isOpen, opened, toggled } from './model/moves';
+import { canOpen, openness } from './model/openings';
 
 export type Tool = 'mover' | 'comodo' | 'parede' | 'abertura' | 'cota' | 'trena' | 'texto' | 'nota' | 'linha' | 'area' | 'varios' | 'escala' | 'fundo';
 export type Panel = 'catalogo' | 'menu' | 'mais' | 'exibir' | 'cena' | null;
@@ -172,7 +174,7 @@ export function addItem(type: string, more: Partial<Item> = {}) {
       if (!i) return;
       // O fundo continua encostado no mesmo lugar.
       const by = turn({ x: 0, y: (c.d - i.d) / 2 }, i.rot);
-      Object.assign(i, c, { id: i.id, x: i.x + by.x, y: i.y + by.y, rot: i.rot, group: i.group, tint: undefined, img: undefined, asset: undefined, mod: undefined, label: undefined }, more);
+      Object.assign(i, c, { id: i.id, x: i.x + by.x, y: i.y + by.y, rot: i.rot, group: i.group, tint: undefined, img: undefined, asset: undefined, mod: undefined, open: undefined, label: undefined }, more);
     });
     set({ selection: { type: 'item', id: replacing }, replacing: null, tool: 'mover', panel: null });
     return;
@@ -353,6 +355,19 @@ export function rotateSelected(deg: number) {
       i.x = c.x + p.x; i.y = c.y + p.y; i.rot = (i.rot + deg + 360) % 360;
     }
   });
+}
+/** Abrir e fechar não entra no desfazer: num passeio seriam dezenas de passos. */
+const openQuiet = (fn: (f: Floor) => void) => { const id = currentFloor(get()).id; editQuiet((p) => { fn(p.floors.find((k) => k.id === id)!); }); };
+export const toggleOpening = (id: string) => openQuiet((f) => { const o = f.openings.find((k) => k.id === id); if (o) o.open = openness(o) > 0.05 ? 0 : 1; });
+export function toggleLeaf(id: string, leaf?: number) {
+  const i = currentFloor(get()).items.find((k) => k.id === id);
+  if (i) openQuiet((f) => { Object.assign(f.items.find((k) => k.id === id)!, toggled(i, leaf)); });
+}
+export const anyOpen = (f: Floor) => f.openings.some((o) => canOpen(o) && openness(o) > 0.05) || f.items.some(isOpen);
+/** Abre ou fecha todas as portas, janelas e móveis do andar. */
+export function openAll(to: boolean) {
+  const items = new Map(currentFloor(get()).items.filter((i) => opened(i)).map((i) => [i.id, toggled(i, undefined, to)]));
+  openQuiet((f) => { for (const o of f.openings) if (canOpen(o)) o.open = to ? 1 : 0; for (const i of f.items) if (items.has(i.id)) Object.assign(i, items.get(i.id)); });
 }
 export const editItems = (fn: (i: Item) => void) => { const ids = selectedItems(); editFloor((f) => f.items.filter((i) => ids.includes(i.id)).forEach(fn)); };
 

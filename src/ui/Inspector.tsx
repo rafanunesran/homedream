@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Bookmark, Brush, Grid3x3, Utensils, Scissors, ChevronDown, ChevronUp, Copy, FlipHorizontal2, FlipVertical2, Lightbulb, LightbulbOff, Lock, LockOpen, Paintbrush, RectangleHorizontal, RefreshCw, RotateCw, Sofa, Split, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Bookmark, Brush, Grid3x3, Utensils, Scissors, ChevronDown, ChevronUp, Copy, DoorClosed, DoorOpen, FlipHorizontal2, FlipVertical2, Lightbulb, LightbulbOff, Lock, LockOpen, Paintbrush, RectangleHorizontal, RefreshCw, RotateCw, Sofa, Split, Trash2, X } from 'lucide-react';
 import type { Floor, FloorMaterial, Item, Opening, OpeningKind, Room, Soffit, SoffitKind, Wall } from '../model/types';
 import { clampOpening, inFace, lerp, resizeWall, roomFaces, unit, wallLen, type Face } from '../model/geometry';
 import { cutWall, itemsInRoom, junctions, resizeRoom, roomSize, splitWall } from '../model/edit';
@@ -9,11 +9,12 @@ import { COBOGOS, COBOGO_COLORS, cobogoGrid } from '../model/cobogo';
 import { canOpen, openingName, openness, STYLES as MODELS, styleKey, styleOf } from '../model/openings';
 import { CobogoIcon } from './CobogoIcon';
 import { FLOORS, ITEM_COLORS, itemDef, nameOf, OPENINGS, partsOf, WALL_COLORS, WALL_TEX } from '../model/catalog';
+import { isOpen, opened } from '../model/moves';
 import { openingAs } from '../model/variants';
 import { ItemVariants, OpeningVariants } from './Variants';
 import { SOFFITS } from '../model/soffit';
 import { saveSet } from './sets';
-import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, useEditor, useFloor } from '../store';
+import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, toggleLeaf, useEditor, useFloor } from '../store';
 import { ExtraFields, extraTitle } from './InspectExtras';
 import { Check, Color, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
 import { flash, show } from './dialog';
@@ -198,7 +199,7 @@ function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
     </div>
     {item.type === 'quadro' && <ImageButton label={item.img ? 'Trocar a imagem' : 'Pôr uma foto no quadro'} max={600} limit={90_000} onPick={(i) => set({ img: i.src })} />}
     {item.mod && <><button className="btn main wide" onClick={() => (item.group ? show('cozinha', item.group) : flash('Este módulo não faz parte de uma cozinha. Crie outra em Mais, Cozinha planejada.'))}><Utensils size={17} />Editar a cozinha planejada</button>
-      <Slider label="Portas e gavetas abertas" min={0} max={1} step={0.05} value={item.mod.open ?? 0} text={`${Math.round((item.mod.open ?? 0) * 100)}%`} onChange={(open) => set({ mod: { ...item.mod!, open: open || undefined } })} /></>}
+      <Slider label="Portas e gavetas abertas" min={0} max={1} step={0.05} value={item.mod.open ?? (item.open ? 1 : 0)} text={item.open ? 'algumas' : `${Math.round((item.mod.open ?? 0) * 100)}%`} onChange={(open) => set({ mod: { ...item.mod!, open: open || undefined }, open: undefined })} /></>}
     {def.light && <Fold title="Luz">
       <Segment label="Cor da luz" value={item.glow?.color ?? '#ffd9a0'} options={{ '#ffb066': 'Vela', '#ffd9a0': 'Quente', '#fff4e0': 'Neutra', '#dbe8ff': 'Fria' }} onChange={(color) => set({ glow: { ...item.glow, color } })} />
       <Color label="Outra cor" value={item.glow?.color ?? '#ffd9a0'} onChange={(color) => set({ glow: { ...item.glow, color } })} />
@@ -255,6 +256,7 @@ export function Inspector() {
     <section className={`panel inspector ${open ? 'open' : ''}`} aria-label="Ajustes">
       <div className="head">
         <button className="title" aria-expanded={open} onClick={() => setOpen(!open)}><b>{title}</b>{area ? <span>{sqm(area)}</span> : null}{open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}</button>
+        {item && view === '3d' && opened(item) && <button className="btn leafbtn" title={isOpen(item) ? 'Fechar' : 'Abrir'} onClick={() => toggleLeaf(item.id)}>{isOpen(item) ? <DoorClosed size={18} /> : <DoorOpen size={18} />}<span>{isOpen(item) ? 'Fechar' : 'Abrir'}</span></button>}
         {(item || many) && <button className="btn icon" aria-label="Girar 45 graus" onClick={() => rotateSelected(45)}><RotateCw size={18} /></button>}
         {(item || many || sel.type === 'area') && <button className="btn icon" aria-label="Duplicar" onClick={duplicateSelected}><Copy size={18} /></button>}
         {op && op.kind !== 'vao' && <><button className="btn icon" aria-label="Trocar o lado da dobradiça" onClick={() => setOp({ flipHinge: !op.flipHinge })}><FlipHorizontal2 size={18} /></button>
