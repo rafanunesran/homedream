@@ -117,4 +117,4 @@ const moves = (s: Style) => s.leaves(s.width, s.height, 15).some((l) => l.turn |
 export const canOpen = (o: Pick<Opening, 'style' | 'kind'>) => { const s = styleOf(o); return s ? moves(s) : OPENS.includes(o.kind); };
 export const openingName = (o: Pick<Opening, 'style' | 'kind'>) => styleOf(o)?.name ?? OPENINGS[o.kind].name;
 /** Quanto a folha aparece aberta quando a pessoa ainda não escolheu. */
-export const openness = (o: Pick<Opening, 'style' | 'kind' | 'open'>) => { const s = styleOf(o); return o.open ?? (s ? (s.group === 'Portas' && s.kind !== 'garagem' && s.kind !== 'correr' && s.kind !== 'sanfonada' ? 0.8 : 0) : o.kind === 'garagem' || o.kind === 'correr' ? 0 : 0.8); };
+export const openness = (o: Pick<Opening, 'style' | 'kind' | 'open'>) => { const s = styleOf(o); return o.open ?? (s ? (s.group === 'Portas' && s.kind !== 'garagem' && s.kind !== 'correr' && s.kind !== 'sanfonada' ? 0.8 : 0) : ['garagem', 'correr', 'janela', 'basculante', 'veneziana'].includes(o.kind) ? 0 : 0.8); };

@@ -106,7 +106,7 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .panel .delete { min-height: 38px; padding: 0 11px; color: var(--red); }
 .how { padding: 0 14px 10px; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; padding: 4px 14px 14px; overflow: auto; overscroll-behavior: contain; }
-.inspector .fields { max-height: 34dvh; } .inspector:not(.open) .fields { display: none; }
+.inspector .fields { max-height: 34dvh; } .inspector:not(.open) .fields { display: none; } .leafbtn svg { display: none; }
 .menu .fields { max-height: 54dvh; }
 .fields .wide, .fields h3 { grid-column: 1 / -1; } .fields h3 { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; font-weight: 680; } .fields > h3:first-child { margin-top: 0; padding-top: 0; border: 0; }
 .field { display: grid; gap: 4px; align-content: start; } .field > span:first-child { font-size: 13px; color: var(--quiet); }
@@ -251,7 +251,7 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
   .welcome { grid-template: 1fr / 1.2fr 1fr; } .welcome .hero { border-bottom: 0; border-right: 1px solid var(--rule); } .welcome .hero .thumb { max-height: 70dvh; } .welcome .say { align-content: center; padding: 48px; }
   .stage { grid-area: 2 / 2; } .stage:has(.tip) .fit { top: 10px; } .stage.both:has(.tip) .fit { top: 68px; } .desk { display: inline-flex; } .flash { bottom: 24px; }
   .panel { grid-area: 2 / 3; width: 320px; border-top: 0; border-left: 1px solid var(--rule); height: auto; }
-  .panel .fields { max-height: none; } .inspector .title svg { display: none; } .inspector:not(.open) .fields { display: grid; }
+  .panel .fields { max-height: none; } .inspector .title svg { display: none; } .inspector:not(.open) .fields { display: grid; } .leafbtn { padding-inline: 10px; } .leafbtn svg { display: block; } .leafbtn span { display: none; }
   .rooftiles { flex-wrap: wrap; overflow: visible; } .rooftiles button { flex: 1 0 88px; } .roofpanel { overflow: auto; } .roofpanel .chips { flex-wrap: wrap; mask-image: none; }
   .variants { flex: none; } .variants .rooftiles { max-height: min(250px, 34dvh); overflow-y: auto; } .variants .rooftiles button { flex: 1 0 84px; max-width: 140px; }
 }

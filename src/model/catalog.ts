@@ -218,7 +218,7 @@ export const OPENINGS: Record<OpeningKind, { name: string; width: number; height
   redonda: { name: 'Janela redonda', width: 70, height: 70, sill: 130 },
 };
 /** Aberturas com folha que pode ser vista aberta ou fechada. */
-export const OPENS: OpeningKind[] = ['porta', 'portaDupla', 'correr', 'garagem', 'celeiro', 'sanfonada'];
+export const OPENS: OpeningKind[] = ['porta', 'portaDupla', 'correr', 'garagem', 'celeiro', 'sanfonada', 'janela', 'basculante', 'veneziana'];
 
 export const FLOORS: Record<FloorMaterial, { name: string; color: string }> = {
   madeira: { name: 'Madeira clara', color: '#d3b48c' },

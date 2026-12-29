@@ -100,7 +100,7 @@ export function asVariant(floor: Floor, i: Item, type: string): Item {
   const to = turn(by, i.rot);
   return {
     ...i, type, x: i.x + to.x, y: i.y + to.y, w: n.w, d: n.d, h: n.h, elev: Math.max(0, n.elev + i.elev - (was.elev ?? 0)),
-    color: i.color === was.color ? n.color : i.color, tint: undefined, img: undefined, tilt: undefined,
+    color: i.color === was.color ? n.color : i.color, tint: undefined, img: undefined, tilt: undefined, open: undefined,
   };
 }
 

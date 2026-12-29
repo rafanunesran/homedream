@@ -84,6 +84,8 @@ export interface Item {
   /** Modelo 3D guardado no aparelho (ver storage/blobs). */
   asset?: string;
   mod?: Mod;
+  /** Portas, gavetas e tampas abertas, pela ordem de model/moves. */
+  open?: number[];
   /** Luz própria: cor e força (1 = normal). */
   glow?: { color?: string; power?: number };
 }

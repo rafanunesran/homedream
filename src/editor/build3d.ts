@@ -4,6 +4,7 @@ import type { Area, Cobogo, Floor, FloorMaterial, Item, Line, Opening, Pt, Room,
 import { inFace, inside, lerp, onBody, SLAB, project as onto, roomFaces, unit, wallLen, wallShape, type Face } from '../model/geometry';
 import { AREAS, itemDef, partsOf, type Part } from '../model/catalog';
 import { cobogoGrid, COBOGO_COLORS, COBOGOS, type XY } from '../model/cobogo';
+import { ajar, isOpen, opened, type Moving } from '../model/moves';
 import { openness, styleOf, type Style } from '../model/openings';
 import { TIJOLO } from '../model/roofParts';
 import { fitsKind, fitsRoof, footprint, panelGrid, ROOF_EXTRAS, roofAt, roofFaces, onFace, type Face3, type P3 } from '../model/roof';
@@ -137,7 +138,17 @@ function model(id: string) {
   return p;
 }
 
-export function buildItem(i: Item, lit: boolean) {
+/** Leva uma folha até a abertura `v`, de 0 a 1. */
+export function swing(p: THREE.Object3D, v: number) {
+  const m = p.userData.move as Moving;
+  p.position.set((m.at[0] + m.dx * v) * M, m.at[2] * M, (m.at[1] + m.dy * v) * M);
+  p.rotation.set((m.tip * v * Math.PI) / 180, (m.turn * v * Math.PI) / 180, 0);
+}
+/** Folhas de um móvel já montado, na ordem de `opened`. */
+export const leavesIn = (g: THREE.Object3D) => (g.userData.leaves ?? []) as THREE.Object3D[];
+
+/** `from` monta o móvel com as folhas em outra abertura, para a cena animar até a do projeto. */
+export function buildItem(i: Item, lit: boolean, from?: number[]) {
   const g = new THREE.Group(), def = itemDef(i.type);
   g.userData.item = i.id;
   if (i.asset) {
@@ -156,13 +167,27 @@ export function buildItem(i: Item, lit: boolean) {
   }
   const glow = !!def.light && lit && !i.off;
   const parts = partsOf(i), lamp = parts.some((p) => BRIGHT.has(p.c));
-  for (const p of parts) {
+  const add = (to: THREE.Group, p: Part, at: readonly [number, number, number] = [0, 0, 0]) => {
     const shade = glow && (lamp ? BRIGHT.has(p.c) : p.c === 'c'), c = shade && i.glow?.color ? i.glow.color : partColor(i, p.c);
-    const k = part(g, GEO[p.s], mat(c, shade ? 'luz' : p.c === GLASS && p.h > 40 ? 'vidro' : 'liso'), p.x, p.z, p.y, p.w, p.h, p.d);
+    const k = part(to, GEO[p.s], mat(c, shade ? 'luz' : p.c === GLASS && p.h > 40 ? 'vidro' : 'liso'), p.x - at[0], p.z - at[2], p.y - at[1], p.w, p.h, p.d);
     // Primeiro inclina, depois gira no piso.
     k.rotation.set(((p.tilt ?? 0) * Math.PI) / 180, (-(p.r ?? 0) * Math.PI) / 180, 0, 'YXZ');
     if (shade) k.castShadow = false;
-  }
+  };
+  const doors = opened(i);
+  if (doors) {
+    // Vazado só quando há algo aberto: fechado, o móvel continua com poucas peças.
+    const wide = isOpen(i) || !!from?.some((v) => v > 0);
+    for (const p of wide ? doors.hollow : doors.fixed) add(g, p);
+    g.userData.leaves = doors.leaves.map((m, n) => {
+      const pivot = new THREE.Group();
+      Object.assign(pivot.userData, { leaf: n, move: m });
+      for (const p of wide ? [...m.parts, ...m.inside] : m.parts) add(pivot, p, m.at);
+      swing(pivot, from?.[n] ?? ajar(i, n));
+      g.add(pivot);
+      return pivot;
+    });
+  } else for (const p of parts) add(g, p);
   if (i.img && i.type === 'quadro') {
     const m = new THREE.Mesh(new THREE.PlaneGeometry((i.w - 6) * M, (i.h - 6) * M), new THREE.MeshStandardMaterial({ map: picture(i.img), roughness: 0.7 }));
     m.position.set(0, (i.h / 2) * M, (i.d * 0.5 + 0.8) * M);
@@ -340,16 +365,29 @@ export function buildOpening(o: Opening, w: Pick<Wall, 'thickness'>, top: number
   if (o.kind === 'sanfonada') { const n = 8, pw = ((W - 2 * f) * (1 - wide * 0.8)) / n; for (let k = 0; k < n; k++) { const l = box(h * (W / 2 - f - pw * (k + 0.5)), 0, 0, (W - 2 * f) / n, H - f, 1.6, mat(o.color ?? '#e6e3dc')); if (l) l.rotation.y = (k % 2 ? 1 : -1) * Math.acos(Math.min(1, pw / ((W - 2 * f) / n))); } }
   if (['correr', 'janela', 'basculante', 'fixa', 'veneziana'].includes(o.kind)) {
     const n = o.kind === 'basculante' || o.kind === 'fixa' ? 1 : 2, pw = (W - 2 * f) / n, rim = o.color ? mat(o.color) : frame;
+    // O basculante gira pela borda de cima; as outras folhas correm.
+    const tilt = o.kind === 'basculante' ? new THREE.Group() : null;
+    if (tilt) { tilt.position.y = (H - f) * M; tilt.rotation.x = side * openness(o) * 0.8; g.add(tilt); }
+    const box = (x: number, y: number, z: number, a: number, h: number, d: number, m: THREE.Material) => h > 0 && part(tilt ?? g, BOX, m, x, tilt ? y - H + f : y, z, a, h, d);
     for (let k = 0; k < n; k++) {
-      const slide = o.kind === 'correr' && k === 0 ? pw * (o.open ?? 0) : 0;
+      const slide = ['correr', 'janela', 'veneziana'].includes(o.kind) && k === 0 ? pw * openness(o) : 0;
       const x = -W / 2 + f + pw * (k + 0.5) + slide, z = n > 1 ? (k ? 2 : -2) : 0;
       if (o.kind === 'veneziana') for (let q = 0; q < Math.floor((H - 2 * f) / 7); q++) { const l = box(x, f + 1 + q * 7, z, pw - 6, 1.2, 5, rim); if (l) l.rotation.x = 0.6; }
       else box(x, f, z, pw, H - 2 * f, 1, mat(GLASS, 'vidro'));
       box(x - pw / 2 + 1.5, f, z, 3, H - 2 * f, 3, rim); box(x + pw / 2 - 1.5, f, z, 3, H - 2 * f, 3, rim);
       box(x, f, z, pw, 3, 3, rim);
     }
-    if (o.sill > 20) box(0, -3, 0, W + 6, 3, t + 8);
+    if (o.sill > 20) part(g, BOX, frame, 0, -3, 0, W + 6, 3, t + 8);
   }
+  return g;
+}
+
+/** Abertura que a cena consegue abrir e fechar sem refazer a parede. */
+function liveOpening(o: Opening, w: Pick<Wall, 'thickness'>, top: number, faceA: string, faceB: string) {
+  const g = new THREE.Group();
+  g.userData.opening = o.id;
+  g.userData.set = (v: number) => { for (const k of [...g.children]) drop(k); g.userData.now = v; g.add(buildOpening({ ...o, open: v }, w, top, faceA, faceB)); };
+  g.userData.set(openness(o));
   return g;
 }
 
@@ -374,7 +412,7 @@ function buildCobogo(floor: Floor, w: Wall, L: number, cut: number, into: THREE.
   }
   for (const o of ops) {
     if (o.sill >= cut) continue;
-    const k = buildOpening(o, { thickness: thick + 2 }, Math.min(cut, top(o.t * L)), color, color);
+    const k = liveOpening(o, { thickness: thick + 2 }, Math.min(cut, top(o.t * L)), color, color);
     k.position.set(o.t * L * M, o.sill * M, 0);
     g.add(k);
   }
@@ -461,7 +499,7 @@ export function buildWalls(floor: Floor, rooms: Rooms, cut: number, mode: WallMo
     for (const o of floor.openings) {
       if (o.wallId !== w.id || o.sill >= top(o.t * L)) continue;
       const color = (side: 1 | -1) => (side === 1 ? w.colorA : w.colorB) ?? roomAt(o.t * L, side)?.wallColor ?? floor.exteriorColor;
-      const k = buildOpening(o, w, top(o.t * L), color(1), color(-1));
+      const k = liveOpening(o, w, top(o.t * L), color(1), color(-1));
       k.position.set((w.a.x + (w.b.x - w.a.x) * o.t) * M, o.sill * M, (w.a.y + (w.b.y - w.a.y) * o.t) * M);
       k.rotation.y = -Math.atan2(d.y, d.x);
       box.add(k);
