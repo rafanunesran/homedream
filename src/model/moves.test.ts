@@ -14,7 +14,9 @@ describe('abrir e fechar', () => {
     expect(RULED.filter((t) => !opened(make(t))?.leaves.length)).toEqual([]);
   });
   it('fechado, nenhuma peça some nem se repete', () => {
-    for (const t of RULED) {
+    // Estes são redesenhados para fechar, e a conta de peças muda.
+    const redrawn = ['cristaleiraCanto', 'gabineteRipado', 'lavaLoucasAberta'];
+    for (const t of RULED.filter((k) => !redrawn.includes(k))) {
       const i = make(t), o = opened(i)!;
       expect([t, o.fixed.length + o.leaves.reduce((n, l) => n + l.parts.length, 0)]).toEqual([t, partsOf(i).length]);
     }
@@ -49,5 +51,20 @@ describe('abrir e fechar', () => {
     const m = make('planejado', { w: 80, d: 60, h: 90, mod: { kind: 'porta', open: 0.5 } });
     expect(ajar(m, 1)).toBe(0.5);
     expect(toggled(m, 1)).toEqual({ open: [0], mod: { kind: 'porta', open: undefined } });
+  });
+  it('armários em L abrem dos dois lados, também espelhados', () => {
+    for (const flip of [undefined, true]) for (const i of [{ ...make('balcaoCanto'), flip }, { ...make('planejado'), w: 90, d: 90, h: 90, mod: { kind: 'canto' as const }, flip }]) {
+      const l = opened(i)!.leaves;
+      expect(l.map((m) => m.kind)).toEqual(['porta', 'porta']);
+      // A primeira porta gira no canto de fora da frente; a segunda, no fim da lateral.
+      expect(Math.sign(l[0].at[0])).toBe(flip ? -1 : 1);
+      expect(l[1].at[1]).toBeGreaterThan(40);
+    }
+  });
+  it('itens desenhados abertos começam abertos, fecham e abrem de novo', () => {
+    let i = make('lavaLoucasAberta');
+    expect(isOpen(i)).toBe(true);
+    i = { ...i, ...toggled(i) }; expect([isOpen(i), ajar(i, 0)]).toEqual([false, 0]);
+    i = { ...i, ...toggled(i, 0) }; expect([isOpen(i), ajar(i, 0)]).toEqual([true, 1]);
   });
 });
