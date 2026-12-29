@@ -57,6 +57,7 @@ const ENTRIES: Entry[] = [
   tip('Pintar paredes ou pôr revestimento', 'Toque no meio de um cômodo e abra os ajustes dele. A cor e o revestimento ficam lá.', 'cor tinta azulejo papel de parede rodape'), tip('Trocar o piso', 'Toque no meio de um cômodo e abra os ajustes dele. O piso está logo depois das medidas.', 'chao madeira ceramica porcelanato teto'),
   tip('Forro, sanca e vigas', 'Toque no meio de um cômodo, abra os ajustes e procure “Forro”.', 'gesso teto spots led'), tip('Parede curva, meia parede ou de vidro', 'Toque em uma parede, abra os ajustes e procure “Altura e forma”.', 'mureta divisoria arredondada'),
   tip('Parede de cobogó', 'Toque em uma parede, abra os ajustes e procure “Parede de cobogó”.', 'elemento vazado'), tip('Demolir ou marcar parede nova', 'Toque em uma parede e abra os ajustes: “Na reforma” fica no começo.', 'reforma estrutural'), tip('Ver a parede de frente', 'Toque em uma parede, abra os ajustes e toque em “Ver a parede de frente”.', 'elevacao'),
+  tip('Bagageiro e suporte de bicicleta no carro', 'Toque no carro, abra os ajustes e procure “Bagageiro e bicicletas”.', 'veiculo teto traseira rack mala bau bike'),
   tip('Trocar um móvel, porta ou janela por outro modelo', 'Toque nele na planta. Os outros modelos do mesmo tipo aparecem em miniatura, e é só tocar em um.', 'variante alternar substituir estante sofa opcoes'), tip('Girar, duplicar ou trocar um móvel por qualquer item', 'Toque no móvel. Girar e duplicar ficam na barra, e “Trocar por outro item” fica nos ajustes.', 'substituir copiar rotacionar'),
 ];
 

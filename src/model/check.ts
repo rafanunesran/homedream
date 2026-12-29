@@ -1,6 +1,7 @@
 /** Conferência da planta: o que costuma dar errado em uma casa de verdade. */
 import type { Floor, Item, Pt, Selection } from './types';
-import { overlap } from './arrange';
+import { overlap, turn } from './arrange';
+import { gearSize } from './gear';
 import { itemDef, nameOf } from './catalog';
 import { openingName } from './openings';
 import { itemsInRoom } from './edit';
@@ -38,7 +39,8 @@ export function checkFloor(f: Floor): Issue[] {
   }
 
   const solid = f.items.filter((i) => !i.hidden && !itemDef(i.type).under && !itemDef(i.type).tech && !itemDef(i.type).light);
-  const box = (i: Item) => ({ x: i.x, y: i.y, w: i.w, d: i.d, rot: i.rot });
+  // O suporte traseiro de bicicletas aumenta o comprimento do carro.
+  const box = (i: Item) => { const g = gearSize(i), by = turn({ x: 0, y: g.dy }, i.rot); return { x: i.x + by.x, y: i.y + by.y, w: i.w, d: g.d, rot: i.rot }; };
   for (const { o, w, c } of ops) {
     if (!['porta', 'portaDupla'].includes(o.kind)) continue;
     const d = unit(w.a, w.b), s = o.flipSide ? 1 : -1, leaf = o.kind === 'porta' ? o.width : o.width / 2, k = w.thickness / 2 + leaf / 2;
@@ -55,7 +57,7 @@ export function checkFloor(f: Floor): Issue[] {
       seen.add(a.id + b.id);
       out.push({ key: `junto:${a.id}${b.id}`, level: 'aviso', text: `${nameOf(a)} e ${nameOf(b)} ocupam o mesmo lugar.`, sel: { type: 'item', id: a.id }, at: a });
     }
-    const wall = frame(a) ? undefined : f.walls.find((w) => !w.hidden && w.state !== 'demolir' && a.elev < (w.height ?? f.height) && crosses(a, wallShape(w, f.walls).poly, w.thickness));
+    const wall = frame(a) ? undefined : f.walls.find((w) => !w.hidden && w.state !== 'demolir' && a.elev < (w.height ?? f.height) && crosses({ ...a, ...box(a) }, wallShape(w, f.walls).poly, w.thickness));
     if (wall && !a.asset) out.push({ key: `parede:${a.id}`, level: 'aviso', text: `${nameOf(a)} atravessa uma parede.`, sel: { type: 'item', id: a.id }, at: a });
     const all = f.walls.flatMap((w) => [w.a, w.b]);
     if (all.length && Math.min(...all.map((p) => dist(p, a))) > 4000) out.push({ key: `longe:${a.id}`, level: 'aviso', text: `${nameOf(a)} está longe demais da casa.`, sel: { type: 'item', id: a.id }, at: a });

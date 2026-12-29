@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Bookmark, Brush, Grid3x3, Utensils, Scissors, ChevronDown, ChevronUp, Copy, DoorClosed, DoorOpen, FlipHorizontal2, FlipVertical2, Lightbulb, LightbulbOff, Lock, LockOpen, Paintbrush, RectangleHorizontal, RefreshCw, RotateCw, Sofa, Split, Trash2, X } from 'lucide-react';
-import type { Floor, FloorMaterial, Item, Opening, OpeningKind, Room, Soffit, SoffitKind, Wall } from '../model/types';
+import type { Floor, FloorMaterial, Gear, Item, Opening, OpeningKind, Room, Soffit, SoffitKind, Wall } from '../model/types';
 import { clampOpening, inFace, lerp, resizeWall, roomFaces, unit, wallLen, type Face } from '../model/geometry';
 import { cutWall, itemsInRoom, junctions, resizeRoom, roomSize, splitWall } from '../model/edit';
 import { curveWall, fitItem, support, wallCurve } from '../model/arrange';
@@ -9,6 +9,7 @@ import { COBOGOS, COBOGO_COLORS, cobogoGrid } from '../model/cobogo';
 import { canOpen, openingName, openness, STYLES as MODELS, styleKey, styleOf } from '../model/openings';
 import { CobogoIcon } from './CobogoIcon';
 import { FLOORS, ITEM_COLORS, itemDef, nameOf, OPENINGS, partsOf, WALL_COLORS, WALL_TEX } from '../model/catalog';
+import { GEAR_COLORS, gearFit, gearSize, RACKS } from '../model/gear';
 import { isOpen, opened } from '../model/moves';
 import { openingAs } from '../model/variants';
 import { ItemVariants, OpeningVariants } from './Variants';
@@ -19,7 +20,7 @@ import { ExtraFields, extraTitle } from './InspectExtras';
 import { Check, Color, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
 import { flash, show } from './dialog';
 import { RoofCheck } from './Roof';
-import { sqm } from './format';
+import { meters, sqm } from './format';
 
 const FLOOR_NAMES = Object.fromEntries(Object.entries(FLOORS).map(([k, f]) => [k, f.name])) as Record<FloorMaterial, string>;
 const STYLE_NAMES = { '': 'Escolher', ...Object.fromEntries(Object.entries(STYLES).map(([k, s]) => [k, s.name])) } as Record<string, string>;
@@ -178,7 +179,29 @@ function RoomFields({ room, floor, face }: { room: Room; floor: Floor; face?: Fa
 }
 
 /** Nome das cores fixas das peças, para o rótulo dos campos. */
-const PART_NAMES: Record<string, string> = { '#a9794f': 'Madeira', '#33383d': 'Detalhe escuro', '#b9c0c5': 'Metal', '#f3f3f0': 'Parte branca', '#4a4d50': 'Pedra', '#4f7f4a': 'Folhas', '#26292c': 'Vidro escuro', '#639757': 'Folhas claras', '#a9573f': 'Tijolo', '#4fb0c6': 'Água', '#f2e2b8': 'Cúpula' };
+const PART_NAMES: Record<string, string> = { '#a9794f': 'Madeira', '#33383d': 'Detalhe escuro', '#b9c0c5': 'Metal', '#f3f3f0': 'Parte branca', '#4a4d50': 'Pedra', '#4f7f4a': 'Folhas', '#26292c': 'Vidro escuro', '#639757': 'Folhas claras', '#a9573f': 'Tijolo', '#4fb0c6': 'Água', '#f2e2b8': 'Cúpula', ...GEAR_COLORS };
+
+/** Bagageiro e suportes de bicicleta dos carros. */
+function GearFields({ item, floor }: { item: Item; floor: Floor }) {
+  const fit = gearFit(item);
+  if (!fit) return null;
+  const g = item.gear ?? {}, size = gearSize(item), more = size.h > item.h || size.d > item.d;
+  const put = (v: Partial<Gear>) => editFloor((f) => {
+    const i = f.items.find((k) => k.id === item.id)!, next = { ...i.gear, ...v };
+    for (const k of Object.keys(next) as (keyof Gear)[]) if (next[k] === undefined) delete next[k];
+    i.gear = Object.keys(next).length ? next : undefined;
+  });
+  const bikes = (max: number) => ({ nao: 'Sem', ...Object.fromEntries(Array.from({ length: max + 1 }, (_, k) => [`n${k}`, k ? `${k}` : 'Vazio'])) }) as Record<string, string>;
+  const holder = (label: string, key: 'roof' | 'rear', max: number) => <Segment label={label} value={g[key] === undefined ? 'nao' : `n${Math.min(g[key], max)}`} options={bikes(max)} onChange={(k) => put({ [key]: k === 'nao' ? undefined : Number(k.slice(1)) })} />;
+  const low = floor.openings.filter((o) => o.kind === 'garagem' && o.height < item.elev + size.h + 5).sort((a, b) => a.height - b.height)[0];
+  return <Fold title="Bagageiro e bicicletas" open>
+    {fit.roof && <Segment label="Bagageiro no teto" value={g.rack ?? 'nenhum'} options={RACKS} onChange={(k) => put({ rack: k === 'nenhum' ? undefined : k })} />}
+    {fit.roofBikes > 0 && holder('Bicicletas no teto', 'roof', fit.roofBikes)}
+    {holder('Bicicletas na traseira', 'rear', fit.rearBikes)}
+    {!fit.roof && <p className="quiet wide">Neste modelo, o suporte vai só na traseira.</p>}
+    {more && <p className="quiet wide">Com os acessórios: {meters(size.h)} de altura e {meters(size.d)} de comprimento.{size.h > item.h && low ? ` Não passa no portão de garagem deste andar, que tem ${meters(low.height)}.` : ''}</p>}
+  </Fold>;
+}
 
 function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
   const set = (v: Partial<Item>) => editFloor((f) => { Object.assign(f.items.find((i) => i.id === item.id)!, v); });
@@ -192,6 +215,7 @@ function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
     <NumField label="Altura" min={1} max={1000} value={item.h} onChange={(h) => set({ h })} />
     <NumField label="Altura do chão" min={0} max={400} value={item.elev} onChange={(elev) => set({ elev })} />
     {!item.asset && <Swatches label="Cor" colors={ITEM_COLORS} value={item.color} onChange={(color) => set({ color })} />}
+    <GearFields item={item} floor={floor} />
     <div className="pair wide">
       <button className="btn" onClick={() => useEditor.setState({ replacing: item.id, panel: 'catalogo' })}><RefreshCw size={17} />Trocar por outro item</button>
       <button className="btn" aria-pressed={!!item.locked} onClick={() => set({ locked: !item.locked || undefined })}>{item.locked ? <Lock size={17} /> : <LockOpen size={17} />}{item.locked ? 'Travado' : 'Travar'}</button>

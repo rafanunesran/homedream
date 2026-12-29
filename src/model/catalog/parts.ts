@@ -167,3 +167,6 @@ type More = Partial<Pick<CatalogItem, 'elev' | 'wall' | 'under' | 'round' | 'lig
 /** Atalho para escrever um item do catálogo em uma linha. */
 export const into = (group: Group) => (type: string, name: string, w: number, d: number, h: number, color: string, build: Build, more: More = {}): CatalogItem =>
   ({ type, name, group, w, d, h, color, build, ...more });
+
+/** Bicicleta de pé, com a frente em -y. */
+export const bike: Build = (w, d, h) => [...[-1, 1].flatMap((k) => [tubeX(0, k * d * 0.3, 0, 4, 66, '#1d1f21'), tubeX(0, k * d * 0.3, 5, 4.6, 56, '#dfe3e6')]), box(0, 0, 54, 4, d * 0.42, 4), tilted(box(0, -d * 0.02, 28, 4, 4, h - 44), -20), tilted(box(0, -d * 0.25, 30, 4, 4, h - 36), 12), tilted(box(0, -d * 0.1, 42, 4, d * 0.36, 4), -28), box(0, d * 0.16, 32, 4, d * 0.3, 4), tubeX(0, 0, 22, 16, 14, METAL), box(0, d * 0.1, h - 16, 13, 26, 6, DARK), tubeX(0, -d * 0.22, h - 5, w, 4, DARK)];

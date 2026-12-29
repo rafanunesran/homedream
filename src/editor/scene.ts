@@ -24,7 +24,7 @@ export interface SceneEvents { onSelect(id: string | null, room: string | null):
 /** Mudou só o quanto as portas e janelas estão abertas. */
 const onlyOpen = (a: Opening[], b: Opening[]) => a.length === b.length && a.every((o, i) => o === b[i] || JSON.stringify({ ...o, open: 0 }) === JSON.stringify({ ...b[i], open: 0 }));
 const GEOMETRY = ['w', 'd', 'h', 'color', 'type', 'tint', 'flip', 'img', 'asset', 'off', 'glow'] as const;
-const sameShape = (a: Item, b: Item) => GEOMETRY.every((c) => a[c] === b[c]) && (a.mod === b.mod || JSON.stringify({ ...a.mod, open: 0 }) === JSON.stringify({ ...b.mod, open: 0 }));
+const sameShape = (a: Item, b: Item) => GEOMETRY.every((c) => a[c] === b[c]) && (a.gear === b.gear || JSON.stringify(a.gear) === JSON.stringify(b.gear)) && (a.mod === b.mod || JSON.stringify({ ...a.mod, open: 0 }) === JSON.stringify({ ...b.mod, open: 0 }));
 const SWING_MS = 450;
 
 export class HouseScene {
