@@ -5,11 +5,11 @@ import { COBOGOS } from '../model/cobogo';
 import { STYLES, styleKey } from '../model/openings';
 import { CobogoIcon } from './CobogoIcon';
 import { newItem } from '../model/templates';
-import { uid, type OpeningKind } from '../model/types';
+import { uid, type OpeningKind, type RoofExtraKind } from '../model/types';
 import { ItemSymbol } from '../editor/ItemSymbol';
 import { putBlob } from '../storage/blobs';
 import { loadList, saveList } from '../storage/local';
-import { ROOF_EXTRAS, ROOF_KINDS } from '../model/roof';
+import { fitsKind, ROOF_EXTRAS, ROOF_KINDS, ROOF_SETS, roofLabel, wrongRoof } from '../model/roof';
 import { addItem, openRoof, useEditor, useFloor } from '../store';
 import { flash } from './dialog';
 
@@ -63,6 +63,10 @@ export function OpeningThumb({ kind, style }: { kind: OpeningKind; style?: strin
   return <Thumb id={style ?? kind} load={async (tell) => (await import('../editor/thumbs')).askOpening(kind, style, tell)}><svg viewBox="0 0 48 48"><path d={FRONT[kind]} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" /></svg></Thumb>;
 }
 
+export function RoofThumb({ kind }: { kind: RoofExtraKind }) {
+  return <Thumb id={kind} load={async (tell) => (await import('../editor/thumbs')).askRoof(kind, tell)}><House size={44} strokeWidth={1.2} /></Thumb>;
+}
+
 function Tile({ c, star, onStar }: { c: CatalogItem; star: boolean; onStar: () => void }) {
   return (
     <div className="tile">
@@ -114,12 +118,14 @@ export function Catalog() {
   // Cada palavra da busca precisa aparecer; "de", "e" e plurais simples não atrapalham.
   const words = find.split(/\s+/).filter((w, _, l) => w.length > 2 || l.length === 1).map((w) => (w.length > 4 ? w.replace(/s$/, '') : w));
   const has = (...t: (string | undefined)[]) => { const s = plain(t.join(' ')); return words.every((w) => s.includes(w)); };
+  const filters = group === 'telhado' ? ROOF_SETS : Object.keys(CHIPS[group] ?? {});
   const only = !find && chip ? new RegExp(CHIPS[group]?.[chip] ?? '') : null;
   const pass = (name: string) => !only || only.test(plain(name));
   const doors = replacing ? [] : ALL_OPENINGS.filter((o) => (find ? has(o.name, o.tab, o.tags) : group === o.tab && pass(o.name)));
   const vented = replacing || (!find && group !== 'Cobogó') ? [] : Object.entries(COBOGOS).filter(([, m]) => !find || has('parede inteira de cobogo elemento vazado', m.name));
   const tube = !replacing && (find ? has('poco canadense ponto de resfriamento canadense provencal tubo enterrado geotermico') : (group === 'Serviço' || group === 'Externo') && !chip);
-  const roof = replacing ? [] : ROOF_KINDS.filter((k) => (find ? has(ROOF_EXTRAS[k].name, 'telhado', ROOF_EXTRAS[k].tags) : group === 'telhado'));
+  const roof = replacing ? [] : ROOF_KINDS.filter((k) => (find ? has(ROOF_EXTRAS[k].name, 'telhado', ROOF_EXTRAS[k].tags) : group === 'telhado' && (!chip || ROOF_EXTRAS[k].set === chip)));
+  const onRoof = (k: RoofExtraKind) => { const r = useEditor.getState().project!.floors.at(-1)!.roof; if (r && !fitsKind(r, k)) { openRoof(); flash(wrongRoof(k)); } else openRoof(k); };
   const start = (v: Partial<ReturnType<typeof useEditor.getState>>) => useEditor.setState({ view: '2d', selection: null, panel: null, shopping: 'lugar', ...v });
   const list = group === 'favoritos' ? stars : group === 'recentes' ? loadList('recentes') : group === 'planta' ? [...new Set(floor.items.map((i) => i.type))] : null;
   const items = find ? CATALOG.filter((c) => has(c.name, c.group, c.tags)) : list ? list.flatMap((t) => CATALOG.find((c) => c.type === t) ?? []) : CATALOG.filter((c) => (c.group === group || c.also === group) && pass(c.name));
@@ -140,11 +146,11 @@ export function Catalog() {
       {!find && <div className="tabs" role="tablist">
         {TABS.filter((g) => !(replacing && (g === 'telhado' || OPENING_TABS.includes(g)))).map((g) => <button key={g} role="tab" aria-selected={g === group} onClick={() => { setGroup(g); setChip(''); }}>{SPECIAL[g as keyof typeof SPECIAL] ?? g}</button>)}
       </div>}
-      {!find && CHIPS[group] && <div className="chips" role="group" aria-label="Filtrar">{Object.keys(CHIPS[group]!).map((k) => <button key={k} aria-pressed={chip === k} onClick={() => setChip(chip === k ? '' : k)}>{k}</button>)}</div>}
+      {!find && filters.length > 0 && <div className="chips" role="group" aria-label="Filtrar">{filters.map((k) => <button key={k} aria-pressed={chip === k} onClick={() => setChip(chip === k ? '' : k)}>{k}</button>)}</div>}
       <div className="grid" ref={grid} key={group + chip} onScroll={(e) => { if (!replacing) place.top = e.currentTarget.scrollTop; }}>
         {vented.length > 0 && <><h3>Parede inteira</h3>{vented.map(([k, m]) => <button key={k} onClick={() => start({ tool: 'abertura', cobogo: k, openingStyle: undefined })}><span className="thumb"><CobogoIcon model={k} /></span>Parede de cobogó {m.name.toLowerCase()}</button>)}{!find && <h3>Só um trecho</h3>}</>}
         {tube && <button className="feature" onClick={() => start({ tool: 'linha', lineKind: 'canadense' })}><span className="thumb" style={{ color: LINES.canadense.color }}><Wind size={44} strokeWidth={1.4} /></span>Ponto de resfriamento canadense (com o tubo)</button>}
-        {roof.map((k) => <button key={k} onClick={() => openRoof(k)}><Thumb id={k} load={async (tell) => (await import('../editor/thumbs')).askRoof(k, tell)}><House size={44} strokeWidth={1.2} /></Thumb>{ROOF_EXTRAS[k].name}{find ? ' (telhado)' : ''}</button>)}
+        {roof.map((k) => <button key={k} onClick={() => onRoof(k)}><RoofThumb kind={k} />{roofLabel(k)}{find ? ' (telhado)' : ''}</button>)}
         {doors.map((o) => (
           <button key={o.style ?? o.kind} onClick={() => start({ tool: 'abertura', openingKind: o.kind, openingStyle: o.style, cobogo: undefined })}>
             <OpeningThumb kind={o.kind} style={o.style} />{o.name}

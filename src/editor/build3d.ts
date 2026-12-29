@@ -5,6 +5,7 @@ import { inFace, inside, lerp, onBody, SLAB, project as onto, roomFaces, unit, w
 import { AREAS, itemDef, partsOf, type Part } from '../model/catalog';
 import { cobogoGrid, COBOGO_COLORS, COBOGOS, type XY } from '../model/cobogo';
 import { openness, styleOf, type Style } from '../model/openings';
+import { TIJOLO } from '../model/roofParts';
 import { fitsKind, fitsRoof, footprint, panelGrid, ROOF_EXTRAS, roofAt, roofFaces, onFace, type Face3, type P3 } from '../model/roof';
 import { areaOf, cross, grow, minus, pts, roofArea, within, type MultiPolygon } from '../model/roofArea';
 import { scatter, shrink, spans } from '../model/soffit';
@@ -631,7 +632,15 @@ export function roofPiece(e: RoofExtra, at: Spot, surface: P3[][], m: { wall: TH
   // Peças em pé descem um pouco para não sobrar vão embaixo delas.
   const down = (Math.max(e.w, e.d) * at.slope) / 2 + 12;
   k.userData.extra = e.id;
-  if (e.kind === 'claraboia' || e.kind === 'cupula' || e.kind === 'janela') {
+  const def = ROOF_EXTRAS[e.kind];
+  if (def.build) {
+    for (const p of def.build(e.w, e.d, e.h)) {
+      // O que apoia na telha desce para não sobrar vão embaixo.
+      const foot = !def.lies && p.z === 0 && !p.tilt ? down : 0;
+      const n = part(def.lies ? on : up, GEO[p.s], mat(p.c, p.c === GLASS ? 'vidro' : p.c === TIJOLO ? 't:tijolo' : 'liso'), p.x, p.z - foot, p.y, p.w, p.h + foot, p.d);
+      n.rotation.set(((p.tilt ?? 0) * Math.PI) / 180, (-(p.r ?? 0) * Math.PI) / 180, 0, 'YXZ');
+    }
+  } else if (e.kind === 'claraboia' || e.kind === 'cupula' || e.kind === 'janela') {
     const curb = e.kind === 'janela' ? 8 : 12;
     for (const i of [-1, 1]) { part(on, BOX, frame, (i * (e.w + 6)) / 2, -8, 0, 6, 8 + curb, e.d + 12); part(on, BOX, frame, 0, -8, (i * (e.d + 6)) / 2, e.w, 8 + curb, 6); }
     if (e.kind === 'cupula') part(on, DOME, mat('#d9ecf3', 'vidro'), 0, curb - 2, 0, e.w + 4, e.h, e.d + 4);

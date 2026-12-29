@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideOnRoof, facing, fitsRoof, footprint, overlapsRoof, placeOnRoof, ROOF_EXTRAS, ROOF_KINDS, roofAt, roofTop, settleRoof, skyHoles } from './roof';
+import { besideOnRoof, facing, fitsKind, fitsRoof, footprint, overlapsRoof, placeOnRoof, ROOF_EXTRAS, ROOF_KINDS, roofAt, roofTop, settleRoof, skyHoles } from './roof';
 import { addFloor, addRoofExtra, closeRoof, closeSelected, duplicateSelected, editRoof, editRoofExtra, openProject, openRoof, removeSelected, rotateSelected, showFloor, undo, useEditor } from '../store';
 import { newFloor, sampleHouse } from './templates';
 import { quantities } from './report';
@@ -40,7 +40,25 @@ describe('peças no telhado', () => {
   it('só claraboias e janelas abrem o teto', () => {
     const f = house({ kind: 'plana' }), c = mid(f);
     f.roof!.extras = ROOF_KINDS.map((k) => make(k, c.x, c.y));
-    expect(skyHoles(f)).toHaveLength(3);
+    expect(skyHoles(f)).toHaveLength(ROOF_KINDS.filter((k) => ROOF_EXTRAS[k].hole).length);
+  });
+  it('tem 30 peças ou mais além das dez primeiras, em qualquer telhado e na laje', () => {
+    const roof = house({ kind: 'duas' }).roof!, flat = house({ kind: 'plana' }).roof!;
+    for (const r of [roof, flat]) expect(ROOF_KINDS.filter((k) => fitsKind(r, k)).length).toBeGreaterThanOrEqual(40);
+    expect(fitsKind(roof, 'pergolado')).toBe(false);
+    const names = ROOF_KINDS.map((k) => ROOF_EXTRAS[k].name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+  it('desenha cada peça nova dentro da medida, no tamanho normal e em outros', () => {
+    const bad: string[] = [];
+    for (const kind of ROOF_KINDS) for (const k of [1, 0.6, 1.7]) {
+      const def = ROOF_EXTRAS[kind], [w, d, h] = (['w', 'd', 'h'] as const).map((a) => def[a] * (def.size.includes(a) ? k : 1));
+      for (const p of def.build?.(w, d, h) ?? []) {
+        if (![p.x, p.y, p.z, p.w, p.d, p.h].every(Number.isFinite) || p.w <= 0 || p.d <= 0 || p.h <= 0) bad.push(`${kind} ×${k} sem tamanho ${JSON.stringify(p)}`);
+        else if (k === 1 && (Math.abs(p.x) > w * 0.8 + 20 || Math.abs(p.y) > d * 0.8 + 25 || p.z + p.h > h * 1.15 + 15)) bad.push(`${kind} fora ${JSON.stringify(p)}`);
+      }
+    }
+    expect(bad).toEqual([]);
   });
   it('mudar o telhado traz as peças de volta para dentro', () => {
     const f = house({ kind: 'plana' }), c = mid(f);

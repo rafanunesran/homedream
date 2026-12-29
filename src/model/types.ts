@@ -1,4 +1,5 @@
 /** Todas as medidas do modelo são em centímetros; ângulos em graus. */
+import type { RoofPartKind } from './roofParts';
 export interface Pt { x: number; y: number }
 
 /** Campos opcionais: projetos antigos não os têm e continuam valendo. */
@@ -140,7 +141,7 @@ export interface Area { id: string; pts: Pt[]; kind: AreaKind; name: string; h: 
   setback?: number }
 
 export type RoofKind = 'plana' | 'uma' | 'duas' | 'quatro' | 'mansarda';
-export type RoofExtraKind = 'claraboia' | 'cupula' | 'janela' | 'solar' | 'aquecedor' | 'exaustor' | 'chamine' | 'caixa' | 'antena' | 'lucarna';
+export type RoofExtraKind = 'claraboia' | 'cupula' | 'janela' | 'solar' | 'aquecedor' | 'exaustor' | 'chamine' | 'caixa' | 'antena' | 'lucarna' | RoofPartKind;
 /** Peça sobre o telhado. x/y é o ponto na planta; `d` corre pela inclinação, `h` é a altura e `rot` gira sobre a água, em graus. */
 export interface RoofExtra { id: string; kind: RoofExtraKind; x: number; y: number; w: number; d: number; h: number; rot?: number }
 export interface Roof { kind: RoofKind; pitch: number; over: number; color: string; turn: boolean; extras?: RoofExtra[]; /** Platibanda: mureta em volta do telhado. */ parapet?: number }

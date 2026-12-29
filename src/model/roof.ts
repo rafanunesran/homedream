@@ -1,4 +1,5 @@
 /** Telhado sobre o contorno dos cômodos cobertos. */
+import { ROOF_PARTS, type RoofDef } from './roofParts';
 import type { Floor, Pt, Roof, RoofExtra, RoofExtraKind } from './types';
 import { inside } from './geometry';
 import { blocks, cross, grow, minus, openings, pts, roofArea, turnPt, within, areaOf, type MultiPolygon, type Rect } from './roofArea';
@@ -206,20 +207,20 @@ export function roofAt(top: Face3[], x: number, y: number) {
   return best;
 }
 
-/** `lies` deita sobre uma água só e precisa caber nela; `hole` abre o telhado e o teto do cômodo; `size` são as medidas que a pessoa muda. */
-interface RoofDef { name: string; the: string; w: number; d: number; h: number; lies?: boolean; hole?: boolean; size: ('w' | 'd' | 'h')[]; tags: string }
 export const ROOF_EXTRAS: Record<RoofExtraKind, RoofDef> = {
-  claraboia: { name: 'Claraboia', the: 'a claraboia', w: 120, d: 120, h: 12, lies: true, hole: true, size: ['w', 'd'], tags: 'clara boia vidro luz natural zenital' },
-  solar: { name: 'Placas solares', the: 'as placas solares', w: 330, d: 170, h: 12, lies: true, size: [], tags: 'painel paineis placa solar fotovoltaica energia' },
-  aquecedor: { name: 'Aquecedor solar', the: 'o aquecedor solar', w: 200, d: 220, h: 50, lies: true, size: ['w', 'd'], tags: 'boiler agua quente placa solar' },
-  cupula: { name: 'Claraboia em cúpula', the: 'a claraboia em cúpula', w: 100, d: 100, h: 35, lies: true, hole: true, size: ['w', 'd', 'h'], tags: 'clara boia domo acrilico luz natural redonda' },
-  janela: { name: 'Janela de telhado', the: 'a janela de telhado', w: 80, d: 120, h: 10, lies: true, hole: true, size: ['w', 'd'], tags: 'sotao luz' },
-  exaustor: { name: 'Exaustor eólico', the: 'o exaustor', w: 60, d: 60, h: 65, size: ['w', 'h'], tags: 'ventilacao vento ar quente' },
-  chamine: { name: 'Chaminé', the: 'a chaminé', w: 70, d: 50, h: 110, size: ['w', 'd', 'h'], tags: 'lareira churrasqueira fumaca' },
-  caixa: { name: "Caixa d'água", the: "a caixa d'água", w: 150, d: 150, h: 110, size: ['w', 'h'], tags: 'agua reservatorio' },
-  antena: { name: 'Antena parabólica', the: 'a antena', w: 80, d: 80, h: 120, size: ['w', 'h'], tags: 'tv satelite internet' },
-  lucarna: { name: 'Lucarna', the: 'a lucarna', w: 160, d: 120, h: 130, size: ['w', 'd', 'h'], tags: 'janela sotao agua furtada' },
+  claraboia: { name: 'Claraboia', the: 'a claraboia', set: 'Luz', w: 120, d: 120, h: 12, lies: true, hole: true, size: ['w', 'd'], tags: 'clara boia vidro luz natural zenital' },
+  solar: { name: 'Placas solares', the: 'as placas solares', set: 'Energia', w: 330, d: 170, h: 12, lies: true, size: [], tags: 'painel paineis placa solar fotovoltaica energia' },
+  aquecedor: { name: 'Aquecedor solar', the: 'o aquecedor solar', set: 'Energia', w: 200, d: 220, h: 50, lies: true, size: ['w', 'd'], tags: 'boiler agua quente placa solar' },
+  cupula: { name: 'Claraboia em cúpula', the: 'a claraboia em cúpula', set: 'Luz', w: 100, d: 100, h: 35, lies: true, hole: true, size: ['w', 'd', 'h'], tags: 'clara boia domo acrilico luz natural redonda' },
+  janela: { name: 'Janela de telhado', the: 'a janela de telhado', set: 'Luz', w: 80, d: 120, h: 10, lies: true, hole: true, size: ['w', 'd'], tags: 'sotao luz' },
+  exaustor: { name: 'Exaustor eólico', the: 'o exaustor', set: 'Ar e fumaça', w: 60, d: 60, h: 65, size: ['w', 'h'], tags: 'ventilacao vento ar quente' },
+  chamine: { name: 'Chaminé', the: 'a chaminé', set: 'Ar e fumaça', w: 70, d: 50, h: 110, size: ['w', 'd', 'h'], tags: 'lareira churrasqueira fumaca' },
+  caixa: { name: "Caixa d'água", the: "a caixa d'água", set: 'Água', w: 150, d: 150, h: 110, size: ['w', 'h'], tags: 'agua reservatorio' },
+  antena: { name: 'Antena parabólica', the: 'a antena', set: 'Antenas', w: 80, d: 80, h: 120, size: ['w', 'h'], tags: 'tv satelite internet' },
+  lucarna: { name: 'Lucarna', the: 'a lucarna', set: 'Luz', w: 160, d: 120, h: 130, size: ['w', 'd', 'h'], tags: 'janela sotao agua furtada' },
+  ...ROOF_PARTS,
 };
+export const ROOF_SETS = [...new Set(Object.values(ROOF_EXTRAS).map((k) => k.set))];
 export const ROOF_KINDS = Object.keys(ROOF_EXTRAS) as RoofExtraKind[];
 /** Medida de uma placa solar comum, em cm. */
 export const PANEL = { w: 110, d: 170 };
@@ -231,8 +232,11 @@ export const roofTop = (floor: Floor, roof = floor.roof): Face3[] => {
   const { top } = roofFaces(floor, roof);
   return roof.kind === 'plana' ? top.filter((f) => f.every((p) => p[1] === 14)) : top;
 };
-/** A lucarna precisa de inclinação para existir. */
-export const fitsKind = (roof: Roof, kind: RoofExtraKind) => roof.kind !== 'plana' || kind !== 'lucarna';
+/** A lucarna precisa de inclinação para existir, e as peças de terraço precisam da laje. */
+export const fitsKind = (roof: Roof, kind: RoofExtraKind) => (roof.kind === 'plana' ? kind !== 'lucarna' : !ROOF_EXTRAS[kind].flat);
+/** Nome no catálogo, com o aviso de onde a peça vai. */
+export const roofLabel = (kind: RoofExtraKind) => ROOF_EXTRAS[kind].name + (ROOF_EXTRAS[kind].flat ? ' (só na laje)' : '');
+export const wrongRoof = (kind: RoofExtraKind) => (ROOF_EXTRAS[kind].flat ? `Para colocar ${ROOF_EXTRAS[kind].the}, o telhado precisa ser do tipo Laje. Mude em Tipo.` : `Para colocar ${ROOF_EXTRAS[kind].the}, o telhado precisa ter inclinação. Mude em Tipo.`);
 
 type Spot = NonNullable<ReturnType<typeof roofAt>>;
 /** Cantos da peça deitada na água, com folga `more` em volta. */
