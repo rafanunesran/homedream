@@ -1,6 +1,6 @@
 /** Simulação estrutural: roda a conta, mostra o mapa das lajes e a lista do que preocupa. */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { CircleAlert, Hammer, Info, MapPin, TriangleAlert, Undo2 } from 'lucide-react';
+import { CircleAlert, Hammer, Info, MapPin, MoveHorizontal, TriangleAlert, Undo2 } from 'lucide-react';
 import type { Floor, Project, StructOpts } from '../model/types';
 import { roomFaces, wallShape } from '../model/geometry';
 import { corners } from '../model/arrange';
@@ -8,6 +8,8 @@ import { canFix, reinforce, type Change, type Reinforced } from '../model/reinfo
 import { simulate, STRUCT, type Level, type StructIssue, type StructResult } from '../model/structure';
 import { SINK_MAX, sinkColor, sinkRgb, useColor } from '../editor/heat';
 import { editProject, editQuiet, undo, useEditor } from '../store';
+import { applySizes, type Sized } from '../model/sizing';
+import { Parts } from './Parts';
 import { Dialog, Fold, Segment, Slider } from './fields';
 import { goTo } from './Extras';
 import { Guard3D } from './Open3D';
@@ -84,16 +86,17 @@ function Proposal({ fix, floorId, setFloorId }: { fix: Reinforced; floorId: stri
   </>;
 }
 
-export function Structure({ onClose }: { onClose: () => void }) {
+export function Structure({ start, onClose }: { /** Abre direto nas peças: "partes" ou "peca:<id>". */ start?: string; onClose: () => void }) {
   const p = useEditor((s) => s.project!), opts: StructOpts = { ...STRUCT, ...p.struct }, key = `${opts.slab}|${opts.bearing}|${opts.cover}`;
   const set = (v: Partial<StructOpts>) => editQuiet((d) => { d.struct = { ...d.struct, ...v }; });
   const [result, setResult] = useState<StructResult | null>(null), [job, setJob] = useState({ name: 'Preparando', at: 0 }), [busy, setBusy] = useState(true), [failed, setFailed] = useState(false);
   const [floorId, setFloorId] = useState(useEditor.getState().floorId), [picked, setPicked] = useState<number | null>(null);
   const [fix, setFix] = useState<Reinforced | 'indo' | null>(null), [fixError, setFixError] = useState(false), [applied, setApplied] = useState<Project['floors'] | null>(null), run = useRef(0);
+  const [parts, setParts] = useState(!!start), [sized, setSized] = useState<Sized | null>(null), [done, setDone] = useState('');
   const drawn = p.floors.some((f) => f.walls.length);
 
   useEffect(() => {
-    if (!drawn) return;
+    if (!drawn || parts) return;
     let live = true;
     setBusy(true); setFailed(false);
     // Espera a pessoa soltar o controle e deixa a tela respirar entre um andar e outro.
@@ -102,7 +105,7 @@ export function Structure({ onClose }: { onClose: () => void }) {
       simulate(p, opts, step).then((r) => { if (!live) return; setResult(r); setBusy(false); setPicked(null); }, () => { if (live) { setFailed(true); setBusy(false); } });
     }, result ? 350 : 30);
     return () => { live = false; clearTimeout(timer); };
-  }, [key, p.floors]);
+  }, [key, p.floors, parts]);
 
   // Mudou a planta ou os ajustes: a proposta deixa de valer. Fechar a janela também interrompe a conta.
   useEffect(() => () => { run.current++; setFix(null); }, [key, p.floors]);
@@ -118,8 +121,12 @@ export function Structure({ onClose }: { onClose: () => void }) {
   const apply = () => {
     const { project } = fix as Reinforced;
     editProject((d) => { for (const f of d.floors) f.items = project.floors.find((k) => k.id === f.id)!.items; });
-    setApplied(useEditor.getState().project!.floors); top();
+    setApplied(useEditor.getState().project!.floors); setDone('Vigas e pilares aplicados na planta.'); top();
   };
+  const grow = sized?.parts.filter((k) => k.need).length ?? 0;
+  const thicken = () => { editProject((d) => applySizes(d, sized!)); setApplied(useEditor.getState().project!.floors); setDone('Medidas novas aplicadas na planta.'); top(); };
+  const turn = (on: boolean) => { setParts(on); setSized(null); setApplied(null); top(); };
+  const doneNote = applied === p.floors && <div className="simdone" role="status"><p>{done}</p><button className="btn" onClick={() => { undo(); setApplied(null); }}><Undo2 size={17} />Desfazer</button></div>;
 
   const list = result?.issues ?? [], can = !busy && !failed && list.some(canFix);
   const pick = (n: number) => {
@@ -130,12 +137,13 @@ export function Structure({ onClose }: { onClose: () => void }) {
   };
   const see = (i: StructIssue) => { useEditor.setState({ floorId: i.selFloor ?? i.floorId }); goTo(i.sel, i.at); };
 
-  return <Dialog title={fix ? 'Corrigir com vigas e pilares' : 'Simulação estrutural'} big onClose={onClose}><div className="sim">
-    {!drawn ? <p>A planta ainda está vazia. Desenhe os cômodos e volte aqui.</p> : fix === 'indo' ? <div className="simwait" role="status"><p>{job.name}</p><progress max={1} value={job.at} /></div> : fix ? <Proposal fix={fix} floorId={floorId} setFloorId={setFloorId} /> : <>
-      {applied === p.floors && <div className="simdone" role="status"><p>Vigas e pilares aplicados na planta.</p><button className="btn" onClick={() => { undo(); setApplied(null); }}><Undo2 size={17} />Desfazer</button></div>}
+  return <Dialog title={parts ? 'Paredes, vigas e pilares' : fix ? 'Corrigir com vigas e pilares' : 'Simulação estrutural'} big onClose={onClose}><div className="sim">
+    {!drawn ? <p>A planta ainda está vazia. Desenhe os cômodos e volte aqui.</p> : parts ? <>{doneNote}<Parts start={start?.startsWith('peca:') ? start.slice(5) : undefined} floorId={floorId} setFloorId={setFloorId} onSized={setSized} /></> : fix === 'indo' ? <div className="simwait" role="status"><p>{job.name}</p><progress max={1} value={job.at} /></div> : fix ? <Proposal fix={fix} floorId={floorId} setFloorId={setFloorId} /> : <>
+      {doneNote}
       {fixError && <p className="note">Não consegui terminar a correção desta planta. Nada mudou.</p>}
       {failed ? <p className="note">Não consegui terminar a simulação desta planta.</p> : !result ? <div className="simwait" role="status"><p>{job.name}</p><progress max={1} value={job.at} /></div> : <>
         <p role="status" className="simsay"><b>{busy ? 'Refazendo a conta' : list.length ? `${list.length} ${list.length === 1 ? 'ponto encontrado' : 'pontos encontrados'}` : 'Nada passou do limite nos pontos simulados'}</b><span className="quiet">{busy ? job.name : `${list.length ? `${count(list)}. ` : 'Isso não quer dizer que a casa está aprovada. '}A casa pesa cerca de ${Math.round(result.tons)} toneladas, sem a fundação.`}</span></p>
+        <button className="btn" onClick={() => turn(true)}><MoveHorizontal size={17} />Definir a estrutura e as espessuras</button>
         <Look p={p} result={result} picked={picked} onPick={pick} floorId={floorId} setFloorId={setFloorId} />
         <p className="note">É uma estimativa para conversar com um engenheiro. Não substitui o cálculo estrutural e não garante que a casa é segura.</p>
         {list.length > 0 && <ul className="issues">{list.map((i) => { const I = ICON[i.level], on = i.n === picked; return <li key={i.key} id={`sim-${i.n}`} className={on ? 'on' : ''}>
@@ -146,10 +154,10 @@ export function Structure({ onClose }: { onClose: () => void }) {
         <Slider label="Espessura da laje" min={8} max={25} step={1} value={opts.slab} text={`${opts.slab} cm`} onChange={(slab) => set({ slab })} />
         <Segment label="Paredes que sustentam" value={opts.bearing} options={{ todas: 'Todas', marcadas: 'Só as marcadas como estruturais' }} onChange={(bearing) => set({ bearing })} />
         <Segment label="Em cima do último andar" value={opts.cover} options={{ laje: 'Laje', leve: 'Só telhado e forro' }} onChange={(cover) => set({ cover })} />
-        <p className="quiet wide">Conta o peso das lajes, paredes, telhado, piscinas, caixas d'água e das pessoas e móveis. Supõe laje maciça de concreto comum e bloco comum. Vidro, cobogó, meia parede e parede com menos de 9 cm não sustentam. Ficam de fora: solo, fundação, vento, ferragem e escadas.</p>
+        <p className="quiet wide">Conta o peso das lajes, paredes, telhado, piscinas, caixas d'água e das pessoas e móveis. Supõe laje maciça de concreto comum e bloco comum. Vidro, cobogó, meia parede e parede com menos de 9 cm não sustentam, a não ser que você marque a parede como estrutural. Ficam de fora: solo, fundação, vento, ferragem e escadas.</p>
       </Fold>
     </>}
-    <div className="row stick">{fix ? <><button className="btn" onClick={cancel}>{fix === 'indo' ? 'Cancelar' : 'Voltar'}</button>{fix !== 'indo' && fix.changes.length > 0 && <button className="btn main" onClick={apply}>Aplicar na planta</button>}</>
+    <div className="row stick">{parts && drawn ? <><button className={grow ? 'btn' : 'btn main'} onClick={() => turn(false)}>Simular</button>{grow > 0 && <button className="btn main" onClick={thicken}>{grow === 1 ? 'Engrossar a peça' : `Engrossar as ${grow} peças`}</button>}</> : fix ? <><button className="btn" onClick={cancel}>{fix === 'indo' ? 'Cancelar' : 'Voltar'}</button>{fix !== 'indo' && fix.changes.length > 0 && <button className="btn main" onClick={apply}>Aplicar na planta</button>}</>
       : <><button className={can ? 'btn' : 'btn main'} onClick={onClose}>Fechar</button>{can && <button className="btn main" onClick={correct}><Hammer size={17} />Corrigir com vigas e pilares</button>}</>}</div>
   </div></Dialog>;
 }

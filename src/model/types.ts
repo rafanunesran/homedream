@@ -18,7 +18,7 @@ export interface Wall {
   arc?: string;
   /** Reforma: a demolir some do 3D; a nova aparece hachurada na planta. */
   state?: 'demolir' | 'nova';
-  /** Sustenta a casa: a planta marca e o app avisa antes de tirar. */
+  /** Sustenta a casa: a planta marca e o app avisa antes de tirar. `false` é só vedação; sem valor, vale a escolha da simulação. */
   bearing?: boolean;
 }
 
@@ -79,6 +79,8 @@ export interface Item {
   label?: string;
   hidden?: boolean;
   locked?: boolean;
+  /** Viga ou pilar: `false` é só enfeite e não sustenta. */
+  bearing?: boolean;
   group?: string;
   /** Luminária apagada. */
   off?: boolean;
