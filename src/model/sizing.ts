@@ -7,7 +7,8 @@ import { BEAMS, growBeam, growPillar, PILLARS } from './beams';
 import { nameOf } from './catalog';
 import { inFace, lerp, roomFaces, syncRooms } from './geometry';
 import { ends, roomFor } from './reinforce';
-import { hopeful, MIN_WALL, reaches, simulate, strong, tonText, wallName, wallUse, type StructResult } from './structure';
+import { embedded, mostColumns, setColumns } from './columns';
+import { hopeful, reaches, simulate, strong, tonText, tooThin, wallName, wallUse, type Level, type StructResult } from './structure';
 
 /** Maior espessura que ainda vale a pena; daí em diante o caminho é pilar e viga. */
 export const MAX_WALL = 40;
@@ -21,6 +22,8 @@ export interface Part {
   tag?: string;
   /** Aguenta o peso, mas está fina para a altura. */
   slim?: boolean;
+  /** Colunas que a parede já tem, e quantas bastariam sem engrossar. */
+  has?: number; columns?: number;
   /** Por que engrossar não resolve. */
   fail?: string;
 }
@@ -32,11 +35,26 @@ export const itemSize = (i: Item) => BEAMS.includes(i.type) ? `${n1(i.d)} × ${n
 export const partType = (i: Item): PartType | null => (PILLARS.includes(i.type) ? 'pillar' : BEAMS.includes(i.type) ? 'beam' : null);
 
 /** Espessura que a parede precisa ter para o peso, ou nada se nem a maior resolve. */
-function wallNeed(w: Wall, f: Floor, load: number, floorAbove: boolean): number | null {
-  const min = Math.max(floorAbove ? MIN_WALL.floor : MIN_WALL.roof, f.height / MIN_WALL.slim), fits = (t: number) => t >= min && wallUse({ ...w, thickness: t }, f, load).use <= 1;
+function wallNeed(w: Wall, f: Floor, load: number, floorAbove: boolean, loads: (id: string) => number): number | null {
+  const fits = (t: number) => { const u = wallUse({ ...w, thickness: t }, f, load, loads); return u.use <= 1 && !tooThin(f, floorAbove, u); };
   if (load < 1 || fits(w.thickness)) return w.thickness;
   for (let t = Math.floor(w.thickness / 5) * 5 + 5; t <= MAX_WALL; t += 5) if (fits(t)) return t;
   return null;
+}
+
+const loadsOf = (l: Level) => (id: string) => Math.max(0, l.holds.find((h) => h.id === id)?.load ?? 0);
+/** Menor número de colunas que faz a parede aguentar com a espessura que tem. */
+function columnsNeed(p: Project, n: number, w: Wall, load: number, loads: (id: string) => number): number | undefined {
+  const f = p.floors[n], has = embedded(w, f).length;
+  if (w.arc) return undefined;
+  for (let k = has + 1; k <= mostColumns(w); k++) {
+    // Só o andar e o de cima contam para distribuir as colunas.
+    const q = { ...p, floors: p.floors.map((g, j) => (j === n ? { ...g, items: [...g.items] } : g)) }, got = setColumns(q, f.id, w.id, k);
+    if (got < k) return undefined;
+    const u = wallUse(w, q.floors[n], load, loads);
+    if (u.use <= 1 && !tooThin(q.floors[n], n < p.floors.length - 1, u)) return k;
+  }
+  return undefined;
 }
 
 export async function sizeParts(source: Project, opts: StructOpts, step: (name: string, done: number) => Promise<void> | void = () => undefined): Promise<Sized> {
@@ -49,14 +67,14 @@ export async function sizeParts(source: Project, opts: StructOpts, step: (name: 
     p.floors.forEach((f, n) => {
       for (const h of after.levels[n].holds) {
         if (h.type === 'wall') {
-          const w = f.walls.find((k) => k.id === h.id)!, t = wallNeed(w, f, h.load, n < p.floors.length - 1);
-          if (t === null) fails.set(w.id, `Nem com ${MAX_WALL} cm ela aguentaria. Ponha pilares e viga nela ou diminua as aberturas.`);
+          const w = f.walls.find((k) => k.id === h.id)!, t = wallNeed(w, f, h.load, n < p.floors.length - 1, loadsOf(after.levels[n]));
+          if (t === null) fails.set(w.id, `Nem com ${MAX_WALL} cm ela aguentaria. Ponha colunas nela ou diminua as aberturas.`);
           // Uma parede curva é feita de vários trechos, todos da mesma espessura.
           else if (t > w.thickness) { for (const k of f.walls) if (k === w || (w.arc && k.arc === w.arc)) k.thickness = Math.max(k.thickness, t); changed = true; }
           continue;
         }
         const i = f.items.find((k) => k.id === h.id)!, old = { w: i.w, d: i.d, h: i.h };
-        if (h.type === 'pillar') { if (!growPillar(i, f.height, h.load)) { Object.assign(i, old); fails.set(i.id, 'Engrossar não basta. Divida o peso com outro pilar.'); } }
+        if (h.type === 'pillar') { if (!growPillar(i, f.height, h.load + (h.share ?? 0))) { Object.assign(i, old); fails.set(i.id, 'Engrossar não basta. Divida o peso com outro pilar.'); } }
         else if (h.use > 1) {
           const [a, b] = ends(i), top = i.elev + i.h, g = growBeam(i, h.moment ?? 0, Math.max(i.h, roomFor(f, a, b)), 30);
           if (g) Object.assign(i, g, { elev: top - g.h }); else fails.set(i.id, 'Não cabe uma viga maior aqui. Ponha um pilar no meio ou use viga de aço.');
@@ -77,8 +95,8 @@ export async function sizeParts(source: Project, opts: StructOpts, step: (name: 
         if (w.bearing && !w.hidden && w.state !== 'demolir') parts.push({ ...base, load: 0, use: 0, after: 0, fail: w.glass ? 'Vidro não sustenta laje.' : w.cobogo ? 'Cobogó não sustenta laje.' : 'Ela não chega ao teto, então não sustenta a laje.' });
         continue;
       }
-      const to = g.walls.find((k) => k.id === w.id)!, fail = fails.get(w.id), grown = !fail && to.thickness > w.thickness;
-      parts.push({ ...base, load: wallUse(w, f, h.load).N, use: h.use, after: hold(w.id, after)?.use ?? h.use, ...(grown && { need: wallSize(to), tag: wallSize(to), slim: h.use <= 1 }), fail });
+      const to = g.walls.find((k) => k.id === w.id)!, fail = fails.get(w.id), grown = !fail && to.thickness > w.thickness, u = wallUse(w, f, h.load, loadsOf(before.levels[n]));
+      parts.push({ ...base, load: u.N, has: u.columns, columns: grown || fail ? columnsNeed(source, n, w, h.load, loadsOf(before.levels[n])) : undefined, use: h.use, after: hold(w.id, after)?.use ?? h.use, ...(grown && { need: wallSize(to), tag: wallSize(to), slim: h.use <= 1 }), fail });
     }
     for (const i of f.items) {
       const type = partType(i);
@@ -86,7 +104,7 @@ export async function sizeParts(source: Project, opts: StructOpts, step: (name: 
       const h = hold(i.id, before), room = rooms.find((r) => inFace(i, r.face))?.room.name, base = { floorId: f.id, id: i.id, type, name: `${nameOf(i)}${room ? ` em ${room}` : ''}`, at: { x: i.x, y: i.y }, now: itemSize(i) };
       if (!h) { parts.push({ ...base, load: 0, use: 0, after: 0, fail: type === 'beam' ? 'As pontas não chegam a uma parede estrutural nem a um pilar.' : hopeful(i) && reaches(i, f) ? 'Não há laje em cima deste pilar.' : 'Este pilar não vai do chão ao teto.' }); continue; }
       const to = g.items.find((k) => k.id === i.id)!, fail = fails.get(i.id), grown = !fail && itemSize(to) !== itemSize(i);
-      parts.push({ ...base, load: Math.max(0, h.load), use: h.use, after: hold(i.id, after)?.use ?? h.use, ...(grown && { need: itemSize(to), tag: itemSize(to), slim: h.use <= 1 }), fail });
+      parts.push({ ...base, load: Math.max(0, h.load) + (h.share ?? 0), use: h.use, after: hold(i.id, after)?.use ?? h.use, ...(grown && { need: itemSize(to), tag: itemSize(to), slim: h.use <= 1 }), fail });
     }
   });
   return { project: p, before, after, parts };
@@ -109,8 +127,8 @@ export function applySizes(p: Project, sized: Sized, ids?: string[]) {
 /** Uma frase com o resultado da peça. */
 export function partText(k: Part) {
   if (k.fail && !k.load) return k.fail;
-  const pct = Math.round(k.use * 100), holds = `Segura ${tonText(k.load)}`;
-  if (k.fail) return `${holds}, ${pct}% do que ela costuma aguentar. ${k.fail}`;
-  if (k.need) return k.slim ? `${holds} e aguenta o peso, mas é fina para uma peça estrutural. Precisa de ${k.need}.` : `${holds}, ${pct}% do que costuma aguentar com ${k.now}. Precisa de ${k.need}.`;
+  const pct = Math.round(k.use * 100), holds = `Segura ${tonText(k.load)}${k.has ? ` com ${k.has} coluna${k.has > 1 ? 's' : ''}` : ''}`, or = k.columns ? ` Outra saída, sem engrossar: ${k.columns} coluna${k.columns > 1 ? 's' : ''} de concreto dentro dela.` : '';
+  if (k.fail) return `${holds}, ${pct}% do que ela costuma aguentar. ${k.fail}${k.columns ? ` ${k.columns > 1 ? `Bastam ${k.columns} colunas` : 'Basta 1 coluna'} de concreto.` : ''}`;
+  if (k.need) return k.slim ? `${holds} e aguenta o peso, mas é fina para uma peça estrutural. Precisa de ${k.need}.${or}` : `${holds}, ${pct}% do que costuma aguentar com ${k.now}. Precisa de ${k.need}.${or}`;
   return k.load < 1 ? `Quase não recebe peso. ${k.now} bastam.` : `${holds}, ${pct}% do que costuma aguentar. ${k.now} bastam.`;
 }
