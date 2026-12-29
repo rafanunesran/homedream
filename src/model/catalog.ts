@@ -1,5 +1,5 @@
 import type { AreaKind, FloorMaterial, Item, LineKind, OpeningKind, WallMaterial } from './types';
-import { ball, bed, box, chair, counter, cyl, dining, doorsFront, drawers, legs, place, sofa, tilted, tubeX, tubeY, wheel, DARK, GLASS, LEAF, METAL, STONE, WHITE, WOOD, type CatalogItem, type Part } from './catalog/parts';
+import { ball, bed, bike, box, chair, counter, cyl, dining, doorsFront, drawers, legs, place, sofa, tilted, tubeY, wheel, DARK, GLASS, LEAF, METAL, STONE, WHITE, WOOD, type CatalogItem, type Part } from './catalog/parts';
 import { SALA } from './catalog/sala';
 import { QUARTO } from './catalog/quarto';
 import { COZINHA } from './catalog/cozinha';
@@ -20,6 +20,7 @@ import { ELETRICA2 } from './catalog/eletrica2';
 import { EXTERNO2 } from './catalog/externo2';
 import { ELETROS } from './catalog/eletros';
 import { buildModule, MODS } from './kitchen';
+import { GEARED, gearParts } from './gear';
 
 export type { CatalogItem, Part } from './catalog/parts';
 
@@ -157,7 +158,8 @@ export const CATALOG: CatalogItem[] = [
   { type: 'ventilador', name: 'Ventilador de teto', group: 'Elétrica', w: 110, d: 110, h: 35, elev: 232, color: WOOD, round: true, light: true, build: (w, _d, h) => [cyl(0, 0, 0, 20, 8, '#f7f2e2'), cyl(0, 0, 8, 22, 9, DARK), cyl(0, 0, 17, 3, h - 17, DARK), box(0, 0, 11, w, 13, 1.5), box(0, 0, 11, 13, w, 1.5)] },
 
   { type: 'carro', name: 'Carro', group: 'Externo', w: 180, d: 430, h: 148, color: '#8e2f35', build: (w, d, h) => [
-    ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => box(i * (w / 2 - 10), j * d * 0.31, 0, 20, 62, 62, '#1d1f21')),
+    ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([i, j]) => wheel(i * (w / 2 - 11), j * d * 0.31, 62, 18)),
+    ...[-1, 1].flatMap((k) => [box(k * w * 0.36, -d / 2 + 1, 58, w * 0.18, 3, 11, '#f7f2e2'), box(k * w * 0.38, d / 2 - 1, 58, w * 0.14, 3, 13, '#b3372f')]),
     box(0, 0, 26, w, d, h * 0.38), box(0, 15, 26 + h * 0.38, w * 0.86, d * 0.5, h * 0.36, '#2c3a45'), box(0, 15, h - 13, w * 0.8, d * 0.4, 6)] },
   { type: 'arvore', name: 'Árvore', group: 'Externo', w: 260, d: 260, h: 420, color: LEAF, round: true, build: (w, _d, h) => [cyl(0, 0, 0, 24, h * 0.5, '#7a5a3f'), ball(0, 0, h * 0.32, w, h * 0.6), ball(w * 0.12, -w * 0.1, h * 0.55, w * 0.7, h * 0.45, '#639757')] },
   { type: 'arbusto', name: 'Arbusto', group: 'Externo', w: 80, d: 80, h: 70, color: '#5b8b52', round: true, build: (w, _d, h) => [ball(0, 0, -h * 0.15, w, h * 1.15)] },
@@ -175,12 +177,15 @@ export const CATALOG: CatalogItem[] = [
   { type: 'balanco', name: 'Balanço infantil', group: 'Externo', w: 220, d: 140, h: 210, color: '#c98f3c', build: (w, d, h) => [...legs(w, d, h, 8, WOOD, 0), box(0, 0, h - 8, w, 8, 8, WOOD), ...[-1, 1].flatMap((k) => [box(k * w * 0.2, 0, 45, 40, 18, 3), box(k * w * 0.2 - 18, 0, 48, 1.5, 1.5, h - 54, METAL), box(k * w * 0.2 + 18, 0, 48, 1.5, 1.5, h - 54, METAL)])] },
   { type: 'poste', name: 'Poste de jardim', group: 'Externo', w: 25, d: 25, h: 220, color: '#f2e2b8', round: true, light: true, build: (w, _d, h) => [cyl(0, 0, 0, w, 4, DARK), cyl(0, 0, 4, 6, h - 30, DARK), ball(0, 0, h - 28, w, 28)] },
   { type: 'moto', name: 'Moto', group: 'Externo', w: 75, d: 200, h: 110, color: '#1f2224', build: (w, d, h) => [...[-1, 1].flatMap((k) => wheel(0, k * d * 0.35, 58, 13)), box(0, 0, 26, 26, d * 0.36, 26, METAL), tilted(box(0, -d * 0.29, 28, 9, 6, h - 34, METAL), 22), box(0, -d * 0.08, 54, 25, d * 0.28, 24), box(0, d * 0.16, 58, 24, d * 0.3, 11, DARK), box(0, d * 0.34, 62, 14, d * 0.16, 6), box(0, -d * 0.24, h - 9, w, 5, 5, METAL), ball(0, -d * 0.3, h - 28, 17, 17, '#f7f2e2'), tubeY(14, d * 0.2, 24, d * 0.4, 8, METAL)] },
-  { type: 'bicicleta', name: 'Bicicleta', group: 'Externo', w: 60, d: 170, h: 100, color: '#8e2f35', build: (w, d, h) => [...[-1, 1].flatMap((k) => [tubeX(0, k * d * 0.3, 0, 4, 66, '#1d1f21'), tubeX(0, k * d * 0.3, 5, 4.6, 56, '#dfe3e6')]), box(0, 0, 54, 4, d * 0.42, 4), tilted(box(0, -d * 0.02, 28, 4, 4, h - 44), -20), tilted(box(0, -d * 0.25, 30, 4, 4, h - 36), 12), tilted(box(0, -d * 0.1, 42, 4, d * 0.36, 4), -28), box(0, d * 0.16, 32, 4, d * 0.3, 4), tubeX(0, 0, 22, 16, 14, METAL), box(0, d * 0.1, h - 16, 13, 26, 6, DARK), tubeX(0, -d * 0.22, h - 5, w, 4, DARK)] },
+  { type: 'bicicleta', name: 'Bicicleta', group: 'Externo', w: 60, d: 170, h: 100, color: '#8e2f35', build: bike },
   { type: 'casinhaPet', name: 'Casinha de cachorro', group: 'Externo', w: 80, d: 90, h: 80, color: '#c9a77f', build: (w, d, h) => [box(0, 0, 0, w, d, h * 0.65), { ...box(0, 0, h * 0.65, w + 10, d + 10, h * 0.35, '#8e2f35'), s: 'cone' }, box(0, d / 2, 0, w * 0.4, 1.5, h * 0.45, DARK)] },
 
   ...SALA, ...QUARTO, ...COZINHA, ...BANHEIRO, ...SERVICO, ...DECORACAO, ...ESTRUTURA, ...ELETRICA, ...EXTERNO,
   ...ELETROS, ...SALA2, ...QUARTO2, ...COZINHA2, ...BANHEIRO2, ...SERVICO2, ...DECORACAO2, ...ESTRUTURA2, ...ELETRICA2, ...EXTERNO2,
 ];
+
+// Quem busca o acessório chega ao carro que o aceita.
+for (const c of CATALOG) if (GEARED.includes(c.type)) c.tags = `${c.tags ?? 'veículo garagem automóvel'} bagageiro rack suporte de bicicleta bike`;
 
 const byType = new Map(CATALOG.map((c) => [c.type, c]));
 /** Modelo 3D trazido pela pessoa: na planta é uma caixa; no 3D entra o arquivo. */
@@ -193,9 +198,10 @@ export const nameOf = (i: Pick<Item, 'type' | 'label' | 'mod'>) => i.label || (i
 /** Peças de um móvel já no tamanho dele. Usado na planta e no 3D. */
 /** Em medidas muito pequenas algumas peças ficam sem espaço e somem. */
 export const solid = (p: Part) => p.w > 0 && p.d > 0 && p.h > 0;
-export function partsOf(i: Pick<Item, 'type' | 'w' | 'd' | 'h' | 'flip' | 'mod'>): Part[] {
+export function partsOf(i: Pick<Item, 'type' | 'w' | 'd' | 'h' | 'flip' | 'mod' | 'gear' | 'asset'>): Part[] {
   const def = itemDef(i.type);
   let parts = i.mod ? buildModule(i.mod, i.w, i.d, i.h) : def.build(i.w, i.d, i.h).filter(solid);
+  if (i.gear) parts = [...parts, ...gearParts(i).filter(solid)];
   if (i.flip) parts = parts.map((p) => ({ ...p, x: -p.x, r: p.r && -p.r }));
   if (!def.round || i.w === i.d) return parts;
   const k = i.d / i.w;

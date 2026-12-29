@@ -58,6 +58,9 @@ export interface Mod {
   open?: number;
 }
 
+/** Acessórios de carro (ver model/gear). Nos suportes, o número é o de bicicletas: 0 é o suporte vazio. */
+export interface Gear { rack?: 'aberto' | 'malas' | 'bau'; roof?: number; rear?: number }
+
 export interface Item {
   id: string;
   type: string;
@@ -84,6 +87,7 @@ export interface Item {
   /** Modelo 3D guardado no aparelho (ver storage/blobs). */
   asset?: string;
   mod?: Mod;
+  gear?: Gear;
   /** Portas, gavetas e tampas abertas, pela ordem de model/moves. */
   open?: number[];
   /** Luz própria: cor e força (1 = normal). */
