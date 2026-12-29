@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, Columns2, Eye, Fullscreen, Menu, MousePointer2, Plus, Redo2, Shapes, Sofa, Square, Undo2 } from 'lucide-react';
+import { ArrowLeft, Columns2, Columns3, Eye, Fullscreen, Menu, MousePointer2, Plus, Redo2, Shapes, Sofa, Square, Undo2 } from 'lucide-react';
 import { Plan2D } from '../editor/Plan2D';
 import { setLook, useLook } from '../editor/look';
 import { AREAS, LINES } from '../model/catalog';
@@ -12,6 +12,7 @@ import {
 } from '../store';
 import { Catalog } from './Catalog';
 import { dailyVersion, Dialogs } from './Dialogs';
+import { show as showDialog, useDialog } from './dialog';
 import { FloorSwitch, NewFloorDialog } from './Floors';
 import { Guard3D, View3D } from './Open3D';
 import { Inspector } from './Inspector';
@@ -42,6 +43,7 @@ function useWide() {
 }
 
 export function Editor() {
+  const building = useDialog((d) => d.open === 'estrutura');
   const { view, tool, panel, selection, past, future, openingKind, openingStyle, cobogo, lineKind, areaKind, roofing, roofKind } = useEditor();
   const floor = useFloor();
   const name = useEditor((s) => s.project!.name);
@@ -118,6 +120,7 @@ export function Editor() {
         <button aria-pressed={tool === 'comodo'} onClick={() => { show('2d'); setTool('comodo'); }}><Square size={21} />Cômodo</button>
         <button aria-pressed={tool === 'parede'} onClick={() => { show('2d'); setTool('parede'); }}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 20V6h16" strokeWidth="4" /></svg>Parede</button>
         <button aria-pressed={panel === 'catalogo' || tool === 'abertura'} onClick={() => toggle('catalogo')}><Sofa size={21} />Itens</button>
+        <button aria-pressed={building} onClick={() => { useEditor.setState({ panel: null }); showDialog('estrutura', selection?.type === 'wall' ? `peca:${selection.id}` : 'partes'); }}><Columns3 size={21} />Estrutura</button>
         <button aria-pressed={panel === 'mais' || !['mover', 'comodo', 'parede', 'abertura'].includes(tool)} onClick={() => toggle('mais')}><Shapes size={21} />Mais</button>
       </nav>
       {newFloor && <NewFloorDialog onClose={() => setNewFloor(false)} />}

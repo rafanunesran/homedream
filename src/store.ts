@@ -2,12 +2,14 @@ import { create } from 'zustand';
 import { produce } from 'immer';
 import type { Area, AreaKind, Dim, Floor, Item, Label, Line, LineKind, Note, OpeningKind, Prefs, Project, Pt, Roof, RoofExtra, RoofExtraKind, Room, Selection, Wall, Opening } from './model/types';
 import { PREFS, ROOF, uid } from './model/types';
-import { addWall, lerp, project as onto, roomFaces, syncRooms } from './model/geometry';
+import { addWall, lerp, project as onto, roomFaces, syncRooms, unit } from './model/geometry';
 import { itemDef } from './model/catalog';
 import { turn } from './model/arrange';
 import { besideOnRoof, placeOnRoof, ROOF_EXTRAS, roofTop, settleRoof } from './model/roof';
 import { setUnits } from './ui/format';
 import { chosenWalls, editCopy, itemsInRoom, removeRoom, takeChosen } from './model/edit';
+import { facing, linkAligned, type LinkMode, linkWalls, syncLinks, unlink } from './model/links';
+import { flash } from './ui/dialog';
 import { newFloor, newItem } from './model/templates';
 import { asVariant } from './model/variants';
 import { isOpen, opened, toggled } from './model/moves';
@@ -96,33 +98,43 @@ if (typeof window !== 'undefined') {
 }
 
 /** Altera o projeto. Dentro de um gesto (arrastar), tudo vira um único passo de desfazer. */
-export function editProject(fn: (p: Project) => void) {
+export function editProject(fn: (p: Project) => void, after?: (next: Project, base: Project) => Project | null): boolean {
   const { project, gesture, past } = get();
-  if (!project) return;
-  const next = produce(project, (d) => { fn(d); });
-  if (next === project) return;
+  if (!project) return false;
+  const made = produce(project, (d) => { fn(d); });
+  if (made === project) return true;
+  const next = after ? after(made, gesture ?? project) : made;
+  if (!next) return false;
   const stamped = { ...next, updatedAt: Date.now() };
-  if (gesture) { set({ project: stamped }); return; }
+  if (gesture) { set({ project: stamped }); return true; }
   // Digitar um nome ou correr um controle dispara dezenas de mudanças seguidas: valem um passo só.
   const now = Date.now(), again = field && burst && burst.field === field && now - burst.at < 1500 && past.at(-1) === burst.base;
   const base = again ? burst!.base : project;
   burst = field ? { field, base, at: now } : null;
   set(again ? { project: stamped, future: [] } : { project: stamped, past: [...past, base].slice(-LIMIT), future: [] });
+  return true;
 }
 
-export function editFloor(fn: (f: Floor) => void, walls = false) {
+let warned = 0;
+/** Edita o andar atual e leva a mudança para as paredes ligadas dos outros. Falso quando lá não há espaço, e aí nada muda. */
+export function editFloor(fn: (f: Floor) => void, walls = false, mode?: LinkMode): boolean {
   const id = currentFloor(get()).id;
-  editProject((p) => {
+  return editProject((p) => {
     const f = p.floors.find((k) => k.id === id)!;
     fn(f);
     if (walls) syncRooms(f);
+  }, (next, base) => {
+    const r = syncLinks(base, next, id, mode);
+    if ('project' in r) return r.project;
+    if (Date.now() - warned > 4000) { warned = Date.now(); flash(`A parede ligada em ${r.stuck} não tem espaço para acompanhar.`); }
+    return null;
   });
 }
 
 /** Refaz a edição a partir de `base`, o andar no começo do arraste. */
-export function editFrom(base: Floor, fn: (f: Floor) => void) {
+export function editFrom(base: Floor, fn: (f: Floor) => void): boolean {
   const { walls, openings, items, rooms } = editCopy(base, fn);
-  editFloor((f) => { Object.assign(f, { walls, openings, items, rooms }); });
+  return editFloor((f) => { Object.assign(f, { walls, openings, items, rooms }); });
 }
 
 export const beginGesture = () => { if (!get().gesture) set({ gesture: get().project }); };
@@ -244,6 +256,27 @@ export function editWalls(v: Partial<Wall>) {
   followWall();
 }
 
+/** Liga a parede escolhida à do andar vizinho. */
+export function linkChosen(to: 'baixo' | 'cima') {
+  const s = get().selection, p = get().project!, f = currentFloor(get()), now = s?.type === 'wall' && chosenWalls(f, s.id, s.pick);
+  if (!s || !now) return;
+  const r = linkWalls(p, f.id, (g) => takeChosen(g, s.id, s.pick), now, to);
+  if ('why' in r) { flash(r.why === 'longe' ? `Não achei uma parede na mesma direção a menos de 1 m no andar de ${to}.` : 'A parede de cima não tem espaço para chegar até a de baixo.'); return; }
+  editProject((d) => { d.floors = r.project.floors; });
+  // Se a parede escolhida andou, a escolha vai junto.
+  if (to === 'baixo' && s.pick) { const hit = facing(now, p.floors[p.floors.indexOf(f) - 1])!, d = unit(now.a, now.b); followWall({ x: -d.y * hit.off, y: d.x * hit.off }); } else followWall();
+  flash(r.moved > 0.5 ? `Paredes ligadas. A de cima andou ${Math.round(r.moved)} cm para ficar sobre a de baixo.` : 'Paredes ligadas.');
+}
+export function linkAll() {
+  let n = 0;
+  editProject((d) => { n = linkAligned(d); });
+  flash(n ? `${n} ${n === 1 ? 'parede ligada' : 'paredes ligadas'} com o andar de baixo.` : 'Nenhuma outra parede está exatamente em cima da de baixo.');
+}
+export function unlinkChosen() {
+  const s = get().selection, now = s?.type === 'wall' && chosenWalls(currentFloor(get()), s.id, s.pick);
+  if (now) editProject((d) => unlink(d, now.walls.flatMap((w) => (w.link ? [w.link] : []))));
+}
+
 /** Depois de dividir ou arrastar, a escolha passa para a parede que ficou no lugar do toque. */
 export function followWall(by: Pt = { x: 0, y: 0 }) {
   const s = get().selection;
@@ -309,7 +342,7 @@ export function copySelected() {
     const walls: Wall[] = [];
     poly.forEach((a, i) => {
       const b = poly[(i + 1) % poly.length], w = f.walls.find((k) => onto(lerp(a, b, 0.5), k.a, k.b).d < 1);
-      const { id: _i, a: _a, b: _b, arc: _r, ...look } = w ?? { id: '', a, b, thickness: 15 };
+      const { id: _i, a: _a, b: _b, arc: _r, link: _k, ...look } = w ?? { id: '', a, b, thickness: 15 } as Wall;
       // A cópia anda em volta do cômodo; se a parede ia no sentido contrário, os lados trocam.
       if (w && (w.b.x - w.a.x) * (b.x - a.x) + (w.b.y - w.a.y) * (b.y - a.y) < 0) {
         [look.colorA, look.colorB] = [look.colorB, look.colorA];

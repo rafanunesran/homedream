@@ -3,7 +3,7 @@ import { setLook } from '../editor/look';
 import type { AreaKind, LineKind } from '../model/types';
 import { AREAS, LINES } from '../model/catalog';
 import { ROOF_EXTRAS, ROOF_KINDS } from '../model/roof';
-import { openRoof, setTool, useEditor, type Panel, type Tool } from '../store';
+import { linkAll, openRoof, setTool, useEditor, type Panel, type Tool } from '../store';
 import { preset } from './Catalog';
 import { flash, show, type Open } from './dialog';
 
@@ -40,6 +40,7 @@ const ENTRIES: Entry[] = [
   ...(Object.keys(AREAS) as AreaKind[]).map((k) => tool(AREAS[k].name, 'area', 'area externa quintal terreno', { areaKind: k })),
   ...(Object.keys(LINES) as LineKind[]).map((k) => tool(LINES[k].name, 'linha', 'muro cerca linha', { lineKind: k })),
   open('Cozinha planejada', 'cozinha', 'armario modulo bancada'), open('Conferir planta', 'conferir', 'erros problemas acessibilidade'), open('Simulação estrutural', 'estrutura', 'estrutura laje viga pilar peso carga aguenta engenheiro balanco rachadura problemas'), open('Definir paredes, vigas e pilares estruturais', 'estrutura', 'espessura engrossar grossa sustenta estrutural vedacao viga pilar parede peso aguenta', 'partes'), open('Material das paredes', 'estrutura', 'bloco concreto estrutural tijolo baiano ceramico drywall steel frame wood frame taipa adobe ecologico alvenaria mpa fbk', 'partes'), open('Colunas dentro da parede', 'estrutura', 'coluna pilar reforcar parede estrutural resistencia', 'partes'), open('Corrigir com vigas e pilares', 'estrutura', 'corrigir viga pilar coluna reforco estrutura simulacao arrumar'), open('Lista e custos', 'custos', 'orcamento preco material quanto custa estimativa total valor'), open('Custo da obra', 'custos', 'construcao estimativa orcamento preco quanto custa construir reforma'), open('Custo da decoração', 'custos', 'moveis eletros estimativa orcamento preco quanto custa mobiliar'),
+  tip('Parede seguir a de baixo', 'Toque em uma parede e, nos ajustes, em Seguir a parede de baixo.', 'ligar parede andar cima juntas vincular'), { name: 'Ligar todas as paredes alinhadas entre andares', where: 'Andares', words: 'parede seguir baixo cima juntas vincular mover', run: linkAll },
   open('Lista de objetos', 'objetos', 'esconder travar achar'), open('Tarefas da obra', 'tarefas', 'cronograma prazo reforma'), open('Quadro de ideias', 'quadro', 'referencia inspiracao cores'),
   open('Link para compartilhar', 'link', 'enviar whatsapp mandar'), open('Versões', 'versoes', 'historico voltar antiga backup'), open('Relatório em PDF', 'relatorio', 'imprimir impressao'), open('Galeria de fotos', 'galeria', 'video imagens'), open('Conta', 'conta', 'entrar login nuvem google'), open('Privacidade e dados', 'privacidade', 'lgpd politica excluir conta apagar baixar meus dados'),
   at('Cômodo pronto', 'mais', 'Cômodo pronto', 'forma l t u redondo hexagono'), at('Mobiliar o andar', 'mais', 'Mobiliar e decorar', 'moveis automatico estilo decorar'), at('Meus conjuntos', 'mais', 'Meus conjuntos', 'guardar moveis'),

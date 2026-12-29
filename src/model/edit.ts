@@ -83,7 +83,7 @@ export function splitWall(floor: Floor, id: string) {
 }
 
 /** Separa, das paredes compridas, o trecho ab. Devolve as paredes que formam esse trecho. */
-function isolate(floor: Floor, a: Pt, b: Pt): Wall[] {
+export function isolate(floor: Floor, a: Pt, b: Pt): Wall[] {
   for (const w of along(floor, a, b)) splitAt(floor, w, [a, b]);
   return along(floor, a, b);
 }
@@ -334,9 +334,9 @@ export function moveRoom(floor: Floor, id: string, by: Pt): boolean {
   const inner = innerWalls(floor, face, true);
 
   const looks = sides.map((s) => {
-    const { colorA, colorB, height, heightB, hidden, glass, cobogo, made, fbk, bearing } = s.wall ?? ({} as Partial<Wall>);
+    const { colorA, colorB, height, heightB, hidden, glass, cobogo, made, fbk, bearing, link } = s.wall ?? ({} as Partial<Wall>);
     const turned = !!s.wall && dot(unit(s.wall.a, s.wall.b), unit(s.a, s.b)) < 0;
-    return { ...s, look: { hidden, glass, cobogo, made, fbk, bearing, ...(turned ? { colorA: colorB, colorB: colorA, height: heightB ?? height, heightB: heightB === undefined ? undefined : height } : { colorA, colorB, height, heightB }) } };
+    return { ...s, look: { hidden, glass, cobogo, made, fbk, bearing, link: s.shared ? undefined : link, ...(turned ? { colorA: colorB, colorB: colorA, height: heightB ?? height, heightB: heightB === undefined ? undefined : height } : { colorA, colorB, height, heightB }) } };
   });
   const doors: { o: Opening; at: Pt; dir: Pt }[] = [];
   for (const s of sides) {

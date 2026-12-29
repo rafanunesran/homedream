@@ -303,16 +303,21 @@ export function movePoints(floor: Floor, moves: { from: Pt; to: Pt }[]) {
 export function resizeWall(floor: Floor, id: string, length: number) {
   const w = floor.walls.find((k) => k.id === id);
   if (!w || length < 10) return;
-  const d = unit(w.a, w.b);
-  const delta = length - wallLen(w);
-  const pts: Pt[] = [w.b];
+  pushEnd(floor, id, 'b', length - wallLen(w));
+}
+
+/** Estica a parede pela ponta `e`, levando junto as transversais presas nela. */
+export function pushEnd(floor: Floor, id: string, e: 'a' | 'b', delta: number) {
+  const w = floor.walls.find((k) => k.id === id)!, back = e === 'b' ? w.a : w.b;
+  const d = unit(back, w[e]);
+  const pts: Pt[] = [w[e]];
   for (let i = 0; i < pts.length; i++) for (const o of floor.walls) {
     if (o.id === id || Math.abs(cross(unit(o.a, o.b), d)) < 0.1) continue;
     const near = same(o.a, pts[i]) || same(o.b, pts[i]) || onBody(pts[i], o);
     if (!near) continue;
     for (const p of [o.a, o.b]) if (!pts.some((q) => same(p, q))) pts.push(p);
   }
-  const group = pts.some((p) => same(p, w.a)) ? [w.b] : pts;
+  const group = pts.some((p) => same(p, back)) ? [w[e]] : pts;
   movePoints(floor, group.map((p) => ({ from: { ...p }, to: { x: p.x + d.x * delta, y: p.y + d.y * delta } })));
 }
 
