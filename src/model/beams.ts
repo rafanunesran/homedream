@@ -1,4 +1,5 @@
 /** Vigas e pilares da simulação estrutural: quais objetos contam e quanto cada um costuma aguentar. */
+import { itemDef } from './catalog';
 import type { Item } from './types';
 
 export const PILLARS = ['coluna', 'pilar', 'colunaGrega', 'pilarMetalico', 'pilarMadeira'];
@@ -25,4 +26,18 @@ export function pillarCap(i: Pick<Item, 'type' | 'w' | 'd'>, height: number) {
   const A = (i.w * i.d) / 1e4, slim = height / Math.min(i.w, i.d);
   // Metálico: conta só o aço das abas, perto de 10% da caixa.
   return (i.type === 'pilarMetalico' ? 12e3 : i.type === 'pilarMadeira' ? 5e3 : 7e3) * A * Math.max(0.15, 1 - (slim / 45) ** 2);
+}
+
+const STEP = 5;
+/** Aumenta o pilar até aguentar o peso, em passos de 5 cm. Diz se conseguiu. */
+export function growPillar(i: Item, height: number, load: number): boolean {
+  const round = itemDef(i.type).round;
+  if (i.type !== 'pilarMetalico' && i.type !== 'pilarMadeira') { i.w = Math.max(19, i.w); i.d = Math.max(19, i.d); }
+  for (let k = 0; k < 20 && load > 0.95 * pillarCap(i, height); k++) { if (i.w > i.d * 1.5 || round) i.d = Math.min(60, i.d + STEP); else i.w = Math.min(80, i.w + STEP); if (round) i.w = i.d; }
+  return load <= pillarCap(i, height);
+}
+/** Menor viga do mesmo tipo que aguenta o momento, com até `room` de altura e `wide` de largura. */
+export function growBeam(i: Item, moment: number, room: number, wide: number): { d: number; h: number } | null {
+  for (const d of [i.d, 20, 25, 30].filter((k, j) => k >= i.d && (!j || k <= wide))) for (let h = Math.ceil(i.h / STEP) * STEP; h <= room; h += STEP) if (beamUse({ ...i, d, h }, moment * 1.05) <= 0.95) return { d, h };
+  return null;
 }
