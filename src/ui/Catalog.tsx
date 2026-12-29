@@ -35,6 +35,7 @@ const CHIPS: Partial<Record<Tab, Record<string, string>>> = {
   Cozinha: { 'Armários': 'armario|gabinete|paneleiro|balcao', Bancadas: 'bancada|ilha|pia|cuba', Aparelhos: 'geladeira|forno|fogao|cooktop|micro|lava|coifa|adega', Mesas: 'mesa|cadeira|banqueta', 'Lava-louças': 'lava-louca|lava-copos', Cafeteiras: CAFE },
   Banheiro: { Cubas: 'cuba|lavatorio|pia|gabinete', Vasos: 'vaso|bide|mictorio', Banho: 'chuveiro|ducha|box|banheira', 'Acessórios': 'toalh|espelho|papel|barra' },
   'Decoração': { 'Lava-louças': 'lava-louca|lava-copos', Cafeteiras: CAFE, Plantas: 'planta|vaso|cacto|palmeira|jardim', Luzes: 'luminaria|lustre|pendente|abajur|arandela', Tapetes: 'tapete', Paredes: 'quadro|espelho|relogio' },
+  Pet: { 'Penicos e banheiros': 'penico|higienico|caixa de areia|dejetos', Bebedouros: 'bebedouro', Comedouros: 'comedouro|racao', 'Camas e casinhas': '^cama|^caminha|^casinha|^casa|^canil', Arranhadores: 'arranhador|prateleiras para gato', Brinquedos: 'tunel|roda|brinquedos|agility', 'Passeio e segurança': 'guias|transporte|portao|cercado|rampa|escadinha|banh(o|eira) ', 'Aves, peixes e outros': 'gaiola|viveiro|poleiro|aquario|terrario|coelho|passaros|galinheiro' },
   Estrutura: { Escadas: 'escada', Colunas: 'coluna|pilar|viga', 'Rampas e elevador': 'rampa|elevador' },
   Externo: { 'Piscina e água': 'piscina|fonte|spa|ofuro|lago', 'Móveis': 'mesa|cadeira|sofa|banco|rede|espreguicadeira', Plantas: 'arvore|arbusto|palmeira|canteiro|horta', 'Veículos': 'carro|moto|bicicleta|barco', Churrasco: 'churrasqueira|forno|fogueira' },
 };
