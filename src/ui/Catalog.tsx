@@ -34,7 +34,7 @@ const CHIPS: Partial<Record<Tab, Record<string, string>>> = {
   Sala: { Cristaleiras: 'cristaleira', Estantes: 'estante', Lareiras: 'lareira', 'Sofás': 'sofa', Poltronas: 'poltrona|puff|chaise', Mesas: 'mesa', 'TV e som': 'tv|som|home', Aparadores: 'aparador|buffet|bar' },
   Quarto: { Camas: 'cama|berco|beliche', 'Guarda-roupas': 'guarda-roupa|closet|arara', Mesas: 'mesa|escrivaninha|penteadeira', 'Cômodas': 'comoda|bau|sapateira' },
   Cozinha: { 'Armários': 'armario|gabinete|paneleiro|balcao', Bancadas: 'bancada|ilha|pia|cuba', Aparelhos: 'geladeira|forno|fogao|cooktop|micro|lava|coifa|adega', Mesas: 'mesa|cadeira|banqueta', 'Lava-louças': 'lava-louca|lava-copos', Cafeteiras: CAFE },
-  Banheiro: { Cubas: 'cuba|lavatorio|pia|gabinete', Vasos: 'vaso|bide|mictorio', Banho: 'chuveiro|ducha|box|banheira', 'Acessórios': 'toalh|espelho|papel|barra' },
+  Banheiro: { Cubas: 'cuba|lavatorio|pia|gabinete', Vasos: 'vaso|bide|mictorio', Banho: 'chuveiro|ducha|box|banheira', 'Secadores de toalha': '^secador de toalhas|^toalheiro termico', 'Acessórios': 'toalh|espelho|papel|barra|^secador' },
   'Decoração': { 'Lava-louças': 'lava-louca|lava-copos', Cafeteiras: CAFE, Plantas: 'planta|vaso|cacto|palmeira|jardim', Luzes: 'luminaria|lustre|pendente|abajur|arandela', Tapetes: 'tapete', Paredes: 'quadro|espelho|relogio' },
   Pet: { 'Penicos e banheiros': 'penico|higienico|caixa de areia|dejetos', Bebedouros: 'bebedouro', Comedouros: 'comedouro|racao', 'Camas e casinhas': '^cama|^caminha|^casinha|^casa|^canil', Arranhadores: 'arranhador|prateleiras para gato', Brinquedos: 'tunel|roda|brinquedos|agility', 'Passeio e segurança': 'guias|transporte|portao|cercado|rampa|escadinha|banh(o|eira) ', 'Aves, peixes e outros': 'gaiola|viveiro|poleiro|aquario|terrario|coelho|passaros|galinheiro' },
   Estrutura: { Escadas: 'escada', Colunas: 'coluna|pilar|viga', 'Rampas e elevador': 'rampa|elevador' },
@@ -118,7 +118,7 @@ export function Catalog() {
   // Muita gente escreve cobogó como "cogobó" ou "cogogó".
   const find = plain(q.trim()).replace(/\bco[bg]o[bg]o/g, 'cobogo');
   // Cada palavra da busca precisa aparecer; "de", "e" e plurais simples não atrapalham.
-  const words = find.split(/\s+/).filter((w, _, l) => w.length > 2 || l.length === 1).map((w) => (w.length > 4 ? w.replace(/s$/, '') : w));
+  const words = find.split(/\s+/).filter((w, _, l) => w.length > 2 || l.length === 1).map((w) => (w.length > 4 ? w.replace(/([rzl])es$/, '$1').replace(/s$/, '') : w));
   const has = (...t: (string | undefined)[]) => { const s = plain(t.join(' ')); return words.every((w) => s.includes(w)); };
   const filters = group === 'telhado' ? ROOF_SETS : Object.keys(CHIPS[group] ?? {});
   const only = !find && chip ? new RegExp(CHIPS[group]?.[chip] ?? '') : null;

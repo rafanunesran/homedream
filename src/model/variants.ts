@@ -13,6 +13,7 @@ export const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/
 /** Nome da família, começo do nome dos itens (sem acento) e, quando a palavra é ambígua, os ambientes em que vale. A primeira que servir ganha. */
 const FAMILIES: [string, RegExp, Group[]?][] = [
   // Nomes que começam como os de outra família vêm antes.
+  ['Secadores de toalha', /^(secador de toalhas|toalheiro termico)/],
   ['Luzes decorativas', /^(luz decorativa|letreiro neon|placa luminosa)/], ['Luzes de jardim', /^(tocha de jardim|luz de degrau|lanterna japonesa|varal de luzes)/],
   ['Penicos e tapetes higiênicos', /^(penico|tapete higienico|lixeira de dejetos)/], ['Caixas de areia', /^caixa de areia/, ['Serviço', 'Pet']], ['Bebedouros para pet', /^bebedouro/, ['Pet']], ['Comedouros', /^(comedouro|porta-racao)/],
   ['Camas para pet', /^(cama para pet|caminha de janela)/], ['Casinhas e canis', /^(casinha (de cachorro|para gato)|casa para coelho|canil|galinheiro)/], ['Arranhadores', /^(arranhador|prateleiras para gato)/], ['Brinquedos para pet', /^(tunel de brincar|roda de exercicio para gato|caixa de brinquedos do pet|salto de agility)/],
