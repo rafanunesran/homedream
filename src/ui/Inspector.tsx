@@ -9,6 +9,8 @@ import { COBOGOS, COBOGO_COLORS, cobogoGrid } from '../model/cobogo';
 import { canOpen, openingName, openness, STYLES as MODELS, styleKey, styleOf } from '../model/openings';
 import { CobogoIcon } from './CobogoIcon';
 import { FLOORS, ITEM_COLORS, itemDef, nameOf, OPENINGS, partsOf, WALL_COLORS, WALL_TEX } from '../model/catalog';
+import { openingAs } from '../model/variants';
+import { ItemVariants, OpeningVariants } from './Variants';
 import { SOFFITS } from '../model/soffit';
 import { saveSet } from './sets';
 import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, useEditor, useFloor } from '../store';
@@ -91,9 +93,7 @@ function OpeningFields({ op, floor }: { op: Opening; floor: Floor }) {
   const set = (v: Partial<Opening>) => editFloor((f) => { const o = f.openings.find((i) => i.id === op.id)!; Object.assign(o, v); clampOpening(o, f.walls.find((w) => w.id === o.wallId)!); });
   return <>
     <Select wide label="Tipo" value={op.style ? `m:${op.style}` : op.kind} options={OPENING_NAMES} onChange={(k) => {
-      const style = k.startsWith('m:') ? k.slice(2) : undefined, next = styleOf({ style }), def = next ?? OPENINGS[k as OpeningKind];
-      // Mantém a medida ao trocar entre modelos parecidos; de porta para janela vale a medida do novo.
-      set({ kind: next?.kind ?? (k as OpeningKind), style, color: undefined, open: undefined, ...(def.sill > 0 !== op.sill > 0 ? { sill: def.sill, height: def.height, width: def.width } : {}) });
+      set(openingAs(op, k as OpeningKind, k.startsWith('m:') ? k.slice(2) : undefined));
     }} />
     <NumField label="Largura" min={30} max={800} value={op.width} onChange={(v) => set({ width: v })} />
     <NumField label="Altura" min={20} max={floor.height} value={op.height} onChange={(v) => set({ height: v })} />
@@ -192,7 +192,7 @@ function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
     <NumField label="Altura do chão" min={0} max={400} value={item.elev} onChange={(elev) => set({ elev })} />
     {!item.asset && <Swatches label="Cor" colors={ITEM_COLORS} value={item.color} onChange={(color) => set({ color })} />}
     <div className="pair wide">
-      <button className="btn" onClick={() => useEditor.setState({ replacing: item.id, panel: 'catalogo' })}><RefreshCw size={17} />Trocar</button>
+      <button className="btn" onClick={() => useEditor.setState({ replacing: item.id, panel: 'catalogo' })}><RefreshCw size={17} />Trocar por outro item</button>
       <button className="btn" aria-pressed={!!item.locked} onClick={() => set({ locked: !item.locked || undefined })}>{item.locked ? <Lock size={17} /> : <LockOpen size={17} />}{item.locked ? 'Travado' : 'Travar'}</button>
       {def.light && <button className="btn" onClick={() => set({ off: !item.off || undefined })}>{item.off ? <LightbulbOff size={17} /> : <Lightbulb size={17} />}{item.off ? 'Apagada' : 'Acesa'}</button>}
     </div>
@@ -263,6 +263,8 @@ export function Inspector() {
           : <button className="btn icon" aria-label="Excluir" onClick={removeSelected}><Trash2 size={18} /></button>}
         <button className="btn icon" aria-label="Fechar ajustes" onClick={closeSelected}><X size={18} /></button>
       </div>
+      {item && <ItemVariants key={`v${item.id}`} item={item} />}
+      {op && <OpeningVariants key={`v${op.id}`} op={op} />}
       {how && <p className="quiet how">{how}</p>}
       <div className="fields" key={sel.id}>
         {wall && <WallFields wall={wall} floor={floor} />}
