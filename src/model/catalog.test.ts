@@ -18,6 +18,7 @@ import { DECORACAO2 } from './catalog/decoracao2';
 import { ESTRUTURA2 } from './catalog/estrutura2';
 import { ELETRICA2 } from './catalog/eletrica2';
 import { EXTERNO2 } from './catalog/externo2';
+import { LUZ } from './catalog/luz';
 import { PET } from './catalog/pet';
 import { CAFES, ELETROS, LAVA_LOUCAS } from './catalog/eletros';
 import { COBOGOS, cobogoGrid, cobogoPath } from './cobogo';
@@ -29,7 +30,7 @@ import { inFace, roomFaces, SLAB } from './geometry';
 import { roofFaces } from './roof';
 
 const NEW = { SALA, QUARTO, COZINHA, BANHEIRO, SERVICO, DECORACAO, ESTRUTURA, ELETRICA, EXTERNO,
-  SALA2, QUARTO2, COZINHA2, BANHEIRO2, SERVICO2, DECORACAO2, ESTRUTURA2, ELETRICA2, EXTERNO2, PET };
+  SALA2, QUARTO2, COZINHA2, BANHEIRO2, SERVICO2, DECORACAO2, ESTRUTURA2, ELETRICA2, EXTERNO2, PET, LUZ };
 
 describe('catálogo', () => {
   it('tem pelo menos 30 itens novos em cada ambiente', () => { for (const [k, l] of Object.entries(NEW)) expect(l.length, k).toBeGreaterThanOrEqual(30); });
@@ -49,6 +50,12 @@ describe('catálogo', () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+  it('junta as luzes de todos os ambientes numa aba, sem deixar nenhuma fora', () => {
+    const tab = CATALOG.filter((c) => c.group === 'Iluminação' || c.also === 'Iluminação').map((c) => c.name);
+    expect(tab).toEqual(expect.arrayContaining(['Luminária de piso', 'Abajur', 'Lustre clássico', 'Poste de jardim', 'Interruptor']));
+    expect(CATALOG.filter((c) => c.light && /lumin[aá]ria|abajur|pendente|lustre|arandela|plafon|spot|poste|led|\bluz(es)?\b/i.test(c.name) && !tab.includes(c.name) && !/cristaleira|criado/i.test(c.name)).map((c) => c.name)).toEqual([]);
+    for (const c of LUZ) expect(c.light, c.name).toBe(true);
   });
   it('tem as coleções pedidas', () => {
     const n = (r: RegExp) => CATALOG.filter((c) => r.test(c.name)).length;

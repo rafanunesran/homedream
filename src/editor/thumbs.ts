@@ -46,7 +46,12 @@ function draw(o: THREE.Object3D, from: THREE.Vector3) {
   const c = seen.getCenter(v), r = (Math.max(seen.max.x - seen.min.x, seen.max.y - seen.min.y) / 2) * 1.08 || 1;
   Object.assign(camera, { left: c.x - r, right: c.x + r, top: c.y + r, bottom: c.y - r, near: 0.1, far: 120 });
   camera.updateProjectionMatrix();
+  // Com o brilho cheio, a luminária vira uma mancha branca: aqui ela acende fraco, para mostrar a forma e a cor.
+  const lit = new Set<THREE.MeshStandardMaterial>();
+  o.traverse((k) => { if (k instanceof THREE.Mesh && k.material instanceof THREE.MeshStandardMaterial && k.material.emissiveIntensity > 1.5) lit.add(k.material); });
+  lit.forEach((m) => { m.emissiveIntensity = 0.22; });
   renderer.render(scene, camera);
+  lit.forEach((m) => { m.emissiveIntensity = 1.6; });
   scene.remove(o);
   if (renderer.getContext().isContextLost()) throw new Error('3D interrompido');
   return renderer.domElement.toDataURL('image/webp', 0.85);
@@ -78,7 +83,9 @@ export function ask(key: string, make: () => THREE.Object3D, from: THREE.Vector3
 
 export function askItem(type: string, tell: (url: string) => void) {
   const def = itemDef(type), flat = def.d < Math.max(def.w, def.h) * 0.16, low = def.h < Math.max(def.w, def.d) * 0.08;
-  const from = low ? new THREE.Vector3(0.35, 1.2, 0.8) : flat ? new THREE.Vector3(0.42, 0.22, 1) : new THREE.Vector3(0.62, 0.55, 1);
+  // Luz rente ao teto é vista de baixo.
+  const above = def.light && (def.elev ?? 0) > 230 && def.h < 30;
+  const from = above ? new THREE.Vector3(0.5, -0.75, 1) : low ? new THREE.Vector3(0.35, 1.2, 0.8) : flat ? new THREE.Vector3(0.42, 0.22, 1) : new THREE.Vector3(0.62, 0.55, 1);
   return ask(type, () => buildItem({ ...newItem(type, 0, 0), elev: 0 }, true), from.normalize(), tell);
 }
 

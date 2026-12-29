@@ -30,6 +30,7 @@ const CAFE = 'cafe|coador|prensa francesa|chaleira bico|garrafa termica|xicaras'
 const CHIPS: Partial<Record<Tab, Record<string, string>>> = {
   Portas: { 'De abrir': '^porta', 'De correr': 'correr|celeiro|embutida', Vidro: 'vidro', Garagem: 'garagem', 'Portões': 'portao', 'Vãos': 'vao|arco' },
   Janelas: { 'De correr': 'correr', 'De abrir': 'abrir|folhas|francesa', Venezianas: 'veneziana', Fixas: 'fixa|vitro|tijolo', Redondas: 'redonda|oval|arco' },
+  'Iluminação': { 'Pendentes e lustres': '^pendente|^lustre', 'De teto': '^plafon|^spot|^trilho|^perfil de led|^painel de led|^fita de led|^sanca|^ventilador', Abajures: '^abajur|^luminaria de (mesa|leitura)', 'De piso': '^luminaria (de (piso|arco)|tripe)', Arandelas: '^arandela|^lanterna de parede', Jardim: 'jardim|^poste|^balizador|^espeto|^refletor|^totem|^varal|^luz de degrau|^lanterna japonesa|de muro|em bola', Decorativas: '^luz decorativa|^letreiro|^placa|^vela|^lanterna com|^espelho|^nicho', 'Interruptores e sensores': '^interruptor|^dimmer|^minuteria|^sensor|^rele|^luz de emergencia' },
   Sala: { Cristaleiras: 'cristaleira', Estantes: 'estante', Lareiras: 'lareira', 'Sofás': 'sofa', Poltronas: 'poltrona|puff|chaise', Mesas: 'mesa', 'TV e som': 'tv|som|home', Aparadores: 'aparador|buffet|bar' },
   Quarto: { Camas: 'cama|berco|beliche', 'Guarda-roupas': 'guarda-roupa|closet|arara', Mesas: 'mesa|escrivaninha|penteadeira', 'Cômodas': 'comoda|bau|sapateira' },
   Cozinha: { 'Armários': 'armario|gabinete|paneleiro|balcao', Bancadas: 'bancada|ilha|pia|cuba', Aparelhos: 'geladeira|forno|fogao|cooktop|micro|lava|coifa|adega', Mesas: 'mesa|cadeira|banqueta', 'Lava-louças': 'lava-louca|lava-copos', Cafeteiras: CAFE },
@@ -130,6 +131,11 @@ export function Catalog() {
   const start = (v: Partial<ReturnType<typeof useEditor.getState>>) => useEditor.setState({ view: '2d', selection: null, panel: null, shopping: 'lugar', ...v });
   const list = group === 'favoritos' ? stars : group === 'recentes' ? loadList('recentes') : group === 'planta' ? [...new Set(floor.items.map((i) => i.type))] : null;
   const items = find ? CATALOG.filter((c) => has(c.name, c.group, c.tags)) : list ? list.flatMap((t) => CATALOG.find((c) => c.type === t) ?? []) : CATALOG.filter((c) => (c.group === group || c.also === group) && pass(c.name));
+  // Nestas abas os itens vêm de vários ambientes: seguem a ordem dos filtros.
+  if (!find && !chip && (group === 'Iluminação' || group === 'Pet')) {
+    const sets = Object.values(CHIPS[group]!).map((r) => new RegExp(r)), rank = new Map(items.map((c) => { const k = sets.findIndex((r) => r.test(plain(c.name))); return [c, k < 0 ? sets.length : k]; }));
+    items.sort((a, b) => rank.get(a)! - rank.get(b)!);
+  }
   const star = (t: string) => { const l = stars.includes(t) ? stars.filter((k) => k !== t) : [t, ...stars]; setStars(l); saveList('favoritos', l); };
 
   const own = async (f: File) => {
