@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { PAGES } from './src/legal/privacy';
 
 /**
  * Gera o sw.js com a lista de arquivos do build, para o app abrir sem internet.
@@ -30,4 +31,11 @@ self.addEventListener('fetch', (e) => {
   };
 }
 
-export default defineConfig({ plugins: [react(), offline()], build: { chunkSizeWarningLimit: 900 } });
+/** Páginas públicas de privacidade e de exclusão da conta, com o mesmo texto do app. */
+const legal = (): Plugin => ({
+  name: 'legal',
+  apply: 'build',
+  generateBundle() { for (const [fileName, source] of Object.entries(PAGES)) this.emitFile({ type: 'asset', fileName, source }); },
+});
+
+export default defineConfig({ plugins: [react(), offline(), legal()], build: { chunkSizeWarningLimit: 900 } });

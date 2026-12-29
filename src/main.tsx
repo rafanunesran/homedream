@@ -12,6 +12,7 @@ import { LoginForm } from './ui/Account';
 import { startBack } from './ui/back';
 import { Editor } from './ui/Editor';
 import { resume3D } from './ui/Open3D';
+import { PrivacyDialog } from './ui/Privacy';
 import { Projects, Thumb } from './ui/Projects';
 import { sampleHouse } from './model/templates';
 
@@ -39,6 +40,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorke
 const SAMPLE = sampleHouse('exemplo');
 function Welcome({ onDone }: { onDone: () => void }) {
   const problem = useAccount((s) => s.problem);
+  const [policy, setPolicy] = useState(false);
   return (
     <main className="welcome">
       <div className="hero"><Thumb project={SAMPLE} full /></div>
@@ -46,9 +48,10 @@ function Welcome({ onDone }: { onDone: () => void }) {
       <h1>Casa dos Sonhos</h1>
       <p>Desenhe a planta, coloque os móveis e ande pela casa em 3D.</p>
       {problem && <p className="note" role="status">{problem}</p>}
-      <LoginForm onDone={onDone} />
+      <LoginForm onDone={onDone} onPolicy={() => setPolicy(true)} />
       <button className="btn" onClick={onDone}>Usar sem conta</button>
       </div>
+      {policy && <PrivacyDialog start="politica" onClose={() => setPolicy(false)} />}
     </main>
   );
 }

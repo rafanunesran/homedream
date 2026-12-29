@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import type { Project } from '../model/types';
 import { useEditor } from '../store';
 import type { Account } from './cloud';
-import { listLocal, loadLocal, removeLocal, saveLocal, setFlag, flag, type Stored } from './local';
+import { dropProjectBlobs, wipeBlobs } from './blobs';
+import { dropFlag, listLocal, loadLocal, ownedBy, removeLocal, saveLocal, setFlag, flag, wipeLocal, type Stored } from './local';
 
 type Cloud = typeof import('./cloud');
 export type SyncStatus = 'local' | 'salvando' | 'nuvem' | 'offline' | 'erro';
@@ -40,9 +41,15 @@ function explain(e: unknown): Pick<AccountState, 'status' | 'problem'> {
   return { status: 'offline', problem: null };
 }
 
+/** Conta sendo excluída: nada mais pode subir. */
+let closing = false;
+let sending: Promise<unknown> = Promise.resolve();
 async function push(s: Stored, user: string) {
   const c = await cloud();
-  await c.pushProject(user, s.project);
+  if (closing) return;
+  const job = c.pushProject(user, s.project);
+  sending = Promise.allSettled([sending, job]);
+  await job;
   // Só limpa a marca se nada mudou enquanto enviava.
   const now = loadLocal(s.project.id);
   if (now) saveLocal({ ...now, owner: user, synced: true, dirty: now.project.updatedAt !== s.project.updatedAt });
@@ -51,6 +58,7 @@ async function push(s: Stored, user: string) {
 let running: Promise<void> | null = null;
 let again = false;
 export function syncAll(): Promise<void> {
+  if (closing) return Promise.resolve();
   if (running) { again = true; return running; }
   running = (async () => {
     const user = me();
@@ -107,6 +115,47 @@ export async function deleteProject(id: string) {
   if (s?.synced && user) await (await cloud()).deleteCloudProject(user, id);
   removeLocal(id);
   refresh();
+  await dropProjectBlobs(id).catch(() => undefined);
+}
+
+/** Tudo o que o app tem da pessoa, menos fotos do 3D, versões e modelos, que são baixados nas telas deles. */
+export async function myData() {
+  flushAutosave();
+  const conta = me() ? (await cloud()).accountData() : null;
+  if (conta) await syncAll();
+  return { app: 'casa-dos-sonhos', version: 1, baixadoEm: new Date().toISOString(), conta, projects: listLocal(me()).map((s) => s.project) };
+}
+
+/** Exclui a conta, os projetos dela na nuvem e as cópias neste aparelho. */
+export async function deleteAccount(password: string) {
+  const user = me();
+  if (!user) return;
+  if (!navigator.onLine) throw new Error('sem internet');
+  const c = await cloud();
+  await c.confirmIdentity(password);
+  flushAutosave();
+  closing = true;
+  clearTimeout(timer);
+  try {
+    await running;
+    await sending;
+    await c.eraseAccount();
+  } finally { closing = false; }
+  for (const s of ownedBy(user)) { removeLocal(s.project.id); await dropProjectBlobs(s.project.id).catch(() => undefined); }
+  dropFlag('conta');
+  refresh();
+  useAccount.setState({ problem: 'Conta excluída. Os projetos dela saíram da nuvem e deste aparelho.' });
+}
+
+/** Deixa o aparelho como se o app nunca tivesse sido aberto. A conta e a nuvem continuam. */
+export async function wipeDevice() {
+  flushAutosave();
+  clearTimeout(timer);
+  if (me()) await (await cloud()).logout();
+  useEditor.setState({ project: null });
+  wipeLocal();
+  try { sessionStorage.clear(); } catch { /* bloqueado */ }
+  await wipeBlobs().catch(() => undefined);
 }
 
 /** Grava já o que ainda espera a pausa da gravação automática. */

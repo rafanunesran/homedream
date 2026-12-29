@@ -27,6 +27,7 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
 .btn[aria-pressed=true] { background: var(--green-soft); border-color: var(--green); color: var(--green); }
 .link { border: 0; background: none; padding: 10px; color: var(--quiet); text-decoration: underline; text-underline-offset: 3px; }
+.link.start { justify-self: start; padding-left: 0; } .textlink { display: inline; border: 0; padding: 0; background: none; font: inherit; color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
 .note { padding: 10px 12px; border-radius: var(--r); background: #f6e7d6; border: 1px solid #dfb793; font-size: 14px; }
 .row { display: flex; gap: 8px; justify-content: flex-end; }
 input:not([type=color], [type=checkbox], [type=range]), select, textarea { width: 100%; min-height: 42px; padding: 0 10px; border: 1px solid #a3ad9f; border-radius: var(--r); background: var(--field); font-size: 16px; }
@@ -268,6 +269,8 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 }
 @media (max-height: 480px) and (min-width: 600px) { .tools button { min-height: 56px; } .welcome .say { padding: 20px 24px; } .panel { width: 300px; } }
 @media (max-width: 360px) { .bar { gap: 2px; } .bar .btn.icon { width: 34px; } .switch button { min-width: 36px; } .strip button { padding-inline: 5px; font-size: 11.5px; } }
+.policy { max-height: calc(100dvh - 210px); overflow: auto; overscroll-behavior: contain; display: grid; gap: 8px; align-content: start; user-select: text; -webkit-user-select: text; } .policy h3 { margin-top: 12px; font-size: 16px; } .policy ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.choices { display: grid; gap: 14px; } .choices > div { display: grid; gap: 4px; justify-items: start; }
 .dialog:has(.foot) > .fields { padding: 0; overflow: visible; }
 .costs li a { color: var(--green); }
 @media (max-width: 480px) { .foot { gap: 8px; } .foot .btn { flex: 1; padding: 0 8px; } }

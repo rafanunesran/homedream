@@ -19,3 +19,11 @@ export async function listBlobs<K extends 'fotos' | 'versoes'>(s: K, project: st
   const all = await run((await db()).transaction(s).objectStore(s).getAll() as IDBRequest<Stores[K][]>);
   return all.filter((v) => v.project === project).sort((a, b) => b.at - a.at);
 }
+/** Fotos e versões de um projeto que foi excluído. */
+export async function dropProjectBlobs(project: string) {
+  for (const s of ['fotos', 'versoes'] as const) for (const v of await listBlobs(s, project)) await dropBlob(s, v.id);
+}
+export async function wipeBlobs() {
+  const d = await db();
+  for (const s of ['fotos', 'versoes', 'modelos'] as const) await run(d.transaction(s, 'readwrite').objectStore(s).clear());
+}

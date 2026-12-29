@@ -12,8 +12,9 @@ import { deleteProject, saveProject, useAccount } from '../storage/sync';
 import type { Stored } from '../storage/local';
 import { openProject } from '../store';
 import { AccountDialog } from './Account';
+import { PrivacyDialog } from './Privacy';
 import { Check, Dialog, NumField, Segment } from './fields';
-import { parseProject } from './files';
+import { parseProjects } from './files';
 import { sqm } from './format';
 
 export function Thumb({ project, full }: { project: Project; full?: boolean }) {
@@ -111,7 +112,7 @@ function Card({ s }: { s: Stored }) {
 
 export function Projects() {
   const { projects, account, problem } = useAccount();
-  const [open, setOpen] = useState<'novo' | 'conta' | null>(null);
+  const [open, setOpen] = useState<'novo' | 'conta' | 'privacidade' | null>(null);
   const [note, setNote] = useState('');
   const [q, setQ] = useState('');
   const [folder, setFolder] = useState('');
@@ -133,6 +134,7 @@ export function Projects() {
       {projects.length > 0 && !shown.length && <p className="quiet">Nenhum projeto com esse nome.</p>}
       {projects.length ? <ul className="cards">{shown.map((s) => <Card key={s.project.id} s={s} />)}</ul>
         : <div className="empty"><p><b>Nenhum projeto ainda.</b><br />Comece com uma planta em branco ou com a casa de exemplo.</p></div>}
+      <button className="link start" onClick={() => setOpen('privacidade')}>Privacidade e dados</button>
       <footer>
         <button className="btn" onClick={() => file.current!.click()}><FileUp size={18} />Abrir cópia</button>
         <button className="btn main" onClick={() => setOpen('novo')}><Plus size={18} />Novo projeto</button>
@@ -140,10 +142,11 @@ export function Projects() {
           const f = e.target.files?.[0];
           e.target.value = '';
           if (!f) return;
-          try { saveProject(parseProject(await f.text())); setNote(''); } catch { setNote('Este arquivo não é uma cópia de projeto deste app.'); }
+          try { parseProjects(await f.text()).forEach(saveProject); setNote(''); } catch { setNote('Este arquivo não é uma cópia de projeto deste app.'); }
         }} />
       </footer>
       {open === 'novo' && <NewProject onClose={() => setOpen(null)} />}
+      {open === 'privacidade' && <PrivacyDialog onClose={() => setOpen(null)} />}
       {open === 'conta' && <AccountDialog onClose={() => setOpen(null)} />}
     </main>
   );
