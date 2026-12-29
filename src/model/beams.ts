@@ -3,22 +3,33 @@ import { itemDef } from './catalog';
 import type { Floor, Item } from './types';
 
 export const PILLARS = ['coluna', 'pilar', 'colunaGrega', 'pilarMetalico', 'pilarMadeira'];
-export const BEAMS = ['vigaConcreto', 'vigaMadeira', 'vigaMetalica', 'trelica'];
+export const BEAMS = ['viga', 'vigaConcreto', 'vigaMadeira', 'vigaTronco', 'vigaMetalica', 'trelica'];
+/** A viga simples do catálogo, sem material no nome, conta como de concreto. */
+export const inConcrete = (type: string) => type === 'viga' || type === 'vigaConcreto';
+const inWood = (type: string) => type === 'vigaMadeira' || type === 'vigaTronco';
+/** O alto da viga encosta na laje. Mais baixa ou mais alta que isso, ela não segura nada. */
+export const touches = (i: Pick<Item, 'elev' | 'h'>, f: Floor) => i.elev + i.h >= f.height - 25 && i.elev < f.height;
 /** Pilar que pode segurar a laje: do chão, e não marcado como só enfeite. */
 export const hopeful = (i: Item) => !i.hidden && i.bearing !== false && PILLARS.includes(i.type) && i.elev < 30;
 export const reaches = (i: Item, f: Floor) => i.elev + i.h >= f.height - 15;
+/** Põe a viga encostada na laje e o pilar do chão ao teto. */
+export function fitHeight(i: Item, f: Floor) {
+  if (BEAMS.includes(i.type)) i.elev = Math.max(0, f.height - i.h);
+  else if (PILLARS.includes(i.type) && i.elev < 30) i.h = f.height - i.elev;
+}
 /** Concreto de 25 MPa, já com a margem de projeto, em kN/m². */
 export const FCD = 25000 / 1.4;
 
 /** Vão dividido pela altura que se usa para começar um projeto. */
-export const slenderness = (type: string) => (type === 'vigaConcreto' ? 12 : type === 'vigaMadeira' ? 15 : 20);
+export const slenderness = (type: string) => (inConcrete(type) ? 12 : inWood(type) ? 15 : 20);
 /** Peso próprio, em kN por metro. */
-export const beamWeight = (i: Pick<Item, 'type' | 'd' | 'h'>) => (i.type === 'vigaConcreto' ? (i.d * i.h * 25) / 1e4 : i.type === 'vigaMadeira' ? (i.d * i.h * 8) / 1e4 : 0.4);
+export const beamWeight = (i: Pick<Item, 'type' | 'd' | 'h'>) => (inConcrete(i.type) ? (i.d * i.h * 25) / 1e4 : inWood(i.type) ? (i.d * i.h * 8) / 1e4 : 0.4);
 /** Momento de uso (kNm) que a viga costuma aguentar. */
 function strength({ type, d, h }: Pick<Item, 'type' | 'd' | 'h'>) {
   const b = d / 100, H = h / 100;
-  if (type === 'vigaConcreto') return (0.2 * b * Math.max(0.05, H - 0.04) ** 2 * FCD) / 1.4;
+  if (inConcrete(type)) return (0.2 * b * Math.max(0.05, H - 0.04) ** 2 * FCD) / 1.4;
   if (type === 'vigaMadeira') return ((b * H * H) / 6) * 9000;
+  if (type === 'vigaTronco') return ((Math.PI * Math.min(b, H) ** 3) / 32) * 9000;
   // Perfil de aço: duas abas de 1 cm. A treliça tem abas menores.
   return b * (type === 'trelica' ? 0.005 : 0.01) * H * 150e3;
 }

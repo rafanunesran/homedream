@@ -31,6 +31,8 @@ export interface Part {
   made?: string;
   /** Por que engrossar não resolve. */
   fail?: string;
+  /** Viga que ficou fora da conta e pode ser apoiada com um toque. */
+  loose?: 'baixa' | 'solta';
 }
 export interface Sized { project: Project; before: StructResult; after: StructResult; parts: Part[] }
 
@@ -94,7 +96,7 @@ export async function sizeParts(raw: Project, opts: StructOpts, step: (name: str
         const i = f.items.find((k) => k.id === h.id)!, old = { w: i.w, d: i.d, h: i.h };
         if (h.type === 'pillar') { if (!growPillar(i, f.height, h.load + (h.share ?? 0))) { Object.assign(i, old); fails.set(i.id, 'Engrossar não basta. Divida o peso com outro pilar.'); } }
         else if (h.use > 1) {
-          const [a, b] = ends(i), top = i.elev + i.h, g = growBeam(i, h.moment ?? 0, Math.max(i.h, roomFor(f, a, b)), 30);
+          const [a, b] = ends(i), top = i.elev + i.h, g = growBeam({ ...i, w: h.span ?? i.w }, h.moment ?? 0, Math.max(i.h, roomFor(f, a, b)), 30);
           if (g) Object.assign(i, g, { elev: top - g.h }); else fails.set(i.id, 'Não cabe uma viga maior aqui. Ponha um pilar no meio ou use viga de aço.');
         }
         if (old.w !== i.w || old.d !== i.d || old.h !== i.h) changed = true;
@@ -120,7 +122,8 @@ export async function sizeParts(raw: Project, opts: StructOpts, step: (name: str
       const type = partType(i);
       if (!type || i.hidden || i.bearing === false) continue;
       const h = hold(i.id, before), room = rooms.find((r) => inFace(i, r.face))?.room.name, base = { floorId: f.id, id: i.id, type, name: `${nameOf(i)}${room ? ` em ${room}` : ''}`, at: { x: i.x, y: i.y }, now: itemSize(i) };
-      if (!h) { parts.push({ ...base, load: 0, use: 0, after: 0, fail: type === 'beam' ? 'As pontas não chegam a uma parede estrutural nem a um pilar.' : hopeful(i) && reaches(i, f) ? 'Não há laje em cima deste pilar.' : 'Este pilar não vai do chão ao teto.' }); continue; }
+      const out = !h && type === 'beam' ? before.issues.find((k) => k.sel?.id === i.id && /^viga(Solta|Baixa):/.test(k.key)) : undefined;
+      if (!h) { parts.push({ ...base, load: 0, use: 0, after: 0, ...(out && { loose: out.key.startsWith('vigaBaixa') ? 'baixa' as const : 'solta' as const }), fail: out ? out.text : type === 'beam' ? 'Não há laje em cima desta viga.' : hopeful(i) && reaches(i, f) ? 'Não há laje em cima deste pilar.' : 'Este pilar não vai do chão ao teto.' }); continue; }
       const to = g.items.find((k) => k.id === i.id)!, fail = fails.get(i.id), grown = !fail && itemSize(to) !== itemSize(i);
       parts.push({ ...base, load: Math.max(0, h.load) + (h.share ?? 0), use: h.use, after: hold(i.id, after)?.use ?? h.use, ...(grown && { need: itemSize(to), tag: itemSize(to), slim: h.use <= 1 }), fail });
     }
