@@ -9,6 +9,7 @@ import { besideOnRoof, placeOnRoof, ROOF_EXTRAS, roofTop, settleRoof } from './m
 import { setUnits } from './ui/format';
 import { editCopy, itemsInRoom, removeRoom } from './model/edit';
 import { newFloor, newItem } from './model/templates';
+import { asVariant } from './model/variants';
 
 export type Tool = 'mover' | 'comodo' | 'parede' | 'abertura' | 'cota' | 'trena' | 'texto' | 'nota' | 'linha' | 'area' | 'varios' | 'escala' | 'fundo';
 export type Panel = 'catalogo' | 'menu' | 'mais' | 'exibir' | 'cena' | null;
@@ -171,7 +172,7 @@ export function addItem(type: string, more: Partial<Item> = {}) {
       if (!i) return;
       // O fundo continua encostado no mesmo lugar.
       const by = turn({ x: 0, y: (c.d - i.d) / 2 }, i.rot);
-      Object.assign(i, c, { id: i.id, x: i.x + by.x, y: i.y + by.y, rot: i.rot, group: i.group, tint: undefined, img: undefined, asset: undefined, label: undefined }, more);
+      Object.assign(i, c, { id: i.id, x: i.x + by.x, y: i.y + by.y, rot: i.rot, group: i.group, tint: undefined, img: undefined, asset: undefined, mod: undefined, label: undefined }, more);
     });
     set({ selection: { type: 'item', id: replacing }, replacing: null, tool: 'mover', panel: null });
     return;
@@ -179,6 +180,18 @@ export function addItem(type: string, more: Partial<Item> = {}) {
   const it = { ...newItem(type, Math.round(center.x), Math.round(center.y)), ...more };
   editFloor((f) => { f.items.push(it); });
   set((s) => ({ selection: { type: 'item', id: it.id }, tool: 'mover', panel: null, shopping: s.panel === 'catalogo' ? it.id : null }));
+}
+
+/** Passeio pelas variantes: como o móvel era antes da primeira troca e como ficou na última. */
+let trial: { was: Item; now: Item } | null = null;
+/** Troca o móvel escolhido por outro do mesmo tipo. Ir e voltar entre modelos não o tira do lugar nem perde as medidas dele. */
+export function swapItem(id: string, type: string) {
+  const f = currentFloor(get()), i = f.items.find((k) => k.id === id);
+  if (!i || i.type === type) return;
+  // Se nada mudou desde a última troca, a conta parte sempre do móvel original.
+  const was = trial?.now === i ? trial.was : i, next = was.type === type ? was : asVariant(f, was, type);
+  editFloor((d) => { d.items[d.items.findIndex((k) => k.id === id)] = next; });
+  trial = { was, now: currentFloor(get()).items.find((k) => k.id === id)! };
 }
 
 type Extras = { labels: Label; notes: Note; dims: Dim; lines: Line; areas: Area };

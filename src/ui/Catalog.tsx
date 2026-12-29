@@ -53,12 +53,20 @@ function Thumb({ id, load, children }: { id: string; load: (tell: (url: string) 
   return <span ref={box} className="thumb">{url ? <img src={url} alt="" draggable={false} /> : children}</span>;
 }
 
-function Tile({ c, star, onStar }: { c: CatalogItem; star: boolean; onStar: () => void }) {
+/** Imagem 3D do item, ou o desenho visto de cima. */
+export function ItemThumb({ c }: { c: CatalogItem }) {
   const s = Math.max(c.w, c.d) * 1.12, top = <svg viewBox={c.tech ? `-14 -14 28 28` : `${-s / 2} ${-s / 2} ${s} ${s}`}><ItemSymbol bare item={{ ...newItem(c.type, 0, 0), elev: 0 }} /></svg>;
+  return c.tech ? <span className="thumb">{top}</span> : <Thumb id={c.type} load={async (tell) => (await import('../editor/thumbs')).askItem(c.type, tell)}>{top}</Thumb>;
+}
+export function OpeningThumb({ kind, style }: { kind: OpeningKind; style?: string }) {
+  return <Thumb id={style ?? kind} load={async (tell) => (await import('../editor/thumbs')).askOpening(kind, style, tell)}><svg viewBox="0 0 48 48"><path d={FRONT[kind]} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" /></svg></Thumb>;
+}
+
+function Tile({ c, star, onStar }: { c: CatalogItem; star: boolean; onStar: () => void }) {
   return (
     <div className="tile">
       <button onClick={() => { saveList('recentes', [c.type, ...loadList('recentes').filter((t) => t !== c.type)].slice(0, 24)); addItem(c.type); }}>
-        {c.tech ? <span className="thumb">{top}</span> : <Thumb id={c.type} load={async (tell) => (await import('../editor/thumbs')).askItem(c.type, tell)}>{top}</Thumb>}{c.name}
+        <ItemThumb c={c} />{c.name}
       </button>
       <button className="star" aria-pressed={star} aria-label={`${star ? 'Tirar dos' : 'Pôr nos'} favoritos: ${c.name}`} onClick={onStar}><Star size={16} fill={star ? 'currentColor' : 'none'} /></button>
     </div>
@@ -138,7 +146,7 @@ export function Catalog() {
         {roof.map((k) => <button key={k} onClick={() => openRoof(k)}><Thumb id={k} load={async (tell) => (await import('../editor/thumbs')).askRoof(k, tell)}><House size={44} strokeWidth={1.2} /></Thumb>{ROOF_EXTRAS[k].name}{find ? ' (telhado)' : ''}</button>)}
         {doors.map((o) => (
           <button key={o.style ?? o.kind} onClick={() => start({ tool: 'abertura', openingKind: o.kind, openingStyle: o.style, cobogo: undefined })}>
-            <Thumb id={o.style ?? o.kind} load={async (tell) => (await import('../editor/thumbs')).askOpening(o.kind, o.style, tell)}><svg viewBox="0 0 48 48"><path d={FRONT[o.kind]} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" /></svg></Thumb>{o.name}
+            <OpeningThumb kind={o.kind} style={o.style} />{o.name}
           </button>
         ))}
         {items.map((c) => <Tile key={c.type} c={c} star={stars.includes(c.type)} onStar={() => star(c.type)} />)}
