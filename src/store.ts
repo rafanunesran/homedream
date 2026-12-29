@@ -138,8 +138,8 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
   const s = get();
   const target = s[from].at(-1);
   if (!target || !s.project || s.gesture) return;
-  const { prefs, sun, cams, prices, folder, client, tasks, board, struct } = s.project;
-  const project = { ...target, prefs, sun, cams, prices, folder, client, tasks, board, struct, updatedAt: Date.now() };
+  const { prefs, sun, cams, prices, budget, folder, client, tasks, board, struct } = s.project;
+  const project = { ...target, prefs, sun, cams, prices, budget, folder, client, tasks, board, struct, updatedAt: Date.now() };
   set({
     [from]: s[from].slice(0, -1), [to]: [...s[to], s.project], project, selection: null,
     floorId: project.floors.some((f) => f.id === s.floorId) ? s.floorId : project.floors[0].id,

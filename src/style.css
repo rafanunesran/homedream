@@ -189,9 +189,15 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .flash { position: fixed; z-index: 40; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 11px 15px; border-radius: var(--r); background: var(--ink); color: #fff; font-size: 14px; pointer-events: none; }
 
 .dialog.large { width: min(860px, 100%); } .dialog > * { min-width: 0; } .row.wrap { flex-wrap: wrap; }
-.costs { display: grid; gap: 14px; max-height: 58dvh; overflow: auto; } .costs section { display: grid; gap: 8px; } .costs h3 { font-size: 14px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-.cost { display: grid; grid-template-columns: 1fr 128px; gap: 4px 12px; align-items: center; } .cost small { display: block; } .cost .field > span:first-child { display: none; } .cost .sum { grid-column: 2; text-align: right; font-size: 13px; color: var(--quiet); font-variant-numeric: tabular-nums; }
-.total { display: flex; justify-content: space-between; font-size: 18px; } .total b { font-variant-numeric: tabular-nums; }
+.dialog:has(.foot) { max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; padding-bottom: 0; }
+.foot { position: sticky; bottom: 0; margin: 0 -20px; padding: 12px 20px 16px; background: var(--card); border-top: 1px solid var(--line); }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .split button { display: grid; gap: 2px; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--field); color: var(--ink); text-align: left; }
+.split button[aria-pressed=true] { border-color: var(--green); background: var(--green-soft); box-shadow: inset 0 0 0 1px var(--green); } .split b { font: 400 clamp(22px, 6.4vw, 30px)/1.1 var(--serif); font-variant-numeric: tabular-nums; }
+.split i { grid-column: 1 / -1; height: 8px; background: #b9cbb5; } .split u { display: block; height: 100%; background: var(--green); border-right: 2px solid var(--card); }
+.costs { display: grid; } .costs .side { font: 400 21px/1.2 var(--serif); padding-bottom: 6px; } .costs .fold summary { gap: 12px; } .costs .fold summary span { flex: 1; } .costs em { font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; } .costs .fold > p { margin: 0 0 10px; } .costs ul { margin: 0 0 12px; padding-left: 18px; display: grid; gap: 6px; }
+.cost { display: grid; grid-template-columns: 1fr 128px; gap: 4px 12px; align-items: center; padding: 10px 0; border-top: 1px dashed var(--line); } .cost small { display: block; } .cost .field > span:first-child { display: none; } .cost .sum { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+.cost .opts { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; } .cost select { width: auto; min-height: 36px; padding: 0 6px; font-size: 13px; color: var(--quiet); }
+.total { display: flex; justify-content: space-between; align-items: baseline; font-size: 18px; } .total b { font-variant-numeric: tabular-nums; }
 .elevation { width: 100%; max-height: 56dvh; background: #fff; }
 .shot { display: grid; place-items: center; background: #1d3a30; border-radius: var(--r); overflow: hidden; } .shot img, .shot video { display: block; max-width: 100%; max-height: 62dvh; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; max-height: 56dvh; overflow: auto; } .gallery button { display: grid; gap: 4px; padding: 0 0 6px; border: 1px solid var(--line); border-radius: var(--r); background: none; overflow: hidden; text-align: left; } .gallery img, .gallery video { width: 100%; height: 110px; object-fit: cover; } .gallery small { padding: 0 8px; }
@@ -265,3 +271,6 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 @media (max-width: 360px) { .bar { gap: 2px; } .bar .btn.icon { width: 34px; } .switch button { min-width: 36px; } .strip button { padding-inline: 5px; font-size: 11.5px; } }
 .policy { max-height: calc(100dvh - 210px); overflow: auto; overscroll-behavior: contain; display: grid; gap: 8px; align-content: start; user-select: text; -webkit-user-select: text; } .policy h3 { margin-top: 12px; font-size: 16px; } .policy ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .choices { display: grid; gap: 14px; } .choices > div { display: grid; gap: 4px; justify-items: start; }
+.dialog:has(.foot) > .fields { padding: 0; overflow: visible; }
+.costs li a { color: var(--green); }
+@media (max-width: 480px) { .foot { gap: 8px; } .foot .btn { flex: 1; padding: 0 8px; } }
