@@ -19,6 +19,7 @@ import { ESTRUTURA2 } from './catalog/estrutura2';
 import { ELETRICA2 } from './catalog/eletrica2';
 import { EXTERNO2 } from './catalog/externo2';
 import { LUZ } from './catalog/luz';
+import { SECADORES } from './catalog/secadores';
 import { PET } from './catalog/pet';
 import { CAFES, ELETROS, LAVA_LOUCAS } from './catalog/eletros';
 import { COBOGOS, cobogoGrid, cobogoPath } from './cobogo';
@@ -40,7 +41,7 @@ describe('catálogo', () => {
   });
   it('desenha cada item dentro da medida, no tamanho normal e em outros', () => {
     const bad: string[] = [];
-    for (const c of [...Object.values(NEW), ELETROS].flat()) for (const k of [1, 0.7, 1.6]) {
+    for (const c of [...Object.values(NEW), ELETROS, SECADORES].flat()) for (const k of [1, 0.7, 1.6]) {
       const i = { ...newItem(c.type, 0, 0), id: 'x', w: c.w * k, d: c.d * k, h: c.h * k }, l = partsOf(i);
       if (l.length < Math.min(2, partsOf({ ...i, w: c.w, d: c.d, h: c.h }).length)) bad.push(`${c.type} vazio`);
       for (const p of l) {
@@ -66,6 +67,8 @@ describe('catálogo', () => {
     expect(CAFES.length).toBeGreaterThanOrEqual(20);
     expect(n(/^penico/i)).toBeGreaterThanOrEqual(5);
     expect(PET.filter((c) => /^bebedouro/i.test(c.name)).length).toBeGreaterThanOrEqual(8);
+    expect(SECADORES.length).toBeGreaterThanOrEqual(12);
+    for (const c of SECADORES) expect([c.group, /^Secador de toalhas/.test(c.name)], c.name).toEqual(['Banheiro', true]);
     for (const c of ELETROS) expect([c.group, c.also], c.name).toEqual(['Cozinha', 'Decoração']);
   });
 });
