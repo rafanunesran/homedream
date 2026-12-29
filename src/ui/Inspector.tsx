@@ -19,6 +19,8 @@ import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, hasLo
 import { ExtraFields, extraTitle } from './InspectExtras';
 import { Check, Color, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
 import { flash, show } from './dialog';
+import { partType } from '../model/sizing';
+import { Bearing } from './Parts';
 import { RoofCheck } from './Roof';
 import { meters, sqm } from './format';
 
@@ -54,7 +56,7 @@ function WallFields({ wall, floor }: { wall: Wall; floor: Floor }) {
     {junctions(floor, wall).length > 0 && <button className="btn wide" onClick={() => editFloor((f) => splitWall(f, wall.id), true)}><Split size={17} />Dividir nos encontros</button>}
     {!wall.arc && <button className="btn wide" onClick={() => editFloor((f) => cutWall(f, wall.id, 0.5))}><Scissors size={17} />Cortar ao meio</button>}
     <Segment label="Na reforma" value={wall.state ?? 'fica'} options={{ fica: 'Já existe', nova: 'Nova', demolir: 'Demolir' }} onChange={(k) => { set({ state: k === 'fica' ? undefined : k }); if (k === 'demolir' && wall.bearing) flash('Esta parede está marcada como estrutural. Fale com um engenheiro antes de tirar.'); }} />
-    <Check label="Parede estrutural (sustenta a casa)" value={!!wall.bearing} onChange={(v) => set({ bearing: v || undefined })} />
+    {!wall.hidden && wall.state !== 'demolir' && <Bearing piece={wall} floor={floor} />}
     <Fold title="Altura e forma">
       <NumField label="Altura na ponta 1" unit="m" min={10} max={900} value={h} onChange={(v) => set({ height: v, heightB: wall.heightB ?? (wall.height === undefined ? v : h) })} />
       <NumField label="Altura na ponta 2" unit="m" min={10} max={900} value={wall.heightB ?? h} onChange={(v) => set({ height: h, heightB: v })} />
@@ -215,6 +217,7 @@ function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
     <NumField label="Altura" min={1} max={1000} value={item.h} onChange={(h) => set({ h })} />
     <NumField label="Altura do chão" min={0} max={400} value={item.elev} onChange={(elev) => set({ elev })} />
     {!item.asset && <Swatches label="Cor" colors={ITEM_COLORS} value={item.color} onChange={(color) => set({ color })} />}
+    {partType(item) && <Bearing piece={item} floor={floor} />}
     <GearFields item={item} floor={floor} />
     <div className="pair wide">
       <button className="btn" onClick={() => useEditor.setState({ replacing: item.id, panel: 'catalogo' })}><RefreshCw size={17} />Trocar por outro item</button>

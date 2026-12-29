@@ -4,7 +4,7 @@
  */
 import type { Floor, Item, Project, Pt, StructOpts, Wall } from './types';
 import { corners } from './arrange';
-import { BEAMS, beamUse, pillarCap, PILLARS, slenderness } from './beams';
+import { BEAMS, growBeam, growPillar, PILLARS, slenderness } from './beams';
 import { itemDef, nameOf } from './catalog';
 import { dist, inFace, lerp, project as onto, roomFaces, unit, wallLen } from './geometry';
 import { hopeful, reaches, simulate, strong, type StructIssue, type StructResult } from './structure';
@@ -20,11 +20,20 @@ const MAX_H = 60, STEP = 5;
 const CONCRETE = 700, STEEL = 1100;
 const up5 = (v: number) => Math.ceil(v / STEP) * STEP;
 const mid = (a: Pt, b: Pt) => lerp(a, b, 0.5);
-const ends = (i: Item) => { const c = corners({ ...i, d: 0 }); return [c[0], c[1]] as const; };
+export const ends = (i: Item) => { const c = corners({ ...i, d: 0 }); return [c[0], c[1]] as const; };
 const shiftBy = (p: Pt, d: Pt, k: number): Pt => ({ x: p.x + d.x * k, y: p.y + d.y * k });
 
 /** Avisos que vigas e pilares podem resolver. */
 export const canFix = (i: StructIssue) => i.level !== 'dica' ? !i.key.startsWith('semApoio') : /^(verga|pilarFino|pilarBaixo)/.test(i.key);
+
+/** Altura que cabe no trecho: acima das portas quando a viga corre na parede, ou deixando passagem quando cruza o cômodo. */
+export function roomFor(f: Floor, a: Pt, b: Pt) {
+  const m = mid(a, b), w = f.walls.find((k) => k.state !== 'demolir' && !k.hidden && onto(a, k.a, k.b).d < 15 && onto(b, k.a, k.b).d < 15 && onto(m, k.a, k.b).d < 15);
+  if (!w) return Math.min(MAX_H, f.height - CLEAR);
+  const L = wallLen(w), s = [onto(a, w.a, w.b).t, onto(b, w.a, w.b).t].sort((x, y) => x - y);
+  const heads = f.openings.filter((o) => o.wallId === w.id && o.t + o.width / 2 / L > s[0] && o.t - o.width / 2 / L < s[1]).map((o) => o.sill + o.height);
+  return Math.min(MAX_H, f.height - Math.max(0, ...heads));
+}
 
 export async function reinforce(source: Project, opts: StructOpts, step: (name: string, done: number) => Promise<void> | void = () => undefined): Promise<Reinforced> {
   const p = structuredClone(source), { floors } = p, tries = new Map<string, number>(), ROUNDS = 14;
@@ -138,16 +147,8 @@ export async function reinforce(source: Project, opts: StructOpts, step: (name: 
   /* ---------- Vigas ---------- */
 
   function lay(i: Item, a: Pt, b: Pt, f: Floor) { const c = mid(a, b), L = dist(a, b), h = i.h; Object.assign(i, { x: c.x, y: c.y, w: L, rot: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI, elev: f.height - h }); }
-  function beamsOf(f: Floor) { return f.items.filter((i) => !i.hidden && BEAMS.includes(i.type) && i.elev + i.h >= f.height - 25); }
+  function beamsOf(f: Floor) { return f.items.filter((i) => !i.hidden && i.bearing !== false && BEAMS.includes(i.type) && i.elev + i.h >= f.height - 25); }
   function covered(f: Floor, a: Pt, b: Pt) { return beamsOf(f).some((i) => { const [s, e] = ends(i); return onto(a, s, e).d < 20 && onto(b, s, e).d < 20; }); }
-  /** Altura que cabe no trecho: acima das portas quando a viga corre na parede, ou deixando passagem quando cruza o cômodo. */
-  function roomFor(f: Floor, a: Pt, b: Pt) {
-    const m = mid(a, b), w = f.walls.find((k) => k.state !== 'demolir' && !k.hidden && onto(a, k.a, k.b).d < 15 && onto(b, k.a, k.b).d < 15 && onto(m, k.a, k.b).d < 15);
-    if (!w) return Math.min(MAX_H, f.height - CLEAR);
-    const L = wallLen(w), s = [onto(a, w.a, w.b).t, onto(b, w.a, w.b).t].sort((x, y) => x - y);
-    const heads = f.openings.filter((o) => o.wallId === w.id && o.t + o.width / 2 / L > s[0] && o.t - o.width / 2 / L < s[1]).map((o) => o.sill + o.height);
-    return Math.min(MAX_H, f.height - Math.max(0, ...heads));
-  }
   function beam(n: number, a: Pt, b: Pt): boolean {
     const f = floors[n], L = dist(a, b);
     if (L < 40 || covered(f, a, b)) return false;
@@ -255,13 +256,12 @@ export async function reinforce(source: Project, opts: StructOpts, step: (name: 
 
   function thicken(i: Item, f: Floor, load: number): boolean {
     const old = `${i.w}|${i.d}`;
-    if (i.type !== 'pilarMetalico' && i.type !== 'pilarMadeira') { if (i.w <= i.d) { i.w = Math.max(19, i.w); i.d = Math.max(i.d, 19); } else { i.d = Math.max(19, i.d); } }
-    for (let k = 0; k < 12 && load > 0.95 * pillarCap(i, f.height); k++) { if (i.w > i.d * 1.5 || itemDef(i.type).round) i.d = Math.min(60, i.d + STEP); else i.w = Math.min(80, i.w + STEP); if (itemDef(i.type).round) i.w = i.d; }
+    growPillar(i, f.height, load);
     return old !== `${i.w}|${i.d}`;
   }
   function stiffen(n: number, i: Item, moment: number): boolean {
     const f = floors[n], [a, b] = ends(i), room = Math.max(i.h, roomFor(f, a, b)), old = JSON.stringify(i);
-    const grow = (wide: number) => { for (const d of [i.d, 20, 25, 30].filter((k, j) => k >= i.d && (!j || k <= wide))) for (let h = up5(i.h); h <= room; h += STEP) if (beamUse({ ...i, d, h }, moment * 1.05) <= 0.95) { Object.assign(i, { d, h, elev: f.height - h }); return true; } return false; };
+    const grow = (wide: number) => { const g = growBeam(i, moment, room, wide); if (g) Object.assign(i, g, { elev: f.height - g.h }); return !!g; };
     if (grow(onWall(n, mid(a, b), 12) ? 20 : 25)) return old !== JSON.stringify(i);
     if (i.type === 'vigaConcreto') { const keep = { ...i }; Object.assign(i, { type: 'vigaMetalica', color: itemDef('vigaMetalica').color, d: 15, h: Math.max(20, up5(i.w / slenderness('vigaMetalica'))) }); if (grow(30)) return true; Object.assign(i, keep); }
     // Não cabe viga maior: divide o vão com um pilar.

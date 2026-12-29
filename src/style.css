@@ -228,7 +228,12 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .rooftiles { display: flex; gap: 8px; overflow-x: auto; padding: 0 14px 12px; scrollbar-width: none; overscroll-behavior: contain; } .rooftiles button { flex: 0 0 104px; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r); background: #fff; font-size: 13px; line-height: 1.2; } .rooftiles button[aria-pressed=true] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); background: var(--green-soft); } .rooftiles .thumb { width: 72px; height: 66px; }
 .roofpanel .head .btn { min-height: 38px; } .roofpanel .fields { max-height: 34dvh; } .roofpanel .chips { align-items: center; padding: 0 14px 12px; } .roofpanel .chips span { flex: none; } .roofkinds { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 14px; }
 .simnew { display: flex; align-items: center; gap: 8px; } .simnew i { width: 14px; height: 14px; background: var(--mark); } .simdone { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--green-soft); border-radius: var(--r); }
-.simplan { display: grid; gap: 8px; } .simplan ul { margin: 0; padding-left: 20px; display: grid; gap: 5px; } .simplan h3 { margin: 0; }
+.simplan { display: grid; gap: 8px; } .simplan ul { margin: 0; padding-left: 20px; display: grid; gap: 5px; } .simplan h3 { margin: 0; } .simplan ul.issues { padding: 0; }
+
+.partmap .floor { fill: #fff; } .partmap .part { cursor: pointer; outline: none; } .partmap .part polygon:last-child { fill: var(--c); stroke: #fff; stroke-width: 2; } .part.yes, .partkey .yes { --c: var(--green); } .part.grow, .partkey .grow { --c: var(--mark); } .part.no, .partkey .no { --c: #c9cec0; } .part.bad, .partkey .bad { --c: var(--red); }
+.partmap .part.on polygon:last-child, .partmap .part:focus-visible polygon:last-child { stroke: var(--ink); stroke-width: 9; paint-order: stroke; } .partmap .tag { fill: var(--mark); font-weight: 700; stroke: #fff; stroke-width: 12px; }
+.partkey { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; } .partkey span { display: inline-flex; align-items: center; gap: 7px; } .partkey i { width: 14px; height: 14px; background: var(--c); }
+.partcard { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--rule); border-radius: var(--r); } .partcard p { margin: 0; } .sim .issues strong.grow { color: var(--mark); }
 
 .report { display: none; }
 @media print {
