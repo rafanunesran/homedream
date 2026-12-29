@@ -200,12 +200,16 @@ export interface Pin { id: string; img?: string; color?: string; text?: string }
 /** Escolhas da simulação estrutural. `slab` é a espessura da laje em cm. */
 export interface StructOpts { slab: number; bearing: 'todas' | 'marcadas'; cover: 'laje' | 'leve' }
 
+/** Escolhas da estimativa de custo. `side` guarda as linhas que a pessoa mudou de lado. */
+export interface Budget { uf?: string; level?: 'simples' | 'medio' | 'alto'; work?: 'nova' | 'reforma'; side?: Record<string, 'obra' | 'decor' | 'fora'> }
+
 export interface Project {
   id: string; name: string; createdAt: number; updatedAt: number; floors: Floor[];
   prefs?: Partial<Prefs>;
   sun?: Partial<Sun>;
   cams?: Cam[];
-  /** Preço unitário por móvel (tipo) ou material. */
+  budget?: Budget;
+  /** Preço unitário digitado, por móvel (tipo) ou material. O que não está aqui usa a estimativa. */
   prices?: Record<string, number>;
   folder?: string;
   client?: string;
