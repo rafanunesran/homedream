@@ -222,7 +222,7 @@ export function ScenePanel() {
       <Segment label="Vista reta" value={look.flat ?? 'nao'} options={{ nao: 'Livre', iso: 'Maquete', topo: 'De cima', frente: 'Frente', fundos: 'Fundos', esquerda: 'Esquerda', direita: 'Direita' }} onChange={(k) => setLook({ flat: k === 'nao' ? null : (k as Flat), walking: false })} />
       <Segment label="Cortar a casa" value={look.cut?.axis ?? 'nao'} options={{ nao: 'Não', z: 'Pela frente', x: 'Pelo lado' }} onChange={(k) => setLook({ cut: k === 'nao' ? null : { axis: k as 'x' | 'z', at: look.cut?.at ?? 0.5 } })} />
       {look.cut && <Slider label="Posição do corte" min={0.02} max={1} step={0.01} value={look.cut.at} text={`${Math.round(look.cut.at * 100)}%`} onChange={(at) => setLook({ cut: { axis: look.cut!.axis, at } })} />}
-      <Check label="Mostrar telhado" value={look.roof} onChange={(roof) => setLook({ roof })} />
+      <Check label="Mostrar o telhado também nos andares" value={look.roof} onChange={(roof) => setLook({ roof })} />
       {p.floors.length > 1 && <Check label="Mostrar todos os andares" value={look.all} onChange={(all) => setLook({ all })} />}
       <Slider label="Altura dos olhos no passeio" min={60} max={220} step={5} value={look.eye} text={`${(look.eye / 100).toFixed(2).replace('.', ',')} m`} onChange={(eye) => setLook({ eye })} />
       <Slider label="Zoom da lente" min={25} max={95} step={1} value={120 - look.fov} text={look.fov > 62 ? 'aberta' : look.fov < 38 ? 'fechada' : 'normal'} onChange={(v) => setLook({ fov: 120 - v })} />

@@ -166,7 +166,8 @@ export class HouseScene {
       l.ceiling.visible = this.walking || !!look.cut;
       // O tubo do poço canadense aparece através do chão; no passeio atrapalharia a vista.
       for (const o of l.outside.children) for (const k of o.children) if (k.userData.buried) k.visible = !this.walking;
-      const roof = look.roof && mode === 'cheias' && look.flat !== 'topo';
+      // O telhado aparece na vista dele e no passeio; nos andares, só se a pessoa pedir.
+      const roof = (look.roof || this.walking) && mode === 'cheias' && look.flat !== 'topo';
       if (l.roof.visible !== roof) { l.roof.visible = roof; shadows = true; }
       const alive = new Set(floor.items.map((i) => i.id));
       for (const [id, k] of l.items) if (!alive.has(id)) { drop(k.g); l.items.delete(id); shadows = true; }
