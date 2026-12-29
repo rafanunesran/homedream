@@ -24,6 +24,21 @@ export const COBOGOS: Record<string, CobogoModel> = {
   losango: { name: 'Losango', size: 25, holes: [[[0.36, 0], [0, 0.36], [-0.36, 0], [0, -0.36]], ...four([[0.44, 0.44], [0.13, 0.44], [0.44, 0.13]])] },
   escama: { name: 'Escama', size: 25, holes: [[[-0.44, -0.44], [0.44, -0.44], ...arc(0, -0.44, 0.44, 0, 180, 12).slice(1, -1)], [[-0.44, 0.44], ...arc(0, -0.44, 0.52, 147, 100, 6), [-0.09, 0.44]], [[0.09, 0.44], ...arc(0, -0.44, 0.52, 80, 33, 6), [0.44, 0.44]]] },
   colmeia: { name: 'Colmeia', size: 20, holes: [Array.from({ length: 6 }, (_, k): XY => [Math.cos((k * Math.PI) / 3) * 0.44, Math.sin((k * Math.PI) / 3) * 0.44])] },
+  cruz: { name: 'Cruz', size: 25, holes: [[[-0.14, -0.42], [0.14, -0.42], [0.14, -0.14], [0.42, -0.14], [0.42, 0.14], [0.14, 0.14], [0.14, 0.42], [-0.14, 0.42], [-0.14, 0.14], [-0.42, 0.14], [-0.42, -0.14], [-0.14, -0.14]]] },
+  estrela: { name: 'Estrela', size: 30, holes: [Array.from({ length: 16 }, (_, k): XY => { const a = (k * Math.PI) / 8, r = k % 2 ? 0.27 : 0.43; return [Math.cos(a) * r, Math.sin(a) * r]; })] },
+  trevo: { name: 'Trevo', size: 25, holes: [[0, 90, 180, 270].flatMap((a) => spin(arc(0.2, 0, 0.23, -100, 100), a))] },
+  octogono: { name: 'Octógono', size: 25, holes: [Array.from({ length: 8 }, (_, k): XY => [Math.cos(((k + 0.5) * Math.PI) / 4) * 0.45, Math.sin(((k + 0.5) * Math.PI) / 4) * 0.45])] },
+  noveFuros: { name: 'Nove furos redondos', size: 30, holes: [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => arc(i * 0.29, j * 0.29, 0.115, 0, 330, 11))) },
+  catavento: { name: 'Cata-vento', size: 25, holes: four([[0.05, 0.05], [0.42, 0.05], [0.05, 0.42]]) },
+  diagonal: { name: 'Diagonal', size: 25, holes: [[[-0.42, -0.34], [-0.42, 0.42], [0.34, 0.42]], [[0.42, 0.34], [0.42, -0.42], [-0.34, -0.42]]] },
+  ampulheta: { name: 'Ampulheta', size: 25, holes: [[[-0.4, 0.43], [0.4, 0.43], [0, 0.05]], [[-0.4, -0.43], [0, -0.05], [0.4, -0.43]]] },
+  gota: { name: 'Gota', size: 25, holes: [[...arc(0, -0.13, 0.29, 155, 385, 16), [0, 0.43]]] },
+  meiaLua: { name: 'Meia-lua', size: 25, holes: [[...arc(0, 0.04, 0.39, 0, 180, 14)], [...arc(0, -0.04, 0.39, 180, 360, 14)]] },
+  onda: { name: 'Onda', size: 30, holes: [-1, 0, 1].map((k) => { const top = Array.from({ length: 13 }, (_, i): XY => [-0.42 + i * 0.07, k * 0.27 + Math.sin((i / 12) * Math.PI * 2) * 0.07]); return [...top.map(([x, y]): XY => [x, y - 0.075]), ...top.map(([x, y]): XY => [x, y + 0.075]).reverse()]; }) },
+  leque: { name: 'Leque', size: 25, holes: [0, 1, 2].map((k) => [...arc(-0.42, -0.42, 0.82, k * 30 + 3, k * 30 + 27, 5), ...arc(-0.42, -0.42, 0.2, k * 30 + 25, k * 30 + 5, 2)]) },
+  trancado: { name: 'Trançado', size: 30, holes: four(rect(0, 0, 0.34, 0.1)).slice(0, 1).flatMap((r) => four(r.map(([x, y]): XY => [x + 0.23, y + 0.32])).concat(four(r.map(([x, y]): XY => [x + 0.23, y + 0.14])))) },
+  tijolo: { name: 'Tijolo vazado', size: 20, holes: [rect(0, 0.225, 0.84, 0.33), rect(0, -0.225, 0.84, 0.33)] },
+  moldura: { name: 'Moldura', size: 30, holes: [rect(0, 0, 0.34, 0.34), ...four([[0.06, 0.26], [0.26, 0.26], [0.26, 0.06], [0.42, 0.06], [0.42, 0.42], [0.06, 0.42]])] },
 };
 export const COBOGO_COLORS = ['#cf8a63', '#f3f1ec', '#b9b6af', '#e3b94f', '#5f9a8b', '#3f6f9b', '#7a9a4f', '#33383d'];
 

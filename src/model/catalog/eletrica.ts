@@ -1,11 +1,11 @@
 import { around, ball, box, cyl, into, rep, shade, tilted, tubeX, tubeY, BLACK, CREAM, DARK, METAL, STONE, WHITE, type CatalogItem, type Part } from './parts';
 
 const i = into('Elétrica');
-const LUZ = '#f7f2e2';
+export const LUZ = '#f7f2e2';
 /** Ponto na parede com símbolo de projeto: placa branca com um detalhe por módulo. */
-const point = (type: string, name: string, tech: string, elev: number, tags: string, mods = 1, detail = STONE, w = 14, h = 12): CatalogItem =>
+export const point = (type: string, name: string, tech: string, elev: number, tags: string, mods = 1, detail = STONE, w = 14, h = 12): CatalogItem =>
   i(type, name, w, 4, h, WHITE, (pw, d, ph) => [box(0, 0, 0, pw, d - 1, ph), ...rep(mods, (k) => box(-pw / 2 + (pw / mods) * (k + 0.5), d / 2 - 0.5, ph * 0.28, (pw / mods) * 0.56, 1, ph * 0.44, detail))], { wall: true, elev, tech, tags });
-const fan = (z: number, r: number, blades: number, c = 'c'): Part[] => rep(blades, (k) => { const a = (k / blades) * Math.PI * 2; return { ...box(Math.cos(a) * r * 0.58, Math.sin(a) * r * 0.58, z, r * 0.8, r * 0.24, 1.5, c), r: (a * 180) / Math.PI }; });
+export const fan = (z: number, r: number, blades: number, c = 'c'): Part[] => rep(blades, (k) => { const a = (k / blades) * Math.PI * 2; return { ...box(Math.cos(a) * r * 0.58, Math.sin(a) * r * 0.58, z, r * 0.8, r * 0.24, 1.5, c), r: (a * 180) / Math.PI }; });
 
 export const ELETRICA = [
   point('tomadaDupla', 'Tomada dupla', '2T', 30, 'elétrica 10A', 2),

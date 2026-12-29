@@ -1,16 +1,16 @@
 import { around, ball, box, BLACK, BRICK, bush, chair, cone, cup, cyl, DARK, DIRT, doorsFront, GLASS, into, LEAF, LEAF2, legs, METAL, rep, rim, shift, sofa, STONE, table, tap, tilted, tubeX, tubeY, WATER, wheel, WHITE, WOOD, type Part } from './parts';
 
 const i = into('Externo');
-const TIRE = '#1d1f21';
+export const TIRE = '#1d1f21';
 /** Quatro rodas de um veículo com o comprimento em y. */
-const wheels = (w: number, d: number, dia = 62): Part[] => [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([x, y]) => wheel(x * (w / 2 - 11), y * d * 0.31, dia, 18));
-const lamps = (w: number, d: number, z: number): Part[] => [-1, 1].flatMap((k) => [box(k * w * 0.36, d / 2 - 1, z, w * 0.18, 3, 11, '#f7f2e2'), box(k * w * 0.38, -d / 2 + 1, z, w * 0.14, 3, 13, '#b3372f')]);
+export const wheels = (w: number, d: number, dia = 62): Part[] => [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([x, y]) => wheel(x * (w / 2 - 11), y * d * 0.31, dia, 18));
+export const lamps = (w: number, d: number, z: number): Part[] => [-1, 1].flatMap((k) => [box(k * w * 0.36, d / 2 - 1, z, w * 0.18, 3, 11, '#f7f2e2'), box(k * w * 0.38, -d / 2 + 1, z, w * 0.14, 3, 13, '#b3372f')]);
 /** Cobertura de duas águas: a cumeeira corre em x. */
-const gable = (w: number, d: number, z: number, h: number, c = 'c', t = 5): Part[] => { const len = Math.hypot(d / 2, h) + 4, a = (Math.atan2(h, d / 2) * 180) / Math.PI; return [-1, 1].map((k) => tilted(box(0, (k * d) / 4, z + h / 2, w, len, t, c), k * a)); };
+export const gable = (w: number, d: number, z: number, h: number, c = 'c', t = 5): Part[] => { const len = Math.hypot(d / 2, h) + 4, a = (Math.atan2(h, d / 2) * 180) / Math.PI; return [-1, 1].map((k) => tilted(box(0, (k * d) / 4, z + h / 2, w, len, t, c), k * a)); };
 /** Pilares nos cantos. */
-const posts = (w: number, d: number, h: number, t = 12, c = 'c'): Part[] => legs(w, d, h, t, c, 0);
-const crown = (z: number, w: number, h: number, dots?: string): Part[] => [...bush(0, 0, z, w, h), ...(dots ? rep(16, (k) => ball(Math.cos(k * 2.4) * w * (0.2 + (k % 4) * 0.075), Math.sin(k * 2.4) * w * (0.2 + (k % 4) * 0.075), z + h * (0.28 + ((k * 5) % 7) * 0.085), 10, 10, dots)) : [])];
-const slatted = (w: number, d: number, z: number, n: number, c = 'c'): Part[] => rep(n, (k) => box(0, -d / 2 + (d / n) * (k + 0.5), z, w, d / n - 1.5, 4, c));
+export const posts = (w: number, d: number, h: number, t = 12, c = 'c'): Part[] => legs(w, d, h, t, c, 0);
+export const crown = (z: number, w: number, h: number, dots?: string): Part[] => [...bush(0, 0, z, w, h), ...(dots ? rep(16, (k) => ball(Math.cos(k * 2.4) * w * (0.2 + (k % 4) * 0.075), Math.sin(k * 2.4) * w * (0.2 + (k % 4) * 0.075), z + h * (0.28 + ((k * 5) % 7) * 0.085), 10, 10, dots)) : [])];
+export const slatted = (w: number, d: number, z: number, n: number, c = 'c'): Part[] => rep(n, (k) => box(0, -d / 2 + (d / n) * (k + 0.5), z, w, d / n - 1.5, 4, c));
 
 export const EXTERNO = [
   i('carroHatch', 'Carro hatch', 172, 390, 150, '#c33a32', (w, d, h) => [...wheels(w, d), box(0, 0, 24, w, d, h * 0.38), box(0, -d * 0.12, 24 + h * 0.38, w - 16, d * 0.58, h * 0.4, '#2b3440'), box(0, -d * 0.13, h - 9, w - 20, d * 0.5, 9), ...lamps(w, d, 56)], { tags: 'veículo garagem automóvel' }),

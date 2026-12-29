@@ -1,7 +1,7 @@
 import { around, ball, box, books, BRICK, cabinet, chair, cyl, dining, doorsFront, glassDoors, into, legs, rep, rim, shade, shelves, shift, sofa, table, tilted, tubeX, tubeY, BLACK, CREAM, DARK, GLASS, LEAF, METAL, STONE, WATER, WHITE, WOOD, type Build, type Part } from './parts';
 
 const i = into('Sala');
-const roundSet = (n: number): Build => (w, _d, h) => {
+export const roundSet = (n: number): Build => (w, _d, h) => {
   const seat = chair(42, 42, 88), r = w / 2 - 22;
   return [cyl(0, 0, 0, w * 0.26, 3, DARK), cyl(0, 0, 3, 9, h - 7, DARK), cyl(0, 0, h - 4, w - 84, 4),
     ...around(n, r, (x, y) => seat.map((p) => {
@@ -10,23 +10,23 @@ const roundSet = (n: number): Build => (w, _d, h) => {
       return { ...p, x: x + p.x * c - p.y * s, y: y + p.x * s + p.y * c, r: (a * 180) / Math.PI };
     }))];
 };
-const screen = (w: number, y: number, z: number, h: number) => [box(0, y, z, w, 4, h, '#17191b'), box(0, y + 2.4, z + 2, w - 4, 1, h - 4, '#2b3440')];
-const FIRE = '#e08a3c', EMBER = '#f0cd5a', SOOT = '#1d1f21';
+export const screen = (w: number, y: number, z: number, h: number) => [box(0, y, z, w, 4, h, '#17191b'), box(0, y + 2.4, z + 2, w - 4, 1, h - 4, '#2b3440')];
+export const FIRE = '#e08a3c', EMBER = '#f0cd5a', SOOT = '#1d1f21';
 /** Chamas e lenha de largura w, com a base em z. */
-const flames = (w: number, y: number, z: number, h: number): Part[] => [
+export const flames = (w: number, y: number, z: number, h: number): Part[] => [
   ...[-1, 1].map((k) => tubeX(k * w * 0.08, y + k * 2, z, w * 0.8, 6, '#6b4a33')),
   ...rep(5, (k) => ({ ...box((k - 2) * w * 0.17, y, z + 5, w * 0.16, 5, h * [0.55, 0.8, 1, 0.72, 0.5][k], k % 2 ? EMBER : FIRE), s: 'cone' as const })),
 ];
 /** Boca de lareira: fundo escuro e fogo. */
-const hearth = (w: number, y: number, z: number, h: number): Part[] => [box(0, y, z, w, 2, h, SOOT), ...flames(w * 0.6, y + 3, z + 1, h * 0.62)];
+export const hearth = (w: number, y: number, z: number, h: number): Part[] => [box(0, y, z, w, 2, h, SOOT), ...flames(w * 0.6, y + 3, z + 1, h * 0.62)];
 /** Estante cheia: n prateleiras de livros, com um vão de enfeite por linha. */
-const library = (n: number): Build => (w, d, h) => [...shelves(n)(w, d, h), ...rep(n, (r) => {
+export const library = (n: number): Build => (w, d, h) => [...shelves(n)(w, d, h), ...rep(n, (r) => {
   const z = ((h - 3) / n) * r + 3, full = Math.floor((w - 14) / 5), cut = r % 3 === 1 ? Math.min(5, full - 1) : 0;
   return [...books(-w / 2 + 6, -1, z, full - cut, d * 0.68, Math.min(27, (h - 3) / n - 6)), ...(cut ? [cyl(w / 2 - 15, 0, z, 11, 14, r % 2 ? '#b5694a' : '#6f8ea6')] : [])];
 })];
 /** Louça: xícaras e pratos em pé numa prateleira. */
-const china = (w: number, y: number, z: number): Part[] => rep(Math.max(2, Math.floor((w - 16) / 15)), (k) => (k % 2 ? cyl(-w / 2 + 14 + k * 15, y, z, 9, 8, WHITE) : tubeY(-w / 2 + 14 + k * 15, y - 4, z, 1.5, 15, '#6f8ea6')));
-const curio = (n: number, rows: number, base: number): Build => (w, d, h) => [
+export const china = (w: number, y: number, z: number): Part[] => rep(Math.max(2, Math.floor((w - 16) / 15)), (k) => (k % 2 ? cyl(-w / 2 + 14 + k * 15, y, z, 9, 8, WHITE) : tubeY(-w / 2 + 14 + k * 15, y - 4, z, 1.5, 15, '#6f8ea6')));
+export const curio = (n: number, rows: number, base: number): Build => (w, d, h) => [
   ...cabinet(n)(w, d, h * base), ...shift(shelves(rows)(w, d - 2, h * (1 - base)), 0, -1, h * base),
   ...rep(rows, (r) => china(w, -1, h * base + ((h * (1 - base) - 3) / rows) * r + 3)), ...glassDoors(w, d / 2 - 1, h * base + 2, h * (1 - base) - 4, n),
 ];

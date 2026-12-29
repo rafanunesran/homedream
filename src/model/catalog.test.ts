@@ -9,6 +9,16 @@ import { DECORACAO } from './catalog/decoracao';
 import { ESTRUTURA } from './catalog/estrutura';
 import { ELETRICA } from './catalog/eletrica';
 import { EXTERNO } from './catalog/externo';
+import { SALA2 } from './catalog/sala2';
+import { QUARTO2 } from './catalog/quarto2';
+import { COZINHA2 } from './catalog/cozinha2';
+import { BANHEIRO2 } from './catalog/banheiro2';
+import { SERVICO2 } from './catalog/servico2';
+import { DECORACAO2 } from './catalog/decoracao2';
+import { ESTRUTURA2 } from './catalog/estrutura2';
+import { ELETRICA2 } from './catalog/eletrica2';
+import { EXTERNO2 } from './catalog/externo2';
+import { CAFES, ELETROS, LAVA_LOUCAS } from './catalog/eletros';
 import { COBOGOS, cobogoGrid, cobogoPath } from './cobogo';
 import { earthTube, tubeHeights, tubeNotes } from './earthTube';
 import { openingName, STYLES, styleKey, styleOf } from './openings';
@@ -17,7 +27,8 @@ import type { Line } from './types';
 import { inFace, roomFaces, SLAB } from './geometry';
 import { roofFaces } from './roof';
 
-const NEW = { SALA, QUARTO, COZINHA, BANHEIRO, SERVICO, DECORACAO, ESTRUTURA, ELETRICA, EXTERNO };
+const NEW = { SALA, QUARTO, COZINHA, BANHEIRO, SERVICO, DECORACAO, ESTRUTURA, ELETRICA, EXTERNO,
+  SALA2, QUARTO2, COZINHA2, BANHEIRO2, SERVICO2, DECORACAO2, ESTRUTURA2, ELETRICA2, EXTERNO2 };
 
 describe('catálogo', () => {
   it('tem pelo menos 30 itens novos em cada ambiente', () => { for (const [k, l] of Object.entries(NEW)) expect(l.length, k).toBeGreaterThanOrEqual(30); });
@@ -27,7 +38,7 @@ describe('catálogo', () => {
   });
   it('desenha cada item dentro da medida, no tamanho normal e em outros', () => {
     const bad: string[] = [];
-    for (const c of Object.values(NEW).flat()) for (const k of [1, 0.7, 1.6]) {
+    for (const c of [...Object.values(NEW), ELETROS].flat()) for (const k of [1, 0.7, 1.6]) {
       const i = { ...newItem(c.type, 0, 0), id: 'x', w: c.w * k, d: c.d * k, h: c.h * k }, l = partsOf(i);
       if (l.length < Math.min(2, partsOf({ ...i, w: c.w, d: c.d, h: c.h }).length)) bad.push(`${c.type} vazio`);
       for (const p of l) {
@@ -43,13 +54,16 @@ describe('catálogo', () => {
     expect(n(/cristaleira/i)).toBeGreaterThanOrEqual(8);
     expect(n(/estante/i)).toBeGreaterThanOrEqual(10);
     expect(n(/lareira/i)).toBeGreaterThanOrEqual(10);
+    expect(LAVA_LOUCAS.length).toBeGreaterThanOrEqual(12);
+    expect(CAFES.length).toBeGreaterThanOrEqual(20);
+    for (const c of ELETROS) expect([c.group, c.also], c.name).toEqual(['Cozinha', 'Decoração']);
   });
 });
 
 describe('portas e janelas', () => {
   it('tem pelo menos 30 modelos de cada, sem repetir', () => {
-    expect(STYLES.filter((s) => s.group === 'Portas').length).toBeGreaterThanOrEqual(30);
-    expect(STYLES.filter((s) => s.group === 'Janelas').length).toBeGreaterThanOrEqual(30);
+    expect(STYLES.filter((s) => s.group === 'Portas').length).toBeGreaterThanOrEqual(76);
+    expect(STYLES.filter((s) => s.group === 'Janelas').length).toBeGreaterThanOrEqual(69);
     const keys = STYLES.map(styleKey), names = STYLES.map((s) => s.name);
     expect(new Set(keys).size).toBe(keys.length);
     expect(names.filter((v, i) => names.indexOf(v) !== i)).toEqual([]);

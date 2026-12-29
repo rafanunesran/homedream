@@ -1,12 +1,12 @@
 import { ball, box, cabinet, cup, cyl, doorsFront, into, legs, rep, rim, shade, shelves, shift, tap, tubeX, tubeY, BLACK, DARK, GLASS, METAL, MIRROR, STONE, WATER, WHITE, WOOD, type Build, type Part } from './parts';
 
 const i = into('Banheiro');
-const CHINA = '#fafaf8', IN = '#dfe7ea';
+export const CHINA = '#fafaf8', IN = '#dfe7ea';
 /** Bacia oval com assento, da parede (−y) para a frente. */
-const bowl = (w: number, d: number, z: number, h: number, y: number): Part[] => [cyl(0, y, z + h * 0.45, w, h * 0.5, 'c', d), cup(0, y - d * 0.08, z, w * 0.82, h * 0.5, 'c', d * 0.78), cyl(0, y, z + h * 0.95, w + 1, h * 0.06, WHITE, d + 1), cyl(0, y + 1, z + h, w * 0.62, 0.8, IN, d * 0.66)];
-const basin = (x: number, y: number, z: number, w = 40, d = 34): Part[] => [cup(x, y, z, w, 13, CHINA, d), cyl(x, y, z + 12.6, w - 5, 0.8, IN, d - 5)];
-const vanity = (n: number, foot: number): Build => (w, d, h) => [...shift(cabinet(n)(w, d - 2, h - foot - 4), 0, -1, foot), ...(foot > 0 && foot < 25 ? legs(w, d - 2, foot, 4, DARK) : []), box(0, 0, h - 4, w, d, 4, CHINA)];
-const spray = (x: number, y: number, z: number, h: number): Part[] => [box(x, y, z, 2, 2, h, METAL), box(x, y + 12, z + h - 2, 2, 24, 2, METAL), cyl(x, y + 24, z + h - 5, 22, 2, METAL), box(x, y + 2, z + 8, 14, 4, 4, METAL)];
+export const bowl = (w: number, d: number, z: number, h: number, y: number): Part[] => [cyl(0, y, z + h * 0.45, w, h * 0.5, 'c', d), cup(0, y - d * 0.08, z, w * 0.82, h * 0.5, 'c', d * 0.78), cyl(0, y, z + h * 0.95, w + 1, h * 0.06, WHITE, d + 1), cyl(0, y + 1, z + h, w * 0.62, 0.8, IN, d * 0.66)];
+export const basin = (x: number, y: number, z: number, w = 40, d = 34): Part[] => [cup(x, y, z, w, 13, CHINA, d), cyl(x, y, z + 12.6, w - 5, 0.8, IN, d - 5)];
+export const vanity = (n: number, foot: number): Build => (w, d, h) => [...shift(cabinet(n)(w, d - 2, h - foot - 4), 0, -1, foot), ...(foot > 0 && foot < 25 ? legs(w, d - 2, foot, 4, DARK) : []), box(0, 0, h - 4, w, d, 4, CHINA)];
+export const spray = (x: number, y: number, z: number, h: number): Part[] => [box(x, y, z, 2, 2, h, METAL), box(x, y + 12, z + h - 2, 2, 24, 2, METAL), cyl(x, y + 24, z + h - 5, 22, 2, METAL), box(x, y + 2, z + 8, 14, 4, 4, METAL)];
 
 export const BANHEIRO = [
   i('vasoSuspenso', 'Vaso suspenso', 37, 54, 42, CHINA, (w, d, h) => [...bowl(w, d * 0.86, 12, h - 13, d * 0.07), box(0, -d / 2 + 4, 14, w * 0.8, 8, h - 16)], { wall: true, tags: 'sanitário privada' }),

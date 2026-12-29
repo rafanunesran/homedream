@@ -1,12 +1,12 @@
 import { around, ball, bed, box, chair, cone, cup, cyl, doorsFront, drawers, into, legs, rep, rim, shade, shelves, shift, table, tilted, tubeX, tubeY, wheel, BLACK, CREAM, DARK, METAL, MIRROR, STONE, WHITE, WOOD, type Build, type Part } from './parts';
 
 const i = into('Quarto');
-const pillow = (x: number, y: number, z: number, w = 55, d = 36) => box(x, y, z, w, d, 11, '#ffffff');
+export const pillow = (x: number, y: number, z: number, w = 55, d = 36) => box(x, y, z, w, d, 11, '#ffffff');
 /** Colchão com coberta, sem cabeceira. */
-const mattress = (w: number, d: number, z: number, n: number): Part[] => [box(0, 0, z, w, d, 18, WHITE), box(0, d * 0.14, z + 4, w + 1, d * 0.7, 15), ...rep(n, (k) => pillow(-w / 2 + (w / n) * (k + 0.5), -d / 2 + 24, z + 17, w / n - 10))];
-const CLOTHES = ['#2f5d73', '#c98f3c', '#e4e0d6', '#8e2f35', '#33383d', '#8fa3b5', '#7f9a86'];
-const hung = (w: number, z: number, h: number, d: number): Part[] => rep(Math.max(2, Math.floor((w - 6) / 12.5)), (k) => box(-w / 2 + 8 + k * 12.5, 0, z + (k % 3) * 9, 5, d, h - (k % 3) * 9, CLOTHES[k % 7]));
-const sliding = (n: number, c: string): Build => (w, d, h) => [box(0, -2, 0, w, d - 4, h), ...rep(n, (k) => { const x = -w / 2 + (w / n) * (k + 0.5), y = d / 2 - 2 + (k % 2) * 1.5; return [box(x, y, 4, w / n - 1, 2, h - 8, c), box(x + (k % 2 ? -1 : 1) * (w / n / 2 - 5), y + 1.4, h * 0.42, 3, 1.5, 28, METAL)]; })];
+export const mattress = (w: number, d: number, z: number, n: number): Part[] => [box(0, 0, z, w, d, 18, WHITE), box(0, d * 0.14, z + 4, w + 1, d * 0.7, 15), ...rep(n, (k) => pillow(-w / 2 + (w / n) * (k + 0.5), -d / 2 + 24, z + 17, w / n - 10))];
+export const CLOTHES = ['#2f5d73', '#c98f3c', '#e4e0d6', '#8e2f35', '#33383d', '#8fa3b5', '#7f9a86'];
+export const hung = (w: number, z: number, h: number, d: number): Part[] => rep(Math.max(2, Math.floor((w - 6) / 12.5)), (k) => box(-w / 2 + 8 + k * 12.5, 0, z + (k % 3) * 9, 5, d, h - (k % 3) * 9, CLOTHES[k % 7]));
+export const sliding = (n: number, c: string): Build => (w, d, h) => [box(0, -2, 0, w, d - 4, h), ...rep(n, (k) => { const x = -w / 2 + (w / n) * (k + 0.5), y = d / 2 - 2 + (k % 2) * 1.5; return [box(x, y, 4, w / n - 1, 2, h - 8, c), box(x + (k % 2 ? -1 : 1) * (w / n / 2 - 5), y + 1.4, h * 0.42, 3, 1.5, 28, METAL)]; })];
 
 export const QUARTO = [
   i('camaBox', 'Cama box de casal', 140, 190, 62, '#8fa3b5', (w, d, h) => [...legs(w, d, 8, 6, DARK), box(0, 0, 8, w, d, h - 34, STONE), ...mattress(w - 1, d, h - 28, 2)], { wall: true }),

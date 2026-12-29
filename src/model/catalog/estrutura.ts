@@ -2,25 +2,25 @@ import { ball, box, BRICK, cup, cyl, DARK, GLASS, into, METAL, rep, rim, shade, 
 
 const i = into('Estrutura');
 /** Degraus retos que sobem da frente (+y) para o fundo. thick = 0 enche até o chão. */
-const steps = (n: number, w: number, d: number, h: number, thick = 0): Part[] => rep(n, (k) => {
+export const steps = (n: number, w: number, d: number, h: number, thick = 0): Part[] => rep(n, (k) => {
   const top = (h / n) * (k + 1), y = d / 2 - (d / n) * (k + 0.5);
   return thick ? box(0, y, top - thick, w, d / n + 2, thick) : box(0, y, 0, w, d / n, top);
 });
 /** Corrimão que acompanha os degraus, no lado x. */
-const railing = (x: number, d: number, h: number, c = METAL, posts = 6, high = 88): Part[] => {
+export const railing = (x: number, d: number, h: number, c = METAL, posts = 6, high = 88): Part[] => {
   const len = Math.hypot(d, h), a = (Math.atan2(h, d) * 180) / Math.PI;
   return [...rep(posts, (k) => { const u = (k + 0.5) / posts; return box(x, d / 2 - d * u, h * u, 3, 3, high, c); }), { ...box(x, 0, h / 2 + high - 2, 5, len, 5, c), tilt: a }];
 };
-const slope = (d: number, h: number) => (Math.atan2(h, d) * 180) / Math.PI;
+export const slope = (d: number, h: number) => (Math.atan2(h, d) * 180) / Math.PI;
 /** Guarda-corpo: pilares, corrimão e o miolo dado. */
-const guard = (n: number, c: string, fill: (w: number, h: number) => Part[]) => (w: number, d: number, h: number): Part[] => [...rep(n, (k) => box(-w / 2 + 2.5 + (k * (w - 5)) / (n - 1), 0, 0, 4, Math.min(d, 5), h - 4, c)), box(0, 0, h - 4, w, d, 4, c), ...fill(w, h)];
+export const guard = (n: number, c: string, fill: (w: number, h: number) => Part[]) => (w: number, d: number, h: number): Part[] => [...rep(n, (k) => box(-w / 2 + 2.5 + (k * (w - 5)) / (n - 1), 0, 0, 4, Math.min(d, 5), h - 4, c)), box(0, 0, h - 4, w, d, 4, c), ...fill(w, h)];
 /** Casca em arco, de trás para a frente. */
-const vault = (w: number, d: number, h: number, n: number): Part[] => rep(n, (k) => {
+export const vault = (w: number, d: number, h: number, n: number): Part[] => rep(n, (k) => {
   const a = ((k + 0.5) / n) * Math.PI, dy = Math.sin(a) * (d / 2), dz = Math.cos(a) * h;
   return { ...box(0, -Math.cos(a) * (d / 2 - 1), Math.sin(a) * (h - 2), w, (Math.hypot(dy, dz) * Math.PI) / n + 2, 2), tilt: (-Math.atan2(dz, dy) * 180) / Math.PI };
 });
 /** Vazados de cobogó num painel: grade quadrada com moldura. */
-const lattice = (w: number, d: number, h: number, size: number): Part[] => {
+export const lattice = (w: number, d: number, h: number, size: number): Part[] => {
   const nx = Math.max(1, Math.round(w / size)), nz = Math.max(1, Math.round(h / size)), sx = w / nx, sz = h / nz;
   return [...rep(nx + 1, (k) => box(-w / 2 + k * sx + (k ? (k === nx ? -1.5 : 0) : 1.5), 0, 0, 3, d, h)), ...rep(nz + 1, (k) => box(0, 0, k * sz - (k ? (k === nz ? 3 : 1.5) : 0), w, d, 3)), ...rep(nx * nz, (k) => { const x = -w / 2 + ((k % nx) + 0.5) * sx, z = Math.floor(k / nx) * sz; return [box(x, 0, z, 2.4, d * 0.8, sz), box(x, 0, z + sz / 2 - 1.2, sx, d * 0.8, 2.4)]; })];
 };
