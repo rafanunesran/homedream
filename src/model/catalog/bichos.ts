@@ -217,7 +217,7 @@ bowlFish('peixeNeon', 'Peixes neon em cardume', '#2f8fd8', 'tetra', 45, 24, 30, 
 /* ---------- Tartarugas ---------- */
 const ring = (r: number, n: number, a: number): [number, number][] => Array.from({ length: n }, (_, k) => [Math.cos(a + (k / n) * 2 * Math.PI) * r, Math.sin(a + (k / n) * 2 * Math.PI) * r]);
 const turtle = (type: string, name: string, color: string, tags: string, w: number, l: number, h: number, o: { skin: string; rim: string; plate: string; mark?: string; flat?: boolean; cheek?: string; smooth?: boolean; spur?: boolean; nose?: boolean }) => {
-  const z = h * 0.2, s = w * 0.3, head: P3 = [0, l * 0.6, h * (o.flat ? 0.42 : 0.5)];
+  const s = w * 0.3, head: P3 = [0, l * 0.6, h * (o.flat ? 0.42 : 0.5)];
   const top = (px: number, py: number) => h * 0.55 + h * 0.43 * Math.sqrt(Math.max(0.05, 1 - (px * px) / (w * w * 0.25) - (py * py) / (l * l * 0.25)));
   pet(`tartaruga${type}`, name, color, `réptil tartaruga cágado ${tags}`, [
     at([0, 0, h * 0.44], w, l, h * 0.3, o.rim), at([0, 0, h * 0.55], w * 0.97, l * 0.97, h * 0.86), ...(o.smooth ? [] : [...[[0, 0], ...ring(0.24, 6, 0), ...ring(0.38, 9, 0.35)].map(([px, py]) => at([px * w, py * l, top(px * w, py * l) - h * 0.05], w * 0.2, l * 0.17, h * 0.14, o.plate))]),

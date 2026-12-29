@@ -36,7 +36,7 @@ const FAMILIES: [string, RegExp, Group[]?][] = [
   ['Mesas de jogo', /^mesa de (sinuca|pebolim|pingue|bilhar|jogo|poquer|carteado)/], ['Fogueiras', /^(fogueira|mesa de fogo)/], ['Mesas de jardim', /^(mesa (de jardim|de piquenique|com guarda-sol)|conjunto de varanda)/],
   ['Mesas de jantar', /^(mesa(?! (com maquina|infantil|dobravel de parede))|canto alemao)/],
 
-  ['Berços', /^(berco|moises)/], ['Camas', /^(cama(?! (para pet|elastica|de gato|de cachorro))|bicama|beliche|treliche)/], ['Guarda-roupas', /^(guarda-roupa|closet|modulo de closet|arara)/],
+  ['Berços', /^(berco|moises)/], ['Camas', /^(cama(?! (para pet|elastica|de gato|de cachorro))|bicama|beliche|treliche)/], ['Guarda-roupas', /^(guarda-roupa|closet|modulo de closet|arara(?!-azul))/],
   ['Cômodas e gaveteiros', /^(comoda|gaveteiro|arquivo|bau)\b/], ['Penteadeiras', /^penteadeira/], ['Espelhos', /^(espelho(?! sol)|espelheira)/],
 
   ['Geladeiras e freezers', /^(geladeira|refrigerador|frigobar|freezer|cervejeira|adega)/], ['Churrasqueiras e fornos externos', /^(churrasqueira|area gourmet|forno de pizza|forno a lenha)/],
