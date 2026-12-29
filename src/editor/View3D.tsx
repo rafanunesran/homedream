@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Camera, Footprints, Home, LogOut, PanelBottomClose, PanelTop, SquareDashed, SunMedium } from 'lucide-react';
+import { Box, Camera, Footprints, Home, LogOut, PanelBottomClose, SquareDashed, SunMedium } from 'lucide-react';
 import { addRoofExtra, beginGesture, closeRoof, editFloor, editRoofExtra, endGesture, openRoof, pickItems, select, useEditor } from '../store';
 import { ROOF_EXTRAS } from '../model/roof';
 import { flash } from '../ui/dialog';
@@ -73,7 +73,6 @@ export default function View3D() {
   useEffect(() => { if (go) { stage.scene?.goCam(go); setLook({ go: null }); } }, [go]);
 
   if (failed) return <div className="empty"><p>Este navegador não conseguiu abrir o 3D. Verifique se a aceleração gráfica está ligada, ou tente outro navegador.</p></div>;
-  const roofed = project.floors.at(-1)?.roof && (look.all || floorId === project.floors.at(-1)!.id);
   return (
     <div className="view3d">
       <canvas ref={canvas} aria-label="Casa em 3D" />
@@ -88,9 +87,7 @@ export default function View3D() {
         </> : walking
           ? <button onClick={() => setLook({ walking: false })}><LogOut size={19} />Sair do passeio</button>
           : <>
-            {roofed && look.walls === 'cheias'
-              ? <button aria-pressed={look.roof} aria-label="Mostrar telhado" onClick={() => setLook({ roof: !look.roof })}><PanelTop size={19} />Telhado</button>
-              : <button aria-label="Baixar paredes" aria-pressed={look.walls === 'baixas'} onClick={() => setLook({ walls: look.walls === 'baixas' ? 'cheias' : 'baixas', flat: null })}><PanelBottomClose size={19} />Paredes</button>}
+            <button aria-label="Baixar paredes" aria-pressed={look.walls === 'baixas'} onClick={() => setLook({ walls: look.walls === 'baixas' ? 'cheias' : 'baixas', flat: null })}><PanelBottomClose size={19} />Paredes</button>
             <button onClick={() => { select(null); setLook({ walking: true, flat: null }); }}><Footprints size={19} />Passear</button>
             <button aria-label="Enquadrar a casa" onClick={() => { setLook({ flat: null }); stage.scene?.home(); }}><Home size={19} />Enquadrar</button>
           </>}

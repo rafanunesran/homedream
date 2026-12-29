@@ -6,8 +6,8 @@ import type { HouseScene } from './scene';
 /** Vistas sem perspectiva; `iso` é a inclinada, no estilo maquete. */
 export type Flat = 'iso' | 'topo' | 'frente' | 'fundos' | 'esquerda' | 'direita';
 /** O que a vista 3D mostra. Não faz parte do projeto. */
-export interface Look { walls: WallMode; roof: boolean; all: boolean; flat: Flat | null; cut: { axis: 'x' | 'z'; at: number } | null; eye: number; /** Vista do telhado: tocar escolhe e coloca peças. */ roofing?: boolean }
-export const LOOK: Look = { walls: 'cheias', roof: true, all: false, flat: null, cut: null, eye: 160 };
+export interface Look { walls: WallMode; /** Telhado também fora da vista dele. */ roof: boolean; all: boolean; flat: Flat | null; cut: { axis: 'x' | 'z'; at: number } | null; eye: number; /** Vista do telhado: tocar escolhe e coloca peças. */ roofing?: boolean }
+export const LOOK: Look = { walls: 'cheias', roof: false, all: false, flat: null, cut: null, eye: 160 };
 
 interface Stage extends Look {
   walking: boolean;
