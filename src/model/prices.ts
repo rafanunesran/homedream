@@ -152,7 +152,8 @@ luzConeTrio:420 luzBalao:220 luzFume:260 luzLustreModerno:1100 luzPlafonNuvem:22
 
 /** Não entram na conta: pessoas, animais, veículos e formas livres. O resto do ar-condicionado já está no preço dele. */
 export const OUT = new Set(`pessoa crianca mulher cachorro gato idoso cadeirante bebe carro moto bicicleta carroHatch carroSuv picape van trailer barco patinete carroConversivel carroFusca carroEletrico motorhome quadriciclo trator skateBike caiaque
-bloco cilindro esfera coneLivre tuboLivre molduraLivre cupulaLivre cuboVazado piramideLivre prismaL condensadora`.trim().split(/\s+/));
+bloco cilindro esfera coneLivre tuboLivre molduraLivre cupulaLivre cuboVazado piramideLivre prismaL condensadora
+caoLabrador caoGolden caoPastor caoHusky caoDalmata caoRottweiler caoBorder caoBeagle caoBulldog caoPug caoPoodle caoShihTzu caoYorkshire caoDachshund caoLulu caoCaramelo gatoSiames gatoPersa gatoMaineCoon gatoSphynx gatoBengal gatoRagdoll gatoBritish gatoFold gatoAzulRusso gatoAbissinio gatoAngora gatoMunchkin gatoBobtail gatoNoruegues gatoBombaim gatoTricolor coelhoAngora coelhoLop coelhoLeao coelhoHolandes coelhoGigante hamsterSirio hamsterRusso hamsterChines hamsterRoborovski hamsterAngora porquinhoIngles porquinhoAbissinio porquinhoPeruano porquinhoSkinny porquinhoCoroado aveCalopsita avePeriquito avePapagaio aveCanario aveArara peixeBetta peixePalhaco peixeDourado peixeDisco peixeNeon tartarugaJabuti tartarugaTigreDagua tartarugaCaixa tartarugaCascoMole tartarugaSulcata lagartoIguana lagartoCamaleao lagartoGecko lagartoTeiu lagartoDragao galinhaCaipira galinhaCarijo galinhaSedosa galinhaPolonesa galinhaGalo`.trim().split(/\s+/));
 
 /** Item novo no catálogo, ainda sem preço aqui: valor típico do ambiente dele para 1 m³ de tamanho. */
 const TYPICAL: Record<string, number> = { Sala: 1200, Quarto: 1300, Cozinha: 1800, Banheiro: 1500, Serviço: 900, Decoração: 500, Pet: 900, Iluminação: 1200, Estrutura: 1500, Elétrica: 900, Externo: 600 };

@@ -1,3 +1,4 @@
+import { variantsOf } from './variants';
 import { describe, expect, it } from 'vitest';
 import { CATALOG, GROUPS, partsOf } from './catalog';
 import { SALA } from './catalog/sala';
@@ -19,6 +20,7 @@ import { ESTRUTURA2 } from './catalog/estrutura2';
 import { ELETRICA2 } from './catalog/eletrica2';
 import { EXTERNO2 } from './catalog/externo2';
 import { LUZ } from './catalog/luz';
+import { BICHOS } from './catalog/bichos';
 import { SECADORES } from './catalog/secadores';
 import { PET } from './catalog/pet';
 import { CAFES, ELETROS, LAVA_LOUCAS } from './catalog/eletros';
@@ -34,6 +36,12 @@ const NEW = { SALA, QUARTO, COZINHA, BANHEIRO, SERVICO, DECORACAO, ESTRUTURA, EL
   SALA2, QUARTO2, COZINHA2, BANHEIRO2, SERVICO2, DECORACAO2, ESTRUTURA2, ELETRICA2, EXTERNO2, PET, LUZ };
 
 describe('catálogo', () => {
+  it('tem os bichos pedidos: 15 raças de cachorro, 15 de gato e 8 outros com 5 variações', () => {
+    const n = (r: RegExp) => BICHOS.filter((c) => r.test(c.name)).length;
+    expect([n(/^Cachorro (?!vira)/), n(/^Gato (?!vira)/), n(/vira-lata/)]).toEqual([15, 15, 2]);
+    for (const r of [/^Coelho/, /^Hamster/, /^Porquinho/, /^(Calopsita|Periquito|Papagaio|Canário|Arara)/, /^Peixe/, /^Tartaruga/, /^Lagarto/, /^Gal(inha|o)/]) expect(n(r), String(r)).toBe(5);
+    for (const c of BICHOS) { expect(c.group).toBe('Pet'); expect(c.build(c.w, c.d, c.h).length, c.name).toBeLessThan(230); expect(variantsOf({ type: c.type })?.list.length, c.name).toBeGreaterThanOrEqual(5); }
+  });
   it('tem pelo menos 30 itens novos em cada ambiente', () => { for (const [k, l] of Object.entries(NEW)) expect(l.length, k).toBeGreaterThanOrEqual(30); });
   it('não repete tipo nem nome', () => {
     for (const l of [CATALOG.map((c) => c.type), CATALOG.map((c) => `${c.group}: ${c.name}`)]) expect(l.filter((v, i) => l.indexOf(v) !== i)).toEqual([]);
@@ -41,7 +49,7 @@ describe('catálogo', () => {
   });
   it('desenha cada item dentro da medida, no tamanho normal e em outros', () => {
     const bad: string[] = [];
-    for (const c of [...Object.values(NEW), ELETROS, SECADORES].flat()) for (const k of [1, 0.7, 1.6]) {
+    for (const c of [...Object.values(NEW), ELETROS, SECADORES, BICHOS].flat()) for (const k of [1, 0.7, 1.6]) {
       const i = { ...newItem(c.type, 0, 0), id: 'x', w: c.w * k, d: c.d * k, h: c.h * k }, l = partsOf(i);
       if (l.length < Math.min(2, partsOf({ ...i, w: c.w, d: c.d, h: c.h }).length)) bad.push(`${c.type} vazio`);
       for (const p of l) {

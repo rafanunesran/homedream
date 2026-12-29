@@ -36,7 +36,7 @@ const FAMILIES: [string, RegExp, Group[]?][] = [
   ['Mesas de jogo', /^mesa de (sinuca|pebolim|pingue|bilhar|jogo|poquer|carteado)/], ['Fogueiras', /^(fogueira|mesa de fogo)/], ['Mesas de jardim', /^(mesa (de jardim|de piquenique|com guarda-sol)|conjunto de varanda)/],
   ['Mesas de jantar', /^(mesa(?! (com maquina|infantil|dobravel de parede))|canto alemao)/],
 
-  ['Berços', /^(berco|moises)/], ['Camas', /^(cama(?! (para pet|elastica|de gato|de cachorro))|bicama|beliche|treliche)/], ['Guarda-roupas', /^(guarda-roupa|closet|modulo de closet|arara)/],
+  ['Berços', /^(berco|moises)/], ['Camas', /^(cama(?! (para pet|elastica|de gato|de cachorro))|bicama|beliche|treliche)/], ['Guarda-roupas', /^(guarda-roupa|closet|modulo de closet|arara(?!-azul))/],
   ['Cômodas e gaveteiros', /^(comoda|gaveteiro|arquivo|bau)\b/], ['Penteadeiras', /^penteadeira/], ['Espelhos', /^(espelho(?! sol)|espelheira)/],
 
   ['Geladeiras e freezers', /^(geladeira|refrigerador|frigobar|freezer|cervejeira|adega)/], ['Churrasqueiras e fornos externos', /^(churrasqueira|area gourmet|forno de pizza|forno a lenha)/],
@@ -51,7 +51,8 @@ const FAMILIES: [string, RegExp, Group[]?][] = [
   ['Cortinas e persianas', /^(cortina|persiana)/], ['Tapetes', /^(tapete|passadeira|capacho)/], ['Abajures', /^(abajur|luminaria de (leitura|mesa))/], ['Luminárias de piso', /^luminaria/],
   ['Pendentes e lustres', /^(pendente|lustre)/], ['Luzes de teto', /^(plafon|spot|trilho|perfil de led|painel de led|fita de led)/], ['Arandelas', /^arandela/], ['Luzes de jardim', /^(poste|balizador|espeto de luz|refletor|totem)/],
   ['Vasos e flores', /^(vaso (de flores|decorativo|com capim)|orquidea|suculentas|arranjo|planta pendente)/], ['Plantas', /^(planta|costela|espada|palmeira de vaso|figueira|cacto|vaso grande|vaso com|samambaia|jiboia)/],
-  ['Esculturas', /^(escultura|busto|globo|estatua)/], ['Velas', /^(vela|lanterna|castical)/], ['Livros', /^(pilha|fileira) de livros/], ['Pessoas', /^(pessoa|crianca|homem|mulher|bebe)/], ['Animais', /^(cachorro|gato)\b/],
+  ['Esculturas', /^(escultura|busto|globo|estatua)/], ['Velas', /^(vela|lanterna|castical)/], ['Livros', /^(pilha|fileira) de livros/], ['Pessoas', /^(pessoa|crianca|homem|mulher|bebe)/], ['Raças de cachorro', /^cachorro\b/], ['Raças de gato', /^gato\b/], ['Coelhos', /^coelho\b/], ['Hamsters', /^hamster/], ['Porquinhos-da-índia', /^porquinho/], ['Aves', /^(calopsita|periquito|papagaio|canario|arara-azul)/],
+  ['Peixes', /^peixes?\b/], ['Tartarugas', /^tartaruga/], ['Lagartos', /^lagarto/], ['Galinhas', /^(galinha|galo)\b/],
   ['Instrumentos', /^(piano|teclado|violao|bateria|guitarra)/], ['Som', /^(caixa de som(?! de teto)|soundbar|vitrola)/],
 
   ['Escadas', /^escada (?!dobravel|de piscina|de entrada)/], ['Rampas e degraus', /^(rampa|degrau|escada de entrada)/], ['Elevadores', /^(elevador|plataforma elevatoria)/], ['Vigas', /^(viga|trelica)/], ['Colunas e pilares', /^(coluna|pilar)/, ['Estrutura']],
