@@ -9,6 +9,7 @@ import { simulate, STRUCT, type Level, type StructIssue, type StructResult } fro
 import { SINK_MAX, sinkColor, sinkRgb, useColor } from '../editor/heat';
 import { editProject, editQuiet, undo, useEditor } from '../store';
 import { applySizes, type Sized } from '../model/sizing';
+import { HouseMaterial } from './Made';
 import { Parts } from './Parts';
 import { Dialog, Fold, Segment, Slider } from './fields';
 import { goTo } from './Extras';
@@ -87,7 +88,7 @@ function Proposal({ fix, floorId, setFloorId }: { fix: Reinforced; floorId: stri
 }
 
 export function Structure({ start, onClose }: { /** Abre direto nas peças: "partes" ou "peca:<id>". */ start?: string; onClose: () => void }) {
-  const p = useEditor((s) => s.project!), opts: StructOpts = { ...STRUCT, ...p.struct }, key = `${opts.slab}|${opts.bearing}|${opts.cover}`;
+  const p = useEditor((s) => s.project!), opts: StructOpts = { ...STRUCT, ...p.struct }, key = `${opts.slab}|${opts.bearing}|${opts.cover}|${opts.made}|${opts.fbk}`;
   const set = (v: Partial<StructOpts>) => editQuiet((d) => { d.struct = { ...d.struct, ...v }; });
   const [result, setResult] = useState<StructResult | null>(null), [job, setJob] = useState({ name: 'Preparando', at: 0 }), [busy, setBusy] = useState(true), [failed, setFailed] = useState(false);
   const [floorId, setFloorId] = useState(useEditor.getState().floorId), [picked, setPicked] = useState<number | null>(null);
@@ -152,6 +153,7 @@ export function Structure({ start, onClose }: { /** Abre direto nas peças: "par
       </>}
       <Fold title="O que a simulação considera" open={!!result && !list.length}>
         <Slider label="Espessura da laje" min={8} max={25} step={1} value={opts.slab} text={`${opts.slab} cm`} onChange={(slab) => set({ slab })} />
+        <HouseMaterial p={p} opts={opts} />
         <Segment label="Paredes que sustentam" value={opts.bearing} options={{ todas: 'Todas', marcadas: 'Só as marcadas como estruturais' }} onChange={(bearing) => set({ bearing })} />
         <Segment label="Em cima do último andar" value={opts.cover} options={{ laje: 'Laje', leve: 'Só telhado e forro' }} onChange={(cover) => set({ cover })} />
         <p className="quiet wide">Conta o peso das lajes, paredes, telhado, piscinas, caixas d'água e das pessoas e móveis. Supõe laje maciça de concreto comum e bloco comum. Vidro, cobogó, meia parede e parede com menos de 9 cm não sustentam, a não ser que você marque a parede como estrutural. Ficam de fora: solo, fundação, vento, ferragem e escadas.</p>

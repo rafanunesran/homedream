@@ -8,6 +8,7 @@ import { BEAMS, growBeam, growPillar, PILLARS, slenderness } from './beams';
 import { itemDef, nameOf } from './catalog';
 import { dist, inFace, lerp, project as onto, roomFaces, unit, wallLen } from './geometry';
 import { blocked } from './columns';
+import { withMade } from './walls';
 import { hopeful, reaches, simulate, strong, type StructIssue, type StructResult } from './structure';
 import { newItem } from './templates';
 
@@ -37,7 +38,7 @@ export function roomFor(f: Floor, a: Pt, b: Pt) {
 }
 
 export async function reinforce(source: Project, opts: StructOpts, step: (name: string, done: number) => Promise<void> | void = () => undefined): Promise<Reinforced> {
-  const p = structuredClone(source), { floors } = p, tries = new Map<string, number>(), ROUNDS = 14;
+  const p = structuredClone(withMade(source, opts)), { floors } = p, tries = new Map<string, number>(), ROUNDS = 14;
   const hear = (name: string, k: number) => (s: string, at: number) => step(`${name}: ${s.toLowerCase()}`, k + at / (ROUNDS + 2));
   const before = await simulate(source, opts, hear('Antes', 0));
   let after = before, fine = true;

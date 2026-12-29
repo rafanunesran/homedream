@@ -3,6 +3,8 @@ import type { RoofPartKind } from './roofParts';
 export interface Pt { x: number; y: number }
 
 /** Campos opcionais: projetos antigos não os têm e continuam valendo. */
+/** Do que a parede é feita. Valores em walls.ts. */
+export type WallMade = 'concreto' | 'ceramico' | 'macico' | 'soloCimento' | 'moldada' | 'steelFrame' | 'woodFrame' | 'taipa' | 'adobe' | 'baiano' | 'concretoVedacao' | 'celular' | 'drywall';
 export interface Wall {
   id: string; a: Pt; b: Pt; thickness: number;
   /** Altura própria na ponta a e na ponta b (topo inclinado). Sem valor, vale o pé-direito. */
@@ -10,6 +12,8 @@ export interface Wall {
   /** Divisória invisível: separa ambientes sem existir de fato. */
   hidden?: boolean;
   glass?: boolean;
+  /** Material, e resistência do bloco em MPa. Sem valor, vale o material da casa. */
+  made?: WallMade; fbk?: number;
   /** Parede vazada, montada com peças de cobogó. */
   cobogo?: Cobogo;
   /** Cor de cada face, por cima da cor do cômodo. A face A fica à direita de quem olha de a para b na tela. */
@@ -200,7 +204,7 @@ export interface Task { id: string; text: string; done: boolean; due?: string; c
 export interface Pin { id: string; img?: string; color?: string; text?: string }
 
 /** Escolhas da simulação estrutural. `slab` é a espessura da laje em cm. */
-export interface StructOpts { slab: number; bearing: 'todas' | 'marcadas'; cover: 'laje' | 'leve' }
+export interface StructOpts { slab: number; bearing: 'todas' | 'marcadas'; cover: 'laje' | 'leve'; /** Material das paredes da casa. */ made?: WallMade; fbk?: number }
 
 /** Escolhas da estimativa de custo. `side` guarda as linhas que a pessoa mudou de lado. */
 export interface Budget { uf?: string; level?: 'simples' | 'medio' | 'alto'; work?: 'nova' | 'reforma'; side?: Record<string, 'obra' | 'decor' | 'fora'> }
