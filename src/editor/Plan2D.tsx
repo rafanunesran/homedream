@@ -1,3 +1,5 @@
+import { PILLARS } from '../model/beams';
+import { snapToWallLine } from '../model/columns';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Floor, Item, Line, Opening, Pt, Selection, Wall } from '../model/types';
 import { ventAt } from '../model/earthTube';
@@ -451,8 +453,8 @@ export function Plan2D() {
       if (!it) return;
       const to = { x: p.x + g.off.x, y: p.y + g.off.y };
       const wall = itemDef(it.type).wall && !e.altKey ? snapItemToWall(to, it.d, f.walls) : null;
-      const lines: [Pt, Pt][] = [];
-      if (wall && prefs.snap) { it.x = wall.x; it.y = wall.y; it.rot = wall.rot; } else {
+      const lines: [Pt, Pt][] = [], line = prefs.snap && !e.altKey ? snapToWallLine(it, to, f) : null;
+      if (line) Object.assign(it, line); else if (wall && prefs.snap) { it.x = wall.x; it.y = wall.y; it.rot = wall.rot; } else {
         it.x = Math.round(to.x); it.y = Math.round(to.y);
         // Alinha o centro ou as bordas com os outros móveis.
         if (prefs.snap && !e.altKey) for (const c of ['x', 'y'] as const) {
@@ -696,6 +698,7 @@ export function Plan2D() {
         </g>
         {selRun && <g data-aux stroke={MARK} fill="none">{selRun.walls.map((w) => { const [p, q] = [onto(w.a, selRun.a, selRun.b).q, onto(w.b, selRun.a, selRun.b).q]; return <path key={w.id} d={`M${p.x} ${p.y}L${q.x} ${q.y}`} strokeWidth={w.hidden ? 5 : w.thickness} />; })}</g>}
         {floor.openings.map((o) => { const w = floor.walls.find((k) => k.id === o.wallId); return w && <OpeningSymbol key={o.id} o={o} wall={w} on={selection?.id === o.id} theme={theme} />; })}
+        {items.filter((i) => PILLARS.includes(i.type) && floor.walls.some((w) => !w.hidden && onto(i, w.a, w.b).d < w.thickness / 2)).map((i) => <g key={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`} pointerEvents="none"><rect x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} fill={theme.room} stroke={INK} strokeWidth={2} /><path d={`M${-i.w / 2} ${-i.d / 2}L${i.w / 2} ${i.d / 2}M${i.w / 2} ${-i.d / 2}L${-i.w / 2} ${i.d / 2}`} stroke={INK} strokeWidth={1.4} /></g>)}
         {ghost && <g opacity={0.6} data-aux><OpeningSymbol on theme={theme} o={{ ...newOpening(openingKind, ghost.wall.id, ghost.t, openingStyle), id: 'g' }} wall={ghost.wall} /></g>}
         {faces.map(({ room, face }) => {
           const xs = face.poly.map((p) => p.x);

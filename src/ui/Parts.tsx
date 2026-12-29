@@ -1,14 +1,16 @@
 /** O que sustenta a casa: a pessoa marca paredes, vigas e pilares, e o app calcula a espessura de cada peça. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check as Tick, MapPin, MoveHorizontal, Split, TriangleAlert } from 'lucide-react';
+import { Check as Tick, Columns3, MapPin, MoveHorizontal, Split, TriangleAlert } from 'lucide-react';
 import type { Floor, Item, Project, StructOpts, Wall } from '../model/types';
 import { corners } from '../model/arrange';
 import type { Chosen } from '../model/edit';
 import { nameOf } from '../model/catalog';
 import { roomFaces, wallShape } from '../model/geometry';
+import { setColumns } from '../model/columns';
 import { applySizes, partText, partType, sizeParts, type Part, type Sized } from '../model/sizing';
 import { STRUCT, strong, wallName } from '../model/structure';
 import { editFloor, editProject, editWalls, useEditor } from '../store';
+import { Columns } from './Columns';
 import { Fold, Segment } from './fields';
 import { show } from './dialog';
 import { goTo } from './Extras';
@@ -43,10 +45,12 @@ export function Bearing({ piece, floor, group }: { piece: Wall | Item; floor: Fl
   return <>
     <Segment label="Na estrutura" value={markOf(piece.bearing)} options={MARKS(wall)} onChange={(m) => (wall ? editWalls({ bearing: fromMark(m) }) : editFloor((f) => setMark(f, piece.id, m)))} />
     {piece.bearing === undefined && <p className="quiet wide">{autoText(o, wall)}</p>}
-    {group?.partial ? <button className="btn wide" onClick={() => editWalls({})}><Split size={17} />Separar para calcular</button> : piece.bearing !== false && (part ? <div className="partcard wide" role="status">
+    {wall && piece.bearing !== false && !group?.partial && <Columns key={ids.join()} walls={group?.walls ?? [piece as Wall]} floor={floor} />}
+    {group?.partial ? <button className="btn wide" onClick={() => editWalls({})}><Split size={17} />Separar para calcular e pôr colunas</button> : piece.bearing !== false && (part ? <div className="partcard wide" role="status">
       <p>{partText(part)}</p>
       {mine.length > 1 && <p className="quiet">São {mine.length} pedaços nesta reta. Este é o que mais precisa de atenção.</p>}
       {grow.length > 0 && <button className="btn main" onClick={() => editProject((d) => applySizes(d, out!.sized, grow.map((k) => k.id)))}><MoveHorizontal size={17} />{grow.length > 1 ? `Engrossar os ${grow.length} pedaços` : `Engrossar para ${grow[0].need}`}</button>}
+      <PutColumns part={part} />
       <button className="btn" onClick={() => show('estrutura', `peca:${piece.id}`)}>Ver todas as peças</button>
       <small className="quiet">Estimativa para o engenheiro conferir.</small>
     </div> : out ? <p className="quiet wide">Esta peça não segura nada nesta casa.</p>
@@ -54,6 +58,12 @@ export function Bearing({ piece, floor, group }: { piece: Wall | Item; floor: Fl
     {failed && <p className="note wide">Não consegui terminar a conta.</p>}
     {!part && piece.bearing === false && <button className="btn wide" onClick={() => show('estrutura', `peca:${piece.id}`)}>Ver todas as peças</button>}
   </>;
+}
+
+/** Opção a engrossar: pôr as colunas que bastam. */
+function PutColumns({ part }: { part: Part }) {
+  const k = part.columns;
+  return k ? <button className="btn" onClick={() => editProject((d) => { setColumns(d, part.floorId, part.id, k); })}><Columns3 size={17} />{part.has ? `Ficar com ${k} colunas` : k === 1 ? 'Pôr 1 coluna' : `Pôr ${k} colunas`}</button> : null;
 }
 
 function PartMap({ floor, opts, parts, picked, onPick }: { floor: Floor; opts: StructOpts; parts: Part[]; picked: string | null; onPick: (id: string) => void }) {
@@ -69,7 +79,7 @@ function PartMap({ floor, opts, parts, picked, onPick }: { floor: Floor; opts: S
     {rooms.map(({ room }) => <text key={room.id} x={room.x} y={room.y} fontSize={size * 0.95} textAnchor="middle">{room.name}</text>)}
     {walls.map((w) => <g key={w.id} className={`part ${look(w)}${w.id === picked ? ' on' : ''}`} {...press(w.id, `Parede ${wallName(floor, w, rooms)}`)}>
       <line x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} stroke="transparent" strokeWidth={size * 2} /><polygon points={wallShape(w, floor.walls).poly.map((q) => `${q.x},${q.y}`).join(' ')} /></g>)}
-    {items.map((i) => { const c = corners({ ...i, w: Math.max(i.w, 24), d: Math.max(i.d, 24) }).map((q) => `${q.x},${q.y}`).join(' '); return <g key={i.id} className={`part ${look(i)}${i.id === picked ? ' on' : ''}`} {...press(i.id, nameOf(i))}><polygon points={c} stroke="transparent" strokeWidth={size * 1.2} fill="transparent" className="hit" /><polygon points={c} strokeDasharray={partType(i) === 'beam' ? '30 12' : undefined} /></g>; })}
+    {items.map((i) => { const least = partType(i) === 'pillar' ? size : 24, c = corners({ ...i, w: Math.max(i.w, least), d: Math.max(i.d, least) }).map((q) => `${q.x},${q.y}`).join(' '); return <g key={i.id} className={`part ${look(i)}${i.id === picked ? ' on' : ''}`} {...press(i.id, nameOf(i))}><polygon points={c} stroke="transparent" strokeWidth={size * 1.2} fill="transparent" className="hit" /><polygon points={c} strokeDasharray={partType(i) === 'beam' ? '30 12' : undefined} /></g>; })}
     {parts.filter((k) => k.tag).map((k) => <text key={k.id} className="tag" x={k.at.x} y={k.at.y} dy="0.36em" fontSize={size * 0.9} textAnchor="middle">{k.tag}</text>)}
   </svg>;
 }
@@ -106,13 +116,15 @@ export function Parts({ start, floorId, setFloorId, onSized }: { start?: string;
     {piece && <div className="partcard"><b>{wall ? `Parede ${wallName(f, piece as Wall, roomFaces(f))}` : nameOf(piece as Item)}</b>
       <Segment label="Na estrutura" value={markOf(piece.bearing)} options={MARKS(wall)} onChange={(m) => editFloorById(f.id, (g) => setMark(g, piece.id, m))} />
       <p>{busy ? 'Calculando' : part ? partText(part) : counts(piece, f, o) ? 'Esta peça não segura nada nesta casa.' : 'A simulação não conta com ela para segurar a casa.'}</p>
+      {part && <PutColumns part={part} />}
+      {wall && piece.bearing !== false && <Columns key={piece.id} walls={[piece as Wall]} floor={f} />}
       <button className="btn" onClick={() => { useEditor.setState({ floorId: f.id }); goTo({ type: wall ? 'wall' : 'item', id: piece.id }, wall ? { x: ((piece as Wall).a.x + (piece as Wall).b.x) / 2, y: ((piece as Wall).a.y + (piece as Wall).b.y) / 2 } : (piece as Item)); }}><MapPin size={17} />Mostrar na planta</button></div>}
     <div className="field"><span>Marcar tudo em {f.name}</span><div className="pair"><button className="btn" onClick={() => all('sim')}>Tudo estrutural</button><button className="btn" onClick={() => all('nao')}>Nada estrutural</button></div></div>
     {left > 0 && <p className="note">Mesmo com as medidas novas, a simulação ainda aponta {left} {left === 1 ? 'ponto' : 'pontos'} para rever, como vão grande ou parede sem apoio. Volte à simulação para ver e corrigir com vigas e pilares.</p>}
     {grow.length > 0 && <div className="simplan"><h3>Precisam engrossar</h3><ul className="issues">{grow.map(row)}</ul><p className="quiet">A parede cresce metade para cada lado. Confira os móveis encostados nela.</p></div>}
     {bad.length > 0 && <div className="simplan"><h3>Engrossar não resolve</h3><ul className="issues">{bad.map(row)}</ul></div>}
     {fine.length > 0 && <Fold title={`Já têm medida suficiente (${fine.length})`}><ul className="issues wide">{fine.map(row)}</ul></Fold>}
-    <p className="note">É uma estimativa para o engenheiro conferir. O app não garante que a casa é segura. A conta supõe bloco comum e concreto comum, sem fundação, ferragem nem vento.</p>
+    <p className="note">É uma estimativa para o engenheiro conferir. O app não garante que a casa é segura. A conta supõe bloco comum, concreto comum e uma cinta de concreto ligando as colunas no alto da parede, sem fundação, ferragem nem vento.</p>
   </>;
 }
 
