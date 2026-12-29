@@ -84,6 +84,8 @@ export function buildModule(m: Mod, w: number, d: number, h: number): Part[] {
     const a = 60;
     return [box(0, -d / 2 + 25, 0, w, 50, foot, DARK), box(-w / 2 + 25, 0, 0, 50, d, foot, DARK), box(0, -d / 2 + a / 2 - 1.5, foot, w, a - 3, body), box(-w / 2 + a / 2 - 1.5, 0, foot, a - 3, d, body),
       box(0, -d / 2 + a / 2, top, w, a, 3, TOP), box(-w / 2 + a / 2, a / 2, top, a, d - a, 3, TOP),
+      // Uma porta em cada braço, que se encontram no canto de dentro.
+      ...(w - a > 12 ? [box(a / 2, -d / 2 + a - 1, foot + 0.3, w - a - 0.6, 2, body - 0.6), box(-w / 2 + a - 1, a / 2, foot + 0.3, 2, d - a - 0.6, body - 0.6), ...(pull === 'barra' ? [box(-w / 2 + a + 5, -d / 2 + a + 1.2, top - 20, 1.4, 2, 16, METAL), box(-w / 2 + a + 1.2, -d / 2 + a + 5, top - 20, 2, 1.4, 16, METAL)] : [])] : []),
       ...(m.splash ? [box(0, -d / 2 + 1, h, w, 2, m.splash, TOP), box(-w / 2 + 1, 0, h, 2, d, m.splash, TOP)] : [])];
   }
   if (m.kind === 'aberto') shelves(foot, body, 2);
