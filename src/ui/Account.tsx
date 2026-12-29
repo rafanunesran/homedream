@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { cloud, useAccount } from '../storage/sync';
 import { Dialog } from './fields';
+import { PrivacyDialog, type Step } from './Privacy';
 
-function message(e: unknown) {
+export function message(e: unknown) {
   const c = (e as { code?: string })?.code ?? '';
   if (c.includes('popup-closed') || c.includes('cancelled-popup')) return '';
   if (c.includes('popup-blocked')) return 'O navegador bloqueou a janela do Google. Libere janelas para este site e tente de novo.';
@@ -16,7 +17,7 @@ function message(e: unknown) {
   return 'Não foi possível conectar. Confira a internet e tente de novo.';
 }
 
-export function LoginForm({ onDone }: { onDone: () => void }) {
+export function LoginForm({ onDone, onPolicy }: { onDone: () => void; onPolicy: () => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [byEmail, setByEmail] = useState(false);
@@ -42,6 +43,7 @@ export function LoginForm({ onDone }: { onDone: () => void }) {
         </form>
       )}
       {note && <p className="note" role="status">{note}</p>}
+      <p className="quiet">A conta é para maiores de 18 anos. Veja como cuidamos dos seus dados na <button type="button" className="textlink" onClick={onPolicy}>política de privacidade</button>.</p>
     </div>
   );
 }
@@ -50,15 +52,18 @@ export const STATUS = { local: 'Salvo neste aparelho', salvando: 'Salvando na nu
 
 export function AccountDialog({ onClose }: { onClose: () => void }) {
   const { account, status, problem } = useAccount();
+  const [privacy, setPrivacy] = useState<Step | null>(null);
+  if (privacy) return <PrivacyDialog start={privacy} onClose={() => setPrivacy(null)} />;
   return (
     <Dialog title={account ? 'Sua conta' : 'Entrar'} onClose={onClose}>
       {account ? <>
         <p>{account.name}</p>
         <p className="quiet">{STATUS[status]}{problem ? `. ${problem}` : ''}</p>
+        <button className="link start" onClick={() => setPrivacy('inicio')}>Privacidade e dados</button>
         <div className="row"><button className="btn" onClick={async () => { await (await cloud()).logout(); onClose(); }}>Sair da conta</button><button className="btn main" onClick={onClose}>Fechar</button></div>
       </> : <>
         <p className="quiet">Com uma conta, seus projetos ficam na nuvem e abrem em qualquer aparelho.</p>
-        <LoginForm onDone={onClose} />
+        <LoginForm onDone={onClose} onPolicy={() => setPrivacy('politica')} />
         <button className="link" onClick={onClose}>Agora não</button>
       </>}
     </Dialog>

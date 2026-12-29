@@ -39,6 +39,14 @@ export function listLocal(user: string | null): Stored[] {
 
 export const flag = (name: string) => read('homedream:' + name) === '1';
 export const setFlag = (name: string) => { write('homedream:' + name, '1'); };
+export const dropFlag = (name: string) => { const k = 'homedream:' + name; memory.delete(k); try { localStorage.removeItem(k); } catch { /* bloqueado */ } };
+/** Todos os projetos do aparelho que são desta conta. */
+export const ownedBy = (user: string) => listLocal(user).filter((s) => s.owner === user);
+/** Apaga projetos, de qualquer conta, e preferências. */
+export function wipeLocal() {
+  memory.clear();
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('homedream:')) localStorage.removeItem(k); } catch { /* bloqueado */ }
+}
 /** Listas curtas de preferência deste aparelho, como favoritos do catálogo. */
 export function loadList(name: string): string[] {
   try { const l = JSON.parse(read('homedream:' + name) ?? '[]') as unknown; return Array.isArray(l) ? l.filter((v): v is string => typeof v === 'string') : []; } catch { return []; }

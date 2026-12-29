@@ -55,6 +55,12 @@ Campos novos do modelo são sempre opcionais, para os projetos antigos continuar
 
 A configuração em `src/storage/cloud.ts` é pública. O acesso aos dados é controlado por `firestore.rules`, que precisa ser publicado no console em Firestore Database > Regras. O endereço do site precisa estar em Authentication > Configurações > Domínios autorizados.
 
+## Privacidade (LGPD)
+
+- O texto da política fica em `src/legal/privacy.ts`. Ele aparece no app (`src/ui/Privacy.tsx`) e nas páginas públicas `/privacidade` e `/excluir-conta`, que o build gera. O nome e o e-mail do responsável ficam em `CONTROLLER`, no mesmo arquivo.
+- Se o app passar a guardar ou enviar um dado novo, ou a usar outra empresa, atualize a política e a data dela no mesmo envio.
+- Baixar os dados, excluir a conta e apagar tudo do aparelho: `myData`, `deleteAccount` e `wipeDevice` em `src/storage/sync.ts`.
+
 ## Publicação
 
 A Vercel publica a branch `main` a cada envio.

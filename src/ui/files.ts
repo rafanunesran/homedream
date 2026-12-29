@@ -16,8 +16,13 @@ export const fileName = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036
 export const exportProject = (p: Project) => download(new Blob([JSON.stringify({ app: 'casa-dos-sonhos', version: 1, project: p })], { type: 'application/json' }), `${fileName(p.name)}.json`);
 
 /** Lê uma cópia de projeto. O projeto entra com id novo, para não sobrescrever um existente. */
-export function parseProject(text: string): Project {
-  const p = (JSON.parse(text) as { project?: Project }).project;
+export const parseProject = (text: string): Project => adopt((JSON.parse(text) as { project?: Project }).project);
+/** Uma cópia de projeto ou o arquivo de “Baixar meus dados”, que traz todos. */
+export function parseProjects(text: string): Project[] {
+  const d = JSON.parse(text) as { project?: Project; projects?: Project[] };
+  return Array.isArray(d.projects) ? d.projects.map(adopt) : [adopt(d.project)];
+}
+function adopt(p?: Project): Project {
   const ok = p && typeof p.name === 'string' && Array.isArray(p.floors) && p.floors.length > 0 &&
     p.floors.every((f) => typeof f.id === 'string' && [f.walls, f.openings, f.items, f.rooms].every(Array.isArray));
   if (!ok) throw new Error('formato');
