@@ -3,7 +3,8 @@ import { inside } from './geometry';
 import { roomFaces, signedArea, SLAB } from './geometry';
 import { CATALOG, itemDef } from './catalog';
 import { checkStair, kindOfStair, opening, rightSize, stair, treads } from './stairs';
-import { fitStair, riseOf, setFloorHeight, stairCheck, stairHoles } from './stairwell';
+import { checkFloor } from './check';
+import { beneath, fitStair, onTread, riseOf, roomBelow, roomiest, setFloorHeight, stairCheck, stairHoles } from './stairwell';
 import { generateHouse, BRIEF } from './generate';
 import { newFloor, newItem } from './templates';
 import { asVariant } from './variants';
@@ -13,7 +14,7 @@ const area = (l: { x: number; y: number }[]) => Math.abs(signedArea(l));
 
 describe('degraus', () => {
   it('toda escada do catálogo já entra dentro da norma', () => {
-    expect(TYPES.length).toBe(15);
+    expect(TYPES.length).toBe(16);
     for (const t of TYPES) { const c = itemDef(t); expect([t, checkStair(t, c, 270 + SLAB)!.wrong]).toEqual([t, []]); }
   });
   it('ajusta para qualquer pé-direito, em qualquer tamanho de partida', () => {
@@ -46,6 +47,23 @@ describe('degraus', () => {
     expect(stairCheck(a, f)!.s.n).toBe(18);
     fitStair(a, f); expect(stairCheck(a, f)!.wrong).toEqual([]);
     expect(asVariant(f, a, 'escadaL').h).toBe(riseOf(a, f));
+  });
+});
+
+describe('espaço embaixo', () => {
+  const setup = (type: string, item: string, more = {}) => { const f = newFloor('x'), s = { ...newItem(type, 300, 300, 90), flip: true }, i = { ...newItem(item, 0, 0), ...roomiest(s), ...more }; f.items.push(s, i); return { f, s, i }; };
+  const said = (f: ReturnType<typeof newFloor>) => checkFloor(f).map((k) => k.key.split(':')[0]).filter((k) => k !== 'longe');
+  it('a escada em L flutuante libera o vão e avisa quando o móvel é alto', () => {
+    const a = setup('escadaLFlutuante', 'comoda', { h: 80 });
+    expect(beneath(a.i, a.s)).toMatchObject({ fits: true }); expect(said(a.f)).toEqual([]);
+    a.i.h = 250; expect(beneath(a.i, a.s)!.fits).toBe(false); expect(said(a.f)).toEqual(['embaixo']);
+    expect(roomBelow(a.s)!.landing).toBeGreaterThan(165); expect(roomBelow(a.s)!.high).toBeGreaterThan(185);
+  });
+  it('a cheia até o chão continua ocupada, mas o canto vazio do L é livre', () => {
+    const a = setup('escadaL', 'comoda', { h: 80 }); expect(said(a.f)).toEqual(['junto']); expect(roomBelow(a.s)).toBeNull();
+    // Girada 90 graus e espelhada, o canto vazio fica à esquerda e embaixo.
+    const corner = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => ({ x: 300 + x * 130, y: 300 + y * 80 })).filter((p) => !onTread(p, a.s));
+    expect(corner).toHaveLength(1); Object.assign(a.i, corner[0], { w: 60, d: 40 }); expect(said(a.f)).toEqual([]);
   });
 });
 

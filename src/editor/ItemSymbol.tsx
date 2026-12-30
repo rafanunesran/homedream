@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import type { Item } from '../model/types';
 import { itemDef, partsOf } from '../model/catalog';
+import { isOpenStair } from '../model/stairs';
 
 /** Clareia a cor para o móvel não brigar com as paredes na planta. */
 export function soften(hex: string, k = 0.45) {
@@ -14,7 +15,7 @@ export const partColor = (item: Pick<Item, 'color' | 'tint'>, c: string) => (c =
 function rise({ type, w, d }: Item) {
   const tip = 'm-9 12l9 -12l9 12';
   if (type === 'escadaCurva') return `M${w * 0.35} ${-w * 0.24}A${w * 0.35} ${w * 0.35} 0 0 1 ${-w * 0.35} ${-w * 0.24}${tip}`;
-  const [x, end] = type === 'escadaL' || type === 'escadaU' ? [-w / 2 + 45, 45] : type === 'escadaConcretoU' ? [-w * 0.265, w * 0.235] : [0, 14];
+  const [x, end] = type === 'escadaL' || type === 'escadaLFlutuante' || type === 'escadaU' ? [-w / 2 + 45, 45] : type === 'escadaConcretoU' ? [-w * 0.265, w * 0.235] : [0, 14];
   return `M${x} ${d / 2 - 12}V${-d / 2 + end}${tip}`;
 }
 
@@ -34,7 +35,7 @@ export const ItemSymbol = memo(function ItemSymbol({ item, bare, mono }: { item:
   const parts = partsOf(item).sort((a, b) => a.z + a.h - (b.z + b.h));
   const high = item.elev > 100;
   return (
-    <g transform={at} stroke={stroke} strokeWidth={1.1} opacity={high ? 0.55 : 1} strokeDasharray={high ? '6 4' : undefined}>
+    <g transform={at} stroke={stroke} strokeWidth={1.1} opacity={high ? 0.55 : 1} strokeDasharray={high ? '6 4' : undefined} fillOpacity={isOpenStair(item.type) && !bare ? 0.4 : undefined}>
       {parts.map((p, i) => {
         const fill = high ? 'none' : mono?.fill ?? soften(partColor(item, p.c));
         const spin = p.r ? `rotate(${p.r} ${p.x} ${p.y})` : undefined;

@@ -1,9 +1,13 @@
 import { ball, box, BRICK, cup, cyl, DARK, GLASS, into, METAL, rep, rim, shade, shift, STONE, tubeX, tubeY, WHITE, WOOD, type Part } from './parts';
-import { treads } from '../stairs';
+import { stair, treads } from '../stairs';
 
 const i = into('Estrutura');
 /** Degraus nas medidas certas para a altura e a extensão (ver model/stairs). thick = 0 enche até o chão. */
-export const flight = (type: string, w: number, d: number, h: number, thick = 0, c = 'c'): Part[] => treads(type, { w, d, h }).map((t) => ({ ...box(t.x, t.y, thick ? t.top - thick : 0, t.w, t.d + (thick && t.r === undefined ? 2 : 0), thick || t.top, c), ...(t.r === undefined ? {} : { r: t.r }) }));
+export const flight = (type: string, w: number, d: number, h: number, thick = 0, c = 'c'): Part[] => {
+  const s = stair(type, { w, d, h });
+  // Os degraus soltos passam 1 cm um por cima do outro; depois da virada, o avanço é na largura.
+  return treads(type, { w, d, h }).map((t, k) => { const over = thick && t.r === undefined ? 2 : 0, turned = (s!.kind === 'l' || s!.kind === 'leque') && k >= s!.a; return { ...box(t.x, t.y, thick ? t.top - thick : 0, t.w + (turned && k >= s!.a + s!.turn ? over : 0), t.d + (turned ? 0 : over), thick || t.top, c), ...(t.r === undefined ? {} : { r: t.r }) }; });
+};
 /** Poucos degraus para fora de casa; o último já é o piso da porta. */
 export const steps = (w: number, d: number, h: number): Part[] => { const n = Math.max(1, Math.round(h / 17)); return rep(n, (k) => box(0, d / 2 - (d / n) * (k + 0.5), 0, w, d / n, (h / n) * (k + 1))); };
 /** Corrimão que acompanha os degraus, no lado x. */
@@ -27,6 +31,7 @@ export const lattice = (w: number, d: number, h: number, size: number): Part[] =
 
 export const ESTRUTURA = [
   i('escadaFlutuante', 'Escada flutuante', 90, 420, 285, WOOD, (w, d, h) => flight('escadaFlutuante', w, d, h, 7), { stairs: true, wall: true, tags: 'degraus vazada' }),
+  i('escadaLFlutuante', 'Escada em L flutuante', 230, 342, 285, WOOD, (w, d, h) => flight('escadaLFlutuante', w, d, h, 7), { stairs: true, tags: 'degraus vazada suspensa espaço embaixo patamar' }),
   i('escadaCorrimao', 'Escada reta com corrimão', 95, 420, 285, WOOD, (w, d, h) => [...flight('escadaCorrimao', w, d, h), ...railing(w / 2 - 3, d, h), ...railing(-w / 2 + 3, d, h)], { stairs: true }),
   i('escadaVidro', 'Escada com guarda-corpo de vidro', 95, 420, 285, WHITE, (w, d, h) => [...flight('escadaVidro', w, d, h, 8), ...treads('escadaVidro', { w, d, h }).map((t) => box(w / 2 - 1, t.y, t.top - 14, 1, t.d - 0.4, 95, GLASS)), { ...box(0, 0, h / 2 - 16, 12, Math.hypot(d, h) * 0.96, 12, DARK), tilt: slope(d, h) }], { stairs: true }),
   i('escadaMetalica', 'Escada de ferro e madeira', 90, 420, 285, WOOD, (w, d, h) => [...flight('escadaMetalica', w - 8, d, h, 4), ...[-1, 1].flatMap((k) => [{ ...box(k * (w / 2 - 2), 0, h / 2 - 14, 4, Math.hypot(d, h) * 0.97, 18, DARK), tilt: slope(d, h) }, ...railing(k * (w / 2 - 2), d, h, DARK, 8)])], { stairs: true, tags: 'industrial' }),

@@ -16,7 +16,7 @@ const WALK = 55;
 type Kind = 'reta' | 'l' | 'u' | 'leque' | 'caracol' | 'curva';
 const KIND: Record<string, Kind> = {
   escada: 'reta', escadaFlutuante: 'reta', escadaCorrimao: 'reta', escadaVidro: 'reta', escadaMetalica: 'reta', escadaArmario: 'reta', escadaEstante: 'reta', escadaCabos: 'reta',
-  escadaL: 'l', escadaU: 'u', escadaConcretoU: 'u', escadaLeque: 'leque', escadaCaracol: 'caracol', escadaCaracolQuadrada: 'caracol', escadaCurva: 'curva',
+  escadaL: 'l', escadaLFlutuante: 'l', escadaU: 'u', escadaConcretoU: 'u', escadaLeque: 'leque', escadaCaracol: 'caracol', escadaCaracolQuadrada: 'caracol', escadaCurva: 'curva',
 };
 /** Escadas de medida própria, íngremes por natureza: ficam fora da conta de conforto. */
 const STEEP = ['escadaSantosDumont', 'escadaSotao'];
@@ -153,6 +153,16 @@ export function rightSize(type: string, size: Size, h: number): Size {
   if (kind === 'u') { const wide = Math.max(type === 'escadaU' ? 2 * PASS + 8 : PASS / 0.47, size.w), t = type === 'escadaU' ? Math.min(95, wide / 2 - 4) : wide * 0.47; return { w: up(wide), d: up(t + Math.ceil(Math.max(2, n - 2) / 2) * p), h }; }
   if (kind === 'curva') { const s = up(Math.max(PASS / 0.26, (((n - 1) * p) / Math.PI - WALK) / 0.22)); return { w: s, d: s, h }; }
   const s = Math.max(2 * (PASS + POST), size.w); return { w: s, d: s, h };
+}
+
+/** Espessura do que fica pendurado abaixo da pisada, nas escadas vazadas. Vigas e longarinas contam. */
+const THIN: Record<string, number> = { escadaFlutuante: 7, escadaLFlutuante: 7, escadaCabos: 6, escadaCaracol: 4, escadaCaracolQuadrada: 5, escadaVidro: 30, escadaMetalica: 30 };
+/** Dá para usar o espaço embaixo dela? */
+export const isOpenStair = (type: string) => type in THIN || type === 'escadaConcretoU';
+/** Altura livre embaixo de cada degrau, na ordem da subida. Zero onde a escada é cheia até o chão. */
+export function undersides(type: string, size: Size): number[] {
+  const s = stair(type, size);
+  return treads(type, size).map((t, k) => (type === 'escadaConcretoU' ? (k < s!.a ? 0 : t.top - (k === s!.a ? 14 : s!.e + 8)) : type in THIN ? Math.max(0, t.top - THIN[type]) : 0));
 }
 
 const cm = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} cm`, m = (v: number) => `${(v / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
