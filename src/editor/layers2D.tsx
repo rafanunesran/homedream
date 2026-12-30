@@ -1,5 +1,5 @@
 /** Camadas da planta que não são parede nem móvel: áreas livres, linhas, cotas, textos, notas e fundo. */
-import type { Area, Backdrop, Room, Wall, Dim, Floor, Label, Line, LineKind, Pt, Selection } from '../model/types';
+import type { Area, Backdrop, Room, Wall, Dim, Floor, Label, Line, LineKind, Pt, RoofExtra, Selection } from '../model/types';
 import { AREAS, LINES } from '../model/catalog';
 import { dist, inside, lerp, project as onto, signedArea, unit, type Face } from '../model/geometry';
 import { shrink, spans } from '../model/soffit';
@@ -39,8 +39,8 @@ export function SoffitMarks({ faces, theme }: { faces: { room: Room; face: Face 
   })}</g>;
 }
 /** Janelas, chaminés e outras peças do telhado, vistas por baixo. */
-export function RoofMarks({ floor, theme }: { floor: Floor; theme: Theme }) {
-  return <g data-aux fill="none" stroke={theme.mono ? theme.ink : '#a9573f'} strokeWidth={2} strokeDasharray="10 6" pointerEvents="none">{floor.roof?.extras?.map((e) => <g key={e.id} transform={`translate(${e.x} ${e.y})`}><rect x={-e.w / 2} y={-e.d / 2} width={e.w} height={e.d} />{e.kind !== 'solar' && <path d={`M${-e.w / 2} ${-e.d / 2}L${e.w / 2} ${e.d / 2}M${e.w / 2} ${-e.d / 2}L${-e.w / 2} ${e.d / 2}`} strokeWidth={1} />}</g>)}</g>;
+export function RoofMarks({ pieces, theme }: { pieces: RoofExtra[]; theme: Theme }) {
+  return <g data-aux fill="none" stroke={theme.mono ? theme.ink : '#a9573f'} strokeWidth={2} strokeDasharray="10 6" pointerEvents="none">{pieces.map((e) => <g key={e.id} transform={`translate(${e.x} ${e.y})`}><rect x={-e.w / 2} y={-e.d / 2} width={e.w} height={e.d} />{e.kind !== 'solar' && <path d={`M${-e.w / 2} ${-e.d / 2}L${e.w / 2} ${e.d / 2}M${e.w / 2} ${-e.d / 2}L${-e.w / 2} ${e.d / 2}`} strokeWidth={1} />}</g>)}</g>;
 }
 
 export function AreaShape({ a, theme, on, px, names = true }: { a: Area; theme: Theme; on?: boolean; px: number; names?: boolean }) {

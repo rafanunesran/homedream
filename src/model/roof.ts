@@ -84,11 +84,13 @@ function skirt(zone: MultiPolygon, top: Face3[]): P3[][] {
   return out;
 }
 
+const sameRoof = (a: Roof, b: Roof) => a.kind === b.kind && a.pitch === b.pitch && a.over === b.over && a.turn === b.turn;
 const memo = new WeakMap<Floor, { roof: Roof; over: Floor[]; made: RoofShape }>();
 /** Faces do telhado e das empenas de um andar. Pontos [x, altura, y] em cm, a partir do topo das paredes. `over` são os andares de cima. */
 export function roofFaces(floor: Floor, roof: Roof, over: Floor[] = []): RoofShape {
   const old = memo.get(floor);
-  if (old && old.roof === roof && old.over.length === over.length && old.over.every((f, i) => f === over[i])) return old.made;
+  // As peças não mudam a forma do telhado.
+  if (old && sameRoof(old.roof, roof) && old.over.length === over.length && old.over.every((f, i) => f === over[i])) return old.made;
   const made = shape(floor, roof, over);
   // Só guarda o que não muda mais: o projeto fica congelado depois de cada edição.
   if ([floor, roof, ...over].every(Object.isFrozen)) memo.set(floor, { roof, over, made });
@@ -227,11 +229,29 @@ export const PANEL = { w: 110, d: 170 };
 export const panelGrid = (e: Pick<RoofExtra, 'w' | 'd'>) => ({ cols: Math.max(1, Math.round(e.w / PANEL.w)), rows: Math.max(1, Math.round(e.d / PANEL.d)) });
 
 /** Só as faces de cima, onde dá para apoiar peças. */
-export const roofTop = (floor: Floor, roof = floor.roof): Face3[] => {
+export const roofTop = (floor: Floor, roof = floor.roof, over: Floor[] = []): Face3[] => {
   if (!roof) return [];
-  const { top } = roofFaces(floor, roof);
+  const { top } = roofFaces(floor, roof, over);
   return roof.kind === 'plana' ? top.filter((f) => f.every((p) => p[1] === 14)) : top;
 };
+/** Telhado de um andar: o do último ou o da parte de um andar de baixo que fica para fora. */
+export interface RoofLevel { floor: Floor; top: Face3[] }
+/** Telhados da casa, do mais alto para o mais baixo. */
+export function roofLevels(floors: Floor[]): RoofLevel[] {
+  const roof = floors.at(-1)?.roof;
+  return roof ? floors.map((floor, i) => ({ floor, top: roofTop(floor, roof, floors.slice(i + 1)) })).filter((l) => l.top.length).reverse() : [];
+}
+/** Telhado em que a peça está: o escolhido pela pessoa e, se ele não passa mais por ali, o mais alto naquele ponto. */
+export const levelOf = (levels: RoofLevel[], e: Pick<RoofExtra, 'x' | 'y' | 'floor'>) => {
+  const there = levels.filter((l) => roofAt(l.top, e.x, e.y));
+  return there.find((l) => l.floor.id === e.floor) ?? there[0];
+};
+/** Peças de cada telhado, pelo id do andar. */
+export function piecesOf(levels: RoofLevel[], extras: RoofExtra[] = []) {
+  const out = new Map<string, RoofExtra[]>(levels.map((l) => [l.floor.id, []]));
+  for (const e of extras) { const l = levelOf(levels, e); if (l) out.get(l.floor.id)!.push(e); }
+  return out;
+}
 /** A lucarna precisa de inclinação para existir, e as peças de terraço precisam da laje. */
 export const fitsKind = (roof: Roof, kind: RoofExtraKind) => (roof.kind === 'plana' ? kind !== 'lucarna' : !ROOF_EXTRAS[kind].flat);
 /** Nome no catálogo, com o aviso de onde a peça vai. */
@@ -282,9 +302,15 @@ export function besideOnRoof(top: Face3[], e: RoofExtra, all: RoofExtra[]): Pt |
   return null;
 }
 /** Depois de mudar o telhado, traz de volta as peças que ficaram fora do lugar. */
-export function settleRoof(floor: Floor) {
-  const top = roofTop(floor);
-  for (const e of floor.roof?.extras ?? []) Object.assign(e, placeOnRoof(top, e) ?? {});
+export function settleRoof(floors: Floor[]) {
+  const levels = roofLevels(floors);
+  for (const e of floors.at(-1)?.roof?.extras ?? []) {
+    const own = levelOf(levels, e) ?? levels.find((l) => l.floor.id === e.floor);
+    for (const l of own ? [own, ...levels.filter((k) => k !== own)] : levels) {
+      const spot = placeOnRoof(l.top, e);
+      if (spot) { Object.assign(e, spot, { floor: l.floor.id }); break; }
+    }
+  }
 }
 
 const POINTS = ['norte', 'nordeste', 'leste', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'];
@@ -293,10 +319,7 @@ export function facing(e: RoofExtra, at: Pick<Spot, 'up' | 'slope'>, north: numb
   const a = (Math.atan2(-at.up.x, at.up.y) * 180) / Math.PI + (at.slope < 0.01 ? e.rot ?? 0 : 0) - north;
   return POINTS[((Math.round(a / 45) % 8) + 8) % 8];
 }
-/** Aberturas que as claraboias fazem no teto do último andar. */
-export const skyHoles = (floor: Floor): Pt[][] => {
-  const list = (floor.roof?.extras ?? []).filter((e) => ROOF_EXTRAS[e.kind].hole);
-  if (!list.length) return [];
-  const top = roofTop(floor);
-  return list.flatMap((e) => { const at = roofAt(top, e.x, e.y); return at ? [footprint(e, at).map((p) => ({ x: p[0], y: p[2] }))] : []; });
+/** Aberturas que as claraboias de um telhado fazem no teto embaixo dele. */
+export const skyHoles = (top: Face3[], extras: RoofExtra[]): Pt[][] => {
+  return extras.filter((e) => ROOF_EXTRAS[e.kind].hole).flatMap((e) => { const at = roofAt(top, e.x, e.y); return at ? [footprint(e, at).map((p) => ({ x: p[0], y: p[2] }))] : []; });
 };

@@ -40,7 +40,7 @@ describe('peças no telhado', () => {
   it('só claraboias e janelas abrem o teto', () => {
     const f = house({ kind: 'plana' }), c = mid(f);
     f.roof!.extras = ROOF_KINDS.map((k) => make(k, c.x, c.y));
-    expect(skyHoles(f)).toHaveLength(ROOF_KINDS.filter((k) => ROOF_EXTRAS[k].hole).length);
+    expect(skyHoles(roofTop(f), f.roof!.extras!)).toHaveLength(ROOF_KINDS.filter((k) => ROOF_EXTRAS[k].hole).length);
   });
   it('tem 30 peças ou mais além das dez primeiras, em qualquer telhado e na laje', () => {
     const roof = house({ kind: 'duas' }).roof!, flat = house({ kind: 'plana' }).roof!;
@@ -64,7 +64,7 @@ describe('peças no telhado', () => {
     const f = house({ kind: 'plana' }), c = mid(f);
     f.roof!.extras = [make('claraboia', c.x, c.y)];
     f.roof!.kind = 'duas';
-    settleRoof(f);
+    settleRoof([f]);
     expect(fitsRoof(roofTop(f), f.roof!.extras[0])).toBe(true);
   });
 });

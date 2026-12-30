@@ -1,5 +1,5 @@
 /** Contas com móveis: distâncias, ajuste ao espaço, alinhar, distribuir e apoiar. */
-import type { Floor, Item, Pt } from './types';
+import type { Floor, Item, Pt, RoofExtra } from './types';
 import { uid } from './types';
 import { itemDef, partsOf } from './catalog';
 import { addWall, dist, inside, same, unit, wallShape } from './geometry';
@@ -112,8 +112,11 @@ export function hasSides(i: Item) {
   return key() !== key(true);
 }
 
+const turner = (how: 'girar' | 'espelhar', c: Pt) => (p: Pt): Pt => (how === 'girar' ? { x: c.x - (p.y - c.y), y: c.y + (p.x - c.x) } : { x: 2 * c.x - p.x, y: p.y });
+/** Leva junto as peças que estão sobre o telhado do andar girado ou espelhado. */
+export const transformPieces = (l: RoofExtra[], how: 'girar' | 'espelhar', c: Pt) => l.forEach((e) => Object.assign(e, turner(how, c)(e)));
 export function transformFloor(f: Floor, how: 'girar' | 'espelhar', c: Pt) {
-  const go = (p: Pt): Pt => (how === 'girar' ? { x: c.x - (p.y - c.y), y: c.y + (p.x - c.x) } : { x: 2 * c.x - p.x, y: p.y });
+  const go = turner(how, c);
   const at = <T extends Pt>(p: T) => Object.assign(p, go(p));
   for (const w of f.walls) {
     w.a = go(w.a); w.b = go(w.b);
@@ -128,7 +131,6 @@ export function transformFloor(f: Floor, how: 'girar' | 'espelhar', c: Pt) {
   for (const k of [...(f.lines ?? []), ...(f.areas ?? [])]) k.pts = k.pts.map(go);
   for (const k of f.lines ?? []) if (k.vent) k.vent = go(k.vent);
   for (const d of f.dims ?? []) { d.a = go(d.a); d.b = go(d.b); if (how === 'espelhar') d.off = -d.off; }
-  f.roof?.extras?.forEach(at);
   if (f.roof && how === 'girar') f.roof.turn = !f.roof.turn;
   if (f.backdrop) {
     at(f.backdrop);

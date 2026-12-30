@@ -14,6 +14,7 @@ import { styleOf } from '../model/openings';
 import { newOpening } from '../model/templates';
 import { floorUrl, TILE_CM } from '../model/textures';
 import { clearance, corners } from '../model/arrange';
+import { piecesOf, roofLevels } from '../model/roof';
 import { beneath, onTread, stairHoles } from '../model/stairwell';
 import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, followWall, pickItems, pickRun, placed, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
 import { meters, sqm } from '../ui/format';
@@ -105,6 +106,7 @@ export function Plan2D() {
   const prefs = usePrefs(), theme = THEMES[prefs.style], THICK = ghostWall ? 5 : prefs.wall;
   const { ink: INK, mark: MARK, paper: PAPER } = theme;
   const off = (l: string) => (prefs.off as string[]).includes(l);
+  const onRoof = useMemo(() => piecesOf(roofLevels(floors), floors.at(-1)!.roof?.extras).get(floor.id) ?? [], [floors, floor.id]);
   const north = useEditor((s) => s.project!.sun?.north ?? SUN.north);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -738,7 +740,7 @@ export function Plan2D() {
           <DimShape theme={theme} px={px(1)} d={{ id: '', a: { x: outer.x0, y: outer.y0 }, b: { x: outer.x1, y: outer.y0 }, off: -px(46) }} />
           <DimShape theme={theme} px={px(1)} d={{ id: '', a: { x: outer.x0, y: outer.y0 }, b: { x: outer.x0, y: outer.y1 }, off: px(46) }} />
         </g>}
-        {!off('externo') && <RoofMarks floor={floor} theme={theme} />}
+        {!off('externo') && <RoofMarks pieces={onRoof} theme={theme} />}
         {!off('cotas') && floor.dims?.map((d) => <DimShape key={d.id} d={d} theme={theme} on={selDim === d} px={px(1)} />)}
         {!off('textos') && floor.labels?.map((l) => <LabelShape key={l.id} l={l} theme={theme} on={selection?.id === l.id} px={px(1)} />)}
         {!off('norte') && <g data-aux><Compass x={v.x + px(32)} y={v.y + size.h / v.k - px(34)} north={north} px={px(1)} theme={theme} /></g>}

@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { DoorClosed, DoorOpen, FileUp, Fullscreen, LayoutList, Lightbulb, ListChecks, ScanEye, Smartphone, TriangleAlert, Utensils, ArrowDown, ArrowUp, BoxSelect, Camera as CameraIcon, Clapperboard, Download, FileJson, FlipVertical2, History, House, Image as ImageIcon, Images, Keyboard, Link as LinkIcon, MapPin, Move, Plus, Printer, Receipt, RotateCw, Ruler, Scaling, Sofa, Sparkles, Trash2, Type, UserRound, X, type LucideIcon } from 'lucide-react';
-import type { AreaKind, Backdrop, Layer, LineKind, Prefs, Sun } from '../model/types';
+import type { AreaKind, Backdrop, Floor, Layer, LineKind, Prefs, Sun } from '../model/types';
 import { SUN, uid } from '../model/types';
 import { AREAS, LINES, WALL_COLORS } from '../model/catalog';
-import { transformFloor } from '../model/arrange';
 import { setFloorHeight } from '../model/stairwell';
 import { addRoom, applyStyle, furnishFloor, KINDS, SHAPES, shapePoints, STYLES, type Kind, type Shape } from '../model/generate';
 import { dxf } from '../model/report';
-import { syncRooms } from '../model/geometry';
 import { floorBounds } from '../editor/Plan2D';
 import { pickLevel, setFx, useQuality, type Level } from '../editor/quality';
 import { setLook, stage, useLook, type Flat, type Look } from '../editor/look';
 import { useAccount } from '../storage/sync';
-import { openAll, addBasement, copyFloor, editFloor, editProject, editQuiet, moveFloor, openRoof, removeFloor, select, setPrefs, setTool, showFloor, useEditor, useFloor, usePrefs } from '../store';
+import { openAll, addBasement, copyFloor, editFloor, editProject, editQuiet, moveFloor, openRoof, removeFloor, select, setPrefs, setTool, showFloor, turnFloor, useEditor, useFloor, usePrefs } from '../store';
 import { STATUS } from './Account';
 import { PdfPick } from './Extras';
 import { Finder } from './Finder';
@@ -22,6 +20,8 @@ import { flash, show } from './dialog';
 import { Check, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
 import { download, exportProject, fileName, planImage, planSvg } from './files';
 import { film, shoot, shoot360, SIZES, type Size } from './shots';
+
+const center = (f: Floor) => { const b = floorBounds(f); return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }; };
 
 const close = () => useEditor.setState({ panel: null });
 function Shell({ title, children }: { title: string; children: React.ReactNode }) {
@@ -148,8 +148,8 @@ export function MorePanel() {
     <Sets />
     <BackdropFields b={floor.backdrop} />
     <Fold title="Girar ou espelhar o andar">
-      <button className="btn" onClick={() => editFloor((f) => { const b = floorBounds(f); transformFloor(f, 'girar', { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }); syncRooms(f); })}><RotateCw size={17} />Girar 90°</button>
-      <button className="btn" onClick={() => editFloor((f) => { const b = floorBounds(f); transformFloor(f, 'espelhar', { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }); syncRooms(f); })}><FlipVertical2 size={17} />Espelhar</button>
+      <button className="btn" onClick={() => turnFloor('girar', center(floor))}><RotateCw size={17} />Girar 90°</button>
+      <button className="btn" onClick={() => turnFloor('espelhar', center(floor))}><FlipVertical2 size={17} />Espelhar</button>
     </Fold>
     {view === '3d' && <p className="quiet wide">Estas ferramentas abrem a planta 2D.</p>}
     </>}

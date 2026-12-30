@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addExtra, addItem, closeSelected, placed, removeSelected, setTool, copyFloor, currentFloor, duplicateSelected, editFloor, moveFloor, openProject, removeFloor, select, undo, useEditor } from './store';
-import { transformFloor } from './model/arrange';
+import { transformFloor, transformPieces } from './model/arrange';
 import { sampleHouse } from './model/templates';
 import { ROOF } from './model/types';
 
@@ -28,10 +28,10 @@ describe('telhado', () => {
   it('gira e espelha as peças e a imagem de fundo junto com a planta', () => {
     const f = structuredClone(floors()[1]);
     f.backdrop = { src: '', pw: 10, ph: 10, x: 30, y: 0, scale: 1, rot: 0, opacity: 1 };
-    transformFloor(f, 'girar', { x: 0, y: 0 });
+    transformFloor(f, 'girar', { x: 0, y: 0 }); transformPieces(f.roof!.extras!, 'girar', { x: 0, y: 0 });
     expect(f.roof!.extras![0]).toMatchObject({ x: -50, y: 100 });
     expect(f.backdrop).toMatchObject({ x: 0, y: 30, rot: 90 });
-    transformFloor(f, 'espelhar', { x: 0, y: 0 });
+    transformFloor(f, 'espelhar', { x: 0, y: 0 }); transformPieces(f.roof!.extras!, 'espelhar', { x: 0, y: 0 });
     expect(f.roof!.extras![0]).toMatchObject({ x: 50, y: 100 });
     expect(f.backdrop).toMatchObject({ rot: 270, flip: true });
   });
