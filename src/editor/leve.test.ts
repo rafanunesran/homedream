@@ -4,6 +4,7 @@ import { Batch, HIDDEN, SIMPLE } from './batch';
 import { bytes, pack, packMesh, unpack } from './pack';
 import { guess, lighter } from './quality';
 import { finishOf, PROFILE, reliefData, TRIM_BANDS } from './surface';
+import { drawFabric, FABRICS, SIZE } from './fabric';
 import { facing } from './impostor';
 import { sampleHouse } from '../model/templates';
 import { roomFaces } from '../model/geometry';
@@ -93,7 +94,10 @@ describe('o que as paredes escondem', () => {
 
 describe('acabamento e qualidade', () => {
   it('reconhece madeira, metal, tecido, planta e louça', () => {
-    expect(finishOf('#b98a5e', 'mesa4', true)).toBe('madeira'); expect(finishOf('#8d9499', 'pia')).toBe('metal'); expect(finishOf('#7a5a41', 'sofa3', true)).toBe('tecido');
+    expect(finishOf('#b98a5e', 'mesa4', true)).toBe('madeira'); expect(finishOf('#8d9499', 'pia')).toBe('metal'); expect(finishOf('#7a5a41', 'sofa3', true)).toBe('linho');
+    // Pé e estrado continuam de madeira, e a cor escolhida de uma cama de ferro é do ferro.
+    expect(finishOf('#a9794f', 'camaCasal')).toBe('madeira'); expect(finishOf('#8fa3b5', 'camaCasal', true)).toBe('colcha'); expect(finishOf('#26292c', 'camaFerro', true)).toBe('pintura');
+    expect(finishOf('#c9a24a', 'tapetePersa')).toBe('pelo'); expect(finishOf('#6b4a33', 'poltronaReclinavel', true)).toBe('couro'); expect(finishOf('#e7dfd0', 'cortina', true)).toBe('cortina');
     expect(finishOf('#3f8a4f', 'planta')).toBe('folha'); expect(finishOf('#f1efe9', 'vaso')).toBe('louca'); expect(finishOf('#c33a32', 'livrosMesa')).toBe('pintura');
   });
   it('a junta afunda, fica áspera e recebe menos luz', () => {
@@ -110,6 +114,13 @@ describe('acabamento e qualidade', () => {
     for (let i = 0; i < 6; i++) { q = lighter(q); path.push(`${q.level}${q.scale}`); }
     expect(path).toEqual(['alto0.7', 'medio1', 'medio0.7', 'leve1', 'leve0.7', 'leve0.7']);
     expect(guess({ touch: true, cores: 8, memory: 8 })).toBe('medio'); expect(guess({ touch: true, cores: 2 })).toBe('leve'); expect(guess({ touch: false, cores: 12 })).toBe('alto');
+  });
+  it('todo tecido tem trama visível e repete sem emenda', () => {
+    for (const f of FABRICS) {
+      const a = drawFabric(f); let lo = 255, hi = 0, inside = 0, edge = 0;
+      for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) { const v = a[(y * SIZE + x) * 4 + 2]; lo = Math.min(lo, v); hi = Math.max(hi, v); const d = Math.abs(v - a[(y * SIZE + ((x + 1) % SIZE)) * 4 + 2]); if (x === SIZE - 1) edge += d; else inside += d / (SIZE - 1); }
+      expect(hi - lo, f).toBeGreaterThan(25); expect(edge, f).toBeLessThan(inside * 2.2 + SIZE);
+    }
   });
   it('o impostor reaproveita a foto em ângulos próximos', () => {
     const c = new THREE.Vector3(); expect(facing(c, new THREE.Vector3(10, 3, 0)).key).toBe(facing(c, new THREE.Vector3(10, 3.2, 0.3)).key); expect(facing(c, new THREE.Vector3(10, 3, 0)).key).not.toBe(facing(c, new THREE.Vector3(0, 3, 10)).key);

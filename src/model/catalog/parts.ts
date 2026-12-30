@@ -83,7 +83,7 @@ export const bed = (pillows: number): Build => (w, d, h) => {
   return [
     box(0, -d / 2 + 3, 0, w, 6, h, WOOD),
     box(0, 3, 0, w, d - 6, h * 0.28, WOOD),
-    box(0, 3, h * 0.28, w - 4, d - 10, h * 0.24, WHITE),
+    box(0, 1, h * 0.28, w - 4, d - 14, h * 0.24, WHITE),
     box(0, d * 0.13, h * 0.3, w, d * 0.72, h * 0.25),
     ...Array.from({ length: pillows }, (_, i) => box(-w / 2 + 7 + pw * (i + 0.5), -d / 2 + 30, h * 0.52, pw - 6, 38, 11, '#ffffff')),
   ];
