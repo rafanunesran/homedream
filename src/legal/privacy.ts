@@ -5,7 +5,7 @@
 
 /** Quem responde pelos dados. Vazio até Rafael dizer que nome e e-mail podem ser públicos. */
 export const CONTROLLER = { name: '', email: '' };
-export const UPDATED = '29 de dezembro de 2026';
+export const UPDATED = '30 de dezembro de 2026';
 
 /** Texto é parágrafo; lista é lista. */
 export interface Part { title: string; body: (string | string[])[] }
@@ -33,6 +33,7 @@ export const POLICY: Part[] = [
       'Datas de criação da conta e do último acesso, endereço IP e tipo de navegador, para proteger a conta contra invasão.',
     ],
     'Com ou sem conta, a empresa que hospeda o site recebe seu endereço IP, a cidade aproximada e dados do navegador, para entregar as páginas e evitar ataques.',
+    'A caixa de desejos, que só o dono do app usa, envia o texto do pedido para criar o objeto. Ela não aparece para os outros usuários.',
     'Se você escrever dados de outra pessoa em um projeto, como o nome de um cliente, use só o necessário e avise a pessoa.',
   ] },
   { title: 'Por que a lei permite', body: [[
@@ -43,7 +44,7 @@ export const POLICY: Part[] = [
     'Só com as empresas que fazem o app funcionar:',
     [
       'Google (Firebase): guarda a conta e os projetos na nuvem.',
-      'Vercel: hospeda o site.',
+      'Vercel: hospeda o site e guarda os textos da caixa de desejos.',
     ],
     'Também podemos entregar dados quando uma lei ou ordem judicial obrigar.',
     'O link de compartilhar leva a planta dentro do próprio endereço. Quem recebe o link vê a planta e pode guardar uma cópia. Cliente, tarefas, preços e imagens não vão no link.',

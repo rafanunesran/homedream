@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^6.0.0",
     "@fontsource/instrument-serif": "^6.0.0",
+    "@vercel/blob": "^3.0.1",
     "firebase": "^13.5.1",
     "immer": "^11.2.26",
     "lucide-react": "^1.96.0",

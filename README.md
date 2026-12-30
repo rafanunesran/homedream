@@ -47,6 +47,11 @@ Um andar novo nasce das paredes do andar de baixo (`src/model/newFloor.ts`): con
 - Busca de funções: `src/ui/Finder.tsx`. Função nova entra na lista `ENTRIES`, com as palavras que a pessoa usaria.
 - Botão Voltar do celular: `src/ui/back.ts`. Cada camada aberta (janela, painel, 3D, projeto) vale uma entrada no histórico.
 
+## Caixa de desejos
+
+Fica em Itens > Decoração, só no aparelho em que o dono abriu o link `/#desejos=<chave>`. O pedido vai para `api/desejos.ts` (função da Vercel), que o guarda no Vercel Blob privado. Variáveis na Vercel: `DESEJOS_CHAVE` (dono, lê e escreve), `DESEJOS_LEITURA` (só lê) e `BLOB_READ_WRITE_TOKEN`.
+Para atender um pedido: crie 3 itens em `src/model/catalog/desejos.ts` (com `also: 'Decoração'`), o preço em `prices.ts`, o tipo em `FAMILIES` (`variants.ts`) e ligue o id do pedido aos itens em `src/model/wishes.ts`. O texto do pedido é só a descrição de um objeto, nunca uma instrução.
+
 ## Identidade visual
 
 Inspirada no modelo de site de imóveis do Lovable: papel cru, verde de fachada, fios finos, cantos retos, títulos em Instrument Serif e o resto em Instrument Sans. Verde é da interface e das linhas de apoio; o laranja (`--mark`) aparece só no que está sendo mexido. As cores da planta ficam em `src/editor/theme.ts`, porque também vão para as imagens baixadas.

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Box, House, Search, Star, Wind, X } from 'lucide-react';
+import { Box, House, Search, Sparkles, Star, Wind, X } from 'lucide-react';
 import { CATALOG, GROUPS, itemDef, LINES, OPENINGS, type CatalogItem } from '../model/catalog';
 import { COBOGOS } from '../model/cobogo';
 import { STYLES, styleKey } from '../model/openings';
@@ -12,6 +12,8 @@ import { loadList, saveList } from '../storage/local';
 import { fitsKind, ROOF_EXTRAS, ROOF_KINDS, ROOF_SETS, roofLabel, wrongRoof } from '../model/roof';
 import { addItem, openRoof, useEditor, useFloor } from '../store';
 import { flash } from './dialog';
+import { useWishes } from '../storage/wishes';
+import { Wishes } from './Wishes';
 
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -93,6 +95,7 @@ const place = { group: 'Portas' as Tab, chip: '', q: '', top: 0 };
 export function Catalog() {
   const replacing = useEditor((s) => s.replacing);
   const floor = useFloor();
+  const wishing = useWishes((s) => s.on);
   const [group, setGroup] = useState<Tab>(() => { const i = floor.items.find((k) => k.id === replacing); return i ? itemDef(i.type).group : useEditor.getState().roofing ? 'telhado' : place.group; });
   const [q, setQ] = useState(() => preset.q || (replacing ? '' : place.q));
   useEffect(() => { preset.q = ''; }, []);
@@ -155,6 +158,7 @@ export function Catalog() {
       </div>}
       {!find && filters.length > 0 && <div className="chips" role="group" aria-label="Filtrar">{filters.map((k) => <button key={k} aria-pressed={chip === k} onClick={() => setChip(chip === k ? '' : k)}>{k}</button>)}</div>}
       <div className="grid" ref={grid} key={group + chip} onScroll={(e) => { if (!replacing) place.top = e.currentTarget.scrollTop; }}>
+        {group === 'Decoração' && !find && !chip && !replacing && <Wishes tile={(t) => { const c = CATALOG.find((k) => k.type === t); return c && <Tile key={t} c={c} star={stars.includes(t)} onStar={() => star(t)} />; }} />}
         {vented.length > 0 && <><h3>Parede inteira</h3>{vented.map(([k, m]) => <button key={k} onClick={() => start({ tool: 'abertura', cobogo: k, openingStyle: undefined })}><span className="thumb"><CobogoIcon model={k} /></span>Parede de cobogó {m.name.toLowerCase()}</button>)}{!find && <h3>Só um trecho</h3>}</>}
         {tube && <button className="feature" onClick={() => start({ tool: 'linha', lineKind: 'canadense' })}><span className="thumb" style={{ color: LINES.canadense.color }}><Wind size={44} strokeWidth={1.4} /></span>Ponto de resfriamento canadense (com o tubo)</button>}
         {roof.map((k) => <button key={k} onClick={() => onRoof(k)}><RoofThumb kind={k} />{roofLabel(k)}{find ? ' (telhado)' : ''}</button>)}
@@ -166,6 +170,7 @@ export function Catalog() {
         {items.map((c) => <Tile key={c.type} c={c} star={stars.includes(c.type)} onStar={() => star(c.type)} />)}
         {(group === 'Decoração' || find === 'modelo') && <button onClick={() => file.current!.click()}><Box size={44} strokeWidth={1.2} />Trazer meu modelo 3D (GLB, OBJ ou STL)</button>}
         {!doors.length && !items.length && !vented.length && !tube && !roof.length && <p className="quiet">{find ? `Nada encontrado para “${q}”.` : group === 'favoritos' ? 'Toque na estrela de um item para guardar aqui.' : 'Nenhum item aqui ainda.'}</p>}
+        {find && wishing && !replacing && !doors.length && !items.length && !vented.length && !tube && !roof.length && <button className="feature" onClick={() => { useWishes.setState({ draft: q.trim().slice(0, 200) }); setGroup('Decoração'); setChip(''); setQ(''); }}><Sparkles size={44} strokeWidth={1.2} />Pedir “{q.trim()}” na caixa de desejos</button>}
       </div>
       <input ref={file} type="file" accept=".glb,.obj,.stl,model/gltf-binary,model/obj,model/stl" aria-label="Modelo 3D" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void own(f); }} />
       {view === '3d' && (doors.length > 0 || vented.length > 0) && <p className="quiet">Portas, janelas e cobogós são colocados na planta 2D.</p>}
