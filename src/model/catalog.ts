@@ -24,12 +24,15 @@ import { SECADORES } from './catalog/secadores';
 import { BICHOS } from './catalog/bichos';
 import { PET } from './catalog/pet';
 import { DESEJOS } from './catalog/desejos';
+import { ESCRITORIO } from './catalog/escritorio';
+import { ARTE } from './catalog/arte';
+import { OFICINA } from './catalog/oficina';
 import { buildModule, MODS } from './kitchen';
 import { GEARED, gearParts } from './gear';
 
 export type { CatalogItem, Part } from './catalog/parts';
 
-export const GROUPS = ['Portas', 'Janelas', 'Cobogó', 'Iluminação', 'Sala', 'Quarto', 'Cozinha', 'Banheiro', 'Serviço', 'Decoração', 'Pet', 'Estrutura', 'Elétrica', 'Externo'] as const;
+export const GROUPS = ['Portas', 'Janelas', 'Cobogó', 'Iluminação', 'Sala', 'Quarto', 'Cozinha', 'Banheiro', 'Serviço', 'Escritório', 'Arte e ateliê', 'Oficina', 'Decoração', 'Pet', 'Estrutura', 'Elétrica', 'Externo'] as const;
 export type Group = (typeof GROUPS)[number];
 
 export const CATALOG: CatalogItem[] = [
@@ -177,7 +180,7 @@ export const CATALOG: CatalogItem[] = [
   { type: 'casinhaPet', name: 'Casinha de cachorro', group: 'Externo', w: 80, d: 90, h: 80, color: '#c9a77f', build: (w, d, h) => [box(0, 0, 0, w, d, h * 0.65), { ...box(0, 0, h * 0.65, w + 10, d + 10, h * 0.35, '#8e2f35'), s: 'cone' }, box(0, d / 2, 0, w * 0.4, 1.5, h * 0.45, DARK)] },
 
   ...SALA, ...QUARTO, ...COZINHA, ...BANHEIRO, ...SERVICO, ...DECORACAO, ...ESTRUTURA, ...ELETRICA, ...EXTERNO,
-  ...ELETROS, ...SALA2, ...QUARTO2, ...COZINHA2, ...BANHEIRO2, ...SERVICO2, ...DECORACAO2, ...ESTRUTURA2, ...ELETRICA2, ...EXTERNO2, ...PET, ...BICHOS, ...LUZ, ...SECADORES, ...DESEJOS,
+  ...ELETROS, ...SALA2, ...QUARTO2, ...COZINHA2, ...BANHEIRO2, ...SERVICO2, ...DECORACAO2, ...ESTRUTURA2, ...ELETRICA2, ...EXTERNO2, ...PET, ...BICHOS, ...LUZ, ...SECADORES, ...DESEJOS, ...ESCRITORIO, ...ARTE, ...OFICINA,
 ];
 
 // Itens de bicho que já moravam em outras abas aparecem também na aba Pet.
@@ -187,8 +190,16 @@ for (const c of CATALOG) {
   if (c.group === 'Pet' || c.also === 'Pet') c.tags = `${c.tags ?? ''} acessório pet animal bicho`;
 }
 
+// Itens de escritório, ateliê e oficina que já moravam em outras abas aparecem também nas abas deles.
+const SHARED: [Group, string][] = [
+  ['Escritório', 'escrivaninha escrivaninhaL escrivaninhaSuspensa escrivaninhaRegulavel estacaoDupla secretaria mesaGamer cadeiraEsc cadeiraEscTela cadeiraGamer gaveteiro arquivo computador notebook impressora galaoAgua projetor telaProjetor rackRede'],
+  ['Arte e ateliê', 'cavaletePintura maquinaCostura lousaInfantil esculturaMao busto escultura'],
+  ['Oficina', 'bancadaFerramentas carrinhoFerramentas armarioFerramentas estanteGaragem estanteAco compressor aspiradorAguaPo escadaDobravel gerador extintor suporteBike'],
+];
+for (const [group, types] of SHARED) for (const c of CATALOG) if (types.split(' ').includes(c.type) && !c.also) { c.also = group; c.tags = `${c.tags ?? ''} ${group.toLowerCase()}`; }
+
 // Tudo o que serve para iluminar, e o que liga e desliga, aparece também na aba Iluminação.
-const LAMPS = /^(abajur|lumin[aá]ria|pendente|lustre|plafon|spot|trilho|perfil de led|painel de led|fita de led|arandela|poste|balizador|espeto de luz|refletor|totem com número|varal de luzes|sanca com luz|letreiro neon|placa luminosa|luz de emergência|lanterna|velas|espelho (com luz|orgânico)|nicho em arco iluminado|ventilador de teto|interruptor|dimmer|minuteria|sensor de presença|relé fotocélula)/i;
+const LAMPS = /^(abajur|lumin[aá]ria|pendente|lustre|plafon|spot|trilho|perfil de led|painel de led|fita de led|arandela|poste|balizador|espeto de luz|refletor|luz de est[uú]dio|totem com número|varal de luzes|sanca com luz|letreiro neon|placa luminosa|luz de emergência|lanterna|velas|espelho (com luz|orgânico)|nicho em arco iluminado|ventilador de teto|interruptor|dimmer|minuteria|sensor de presença|relé fotocélula)/i;
 for (const c of CATALOG) if (LAMPS.test(c.name) && c.group !== 'Iluminação' && !c.also) { c.also = 'Iluminação'; c.tags = `${c.tags ?? ''} iluminação`; }
 
 // Quem busca o acessório chega ao carro que o aceita.
