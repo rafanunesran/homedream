@@ -5,6 +5,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { openProject, useEditor } from './store';
 import { readLink } from './storage/share';
+import { openWishLink } from './storage/wishes';
 import { parseProject } from './ui/files';
 import { saveProject, startAccount, startAutosave, useAccount } from './storage/sync';
 import { flag, setFlag } from './storage/local';
@@ -20,6 +21,7 @@ startAccount();
 startAutosave();
 /** Link compartilhado: entra como uma cópia nova, sem tocar nos projetos da pessoa. */
 async function openLink() {
+  if (openWishLink()) { useAccount.setState({ problem: 'Caixa de desejos ligada neste aparelho. Abra um projeto e toque em Itens, Decoração.' }); return; }
   if (!location.hash.startsWith('#p=')) return;
   const hash = location.hash;
   history.replaceState(null, '', location.pathname + location.search);

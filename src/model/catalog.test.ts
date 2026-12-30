@@ -23,6 +23,7 @@ import { LUZ } from './catalog/luz';
 import { BICHOS } from './catalog/bichos';
 import { SECADORES } from './catalog/secadores';
 import { PET } from './catalog/pet';
+import { DESEJOS } from './catalog/desejos';
 import { CAFES, ELETROS, LAVA_LOUCAS } from './catalog/eletros';
 import { COBOGOS, cobogoGrid, cobogoPath } from './cobogo';
 import { earthTube, tubeHeights, tubeNotes } from './earthTube';
@@ -49,7 +50,7 @@ describe('catálogo', () => {
   });
   it('desenha cada item dentro da medida, no tamanho normal e em outros', () => {
     const bad: string[] = [];
-    for (const c of [...Object.values(NEW), ELETROS, SECADORES, BICHOS].flat()) for (const k of [1, 0.7, 1.6]) {
+    for (const c of [...Object.values(NEW), ELETROS, SECADORES, BICHOS, DESEJOS].flat()) for (const k of [1, 0.7, 1.6]) {
       const i = { ...newItem(c.type, 0, 0), id: 'x', w: c.w * k, d: c.d * k, h: c.h * k }, l = partsOf(i);
       if (l.length < Math.min(2, partsOf({ ...i, w: c.w, d: c.d, h: c.h }).length)) bad.push(`${c.type} vazio`);
       for (const p of l) {
