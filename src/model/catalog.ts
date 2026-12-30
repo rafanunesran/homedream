@@ -6,7 +6,7 @@ import { COZINHA } from './catalog/cozinha';
 import { BANHEIRO } from './catalog/banheiro';
 import { SERVICO } from './catalog/servico';
 import { DECORACAO } from './catalog/decoracao';
-import { ESTRUTURA } from './catalog/estrutura';
+import { ESTRUTURA, flight } from './catalog/estrutura';
 import { ELETRICA } from './catalog/eletrica';
 import { EXTERNO } from './catalog/externo';
 import { SALA2 } from './catalog/sala2';
@@ -83,7 +83,7 @@ export const CATALOG: CatalogItem[] = [
   { type: 'lavadora', name: 'Máquina de lavar', group: 'Serviço', w: 60, d: 62, h: 95, color: WHITE, wall: true, build: (w, d, h) => [box(0, -1, 0, w, d - 2, h), box(0, d / 2 - 1, 20, w * 0.62, 2, w * 0.62, '#59636a'), box(0, d / 2 - 1, h - 14, w - 6, 2, 9, '#d5d9db')] },
   { type: 'tanque', name: 'Tanque', group: 'Serviço', w: 60, d: 55, h: 88, color: WHITE, wall: true, build: (w, d, h) => [box(0, -4, 0, w * 0.4, d * 0.4, h - 30), box(0, 0, h - 30, w, d, 30), box(0, 3, h - 0.5, w - 10, d - 16, 1, GLASS), cyl(0, -d / 2 + 5, h, 3, 16, METAL)] },
   { type: 'coluna', name: 'Coluna quadrada', group: 'Estrutura', w: 30, d: 30, h: 270, color: '#e6e3dc', build: (w, d, h) => [box(0, 0, 0, w, d, h)] },
-  { type: 'escada', name: 'Escada reta', group: 'Estrutura', w: 90, d: 300, h: 285, color: '#c9a77f', stairs: true, build: (w, d, h) => Array.from({ length: 16 }, (_, i) => box(0, d / 2 - (d / 16) * (i + 0.5), 0, w, d / 16, (h / 16) * (i + 1))) },
+  { type: 'escada', name: 'Escada reta', group: 'Estrutura', w: 90, d: 420, h: 285, color: '#c9a77f', stairs: true, build: (w, d, h) => flight('escada', w, d, h) },
 
   { type: 'sofaL', name: 'Sofá com chaise', group: 'Sala', w: 260, d: 165, h: 80, color: '#8b8f8a', wall: true, build: (w, d, h) => [
     ...place(sofa(3)(w, 90, h), 0, -d / 2 + 45, 0), box(-w / 2 + 48, 22, 6, 70, d - 46, h * 0.47)] },
@@ -132,18 +132,9 @@ export const CATALOG: CatalogItem[] = [
   { type: 'ripado', name: 'Painel ripado', group: 'Decoração', w: 180, d: 5, h: 260, color: WOOD, wall: true, build: (w, d, h) => [box(0, -d / 2 + 1, 0, w, 2, h, DARK), ...Array.from({ length: Math.min(40, Math.max(3, Math.round(w / 6))) }, (_, i, a = Math.min(40, Math.max(3, Math.round(w / 6)))) => box(-w / 2 + (w / a) * (i + 0.5), 0.5, 0, (w / a) * 0.6, d - 1, h))] },
   { type: 'pessoa', name: 'Pessoa', group: 'Decoração', w: 50, d: 30, h: 170, color: '#2f5d73', build: (w, d, h) => [box(-9, 0, 0, 13, 15, h * 0.47, DARK), box(9, 0, 0, 13, 15, h * 0.47, DARK), box(0, 0, h * 0.47, w * 0.7, d * 0.7, h * 0.35), box(-w * 0.42, 0, h * 0.45, 8, 11, h * 0.36), box(w * 0.42, 0, h * 0.45, 8, 11, h * 0.36), cyl(0, 0, h * 0.82, 9, 6, '#b98a6a'), ball(0, 0, h * 0.85, 20, h * 0.15, '#b98a6a')] },
 
-  { type: 'escadaL', name: 'Escada em L', group: 'Estrutura', w: 200, d: 280, h: 285, color: '#c9a77f', stairs: true, build: (w, d, h) => {
-    const t = 90, a = 9, b = 6, n = a + b + 1, run = d - t, side = w - t;
-    return [...Array.from({ length: a }, (_, i) => box(-w / 2 + t / 2, d / 2 - (run / a) * (i + 0.5), 0, t, run / a, (h / n) * (i + 1))), box(-w / 2 + t / 2, -d / 2 + t / 2, 0, t, t, (h / n) * (a + 1)),
-      ...Array.from({ length: b }, (_, i) => box(-w / 2 + t + (side / b) * (i + 0.5), -d / 2 + t / 2, 0, side / b, t, (h / n) * (a + 2 + i)))]; } },
-  { type: 'escadaU', name: 'Escada em U', group: 'Estrutura', w: 200, d: 250, h: 285, color: '#c9a77f', stairs: true, build: (w, d, h) => {
-    const t = Math.min(95, w / 2 - 4), k = 8, n = 2 * k + 1, run = d - t;
-    return [...Array.from({ length: k }, (_, i) => box(-w / 2 + t / 2, d / 2 - (run / k) * (i + 0.5), 0, t, run / k, (h / n) * (i + 1))), box(0, -d / 2 + t / 2, 0, w, t, (h / n) * (k + 1)),
-      ...Array.from({ length: k }, (_, i) => box(w / 2 - t / 2, -d / 2 + t + (run / k) * (i + 0.5), 0, t, run / k, Math.min(h, (h / n) * (k + 2 + i))))]; } },
-  { type: 'escadaCaracol', name: 'Escada caracol', group: 'Estrutura', w: 160, d: 160, h: 285, color: '#8d9499', round: true, stairs: true, build: (w, _d, h) => [cyl(0, 0, 0, 14, h + 90, DARK), ...Array.from({ length: 16 }, (_, i) => {
-    const a = (i / 16) * Math.PI * 2 * 0.9;
-    return { ...box(Math.cos(a) * w * 0.27, Math.sin(a) * w * 0.27, (h / 16) * (i + 1) - 4, w * 0.46, 34, 4), r: (a * 180) / Math.PI };
-  })] },
+  { type: 'escadaL', name: 'Escada em L', group: 'Estrutura', w: 230, d: 342, h: 285, color: '#c9a77f', stairs: true, build: (w, d, h) => flight('escadaL', w, d, h) },
+  { type: 'escadaU', name: 'Escada em U', group: 'Estrutura', w: 200, d: 291, h: 285, color: '#c9a77f', stairs: true, build: (w, d, h) => flight('escadaU', w, d, h) },
+  { type: 'escadaCaracol', name: 'Escada caracol', group: 'Estrutura', w: 175, d: 175, h: 285, color: '#8d9499', round: true, stairs: true, build: (w, _d, h) => [cyl(0, 0, 0, 14, h + 90, DARK), ...flight('escadaCaracol', w, w, h, 4)] },
   { type: 'rampa', name: 'Rampa', group: 'Estrutura', w: 120, d: 300, h: 30, color: '#b5b7b6', build: (w, d, h) => [{ ...box(0, 0, 0, w, d, h), s: 'rampa' }] },
   { type: 'viga', name: 'Viga', group: 'Estrutura', w: 300, d: 15, h: 30, elev: 240, color: '#e6e3dc', build: (w, d, h) => [box(0, 0, 0, w, d, h)] },
   { type: 'pilar', name: 'Pilar redondo', group: 'Estrutura', w: 30, d: 30, h: 270, color: '#e6e3dc', round: true, build: (w, _d, h) => [cyl(0, 0, 0, w, h)] },

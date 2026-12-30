@@ -1,11 +1,11 @@
 import { ball, box, BRICK, cup, cyl, DARK, GLASS, into, METAL, rep, rim, shade, shift, STONE, tubeX, tubeY, WHITE, WOOD, type Part } from './parts';
+import { treads } from '../stairs';
 
 const i = into('Estrutura');
-/** Degraus retos que sobem da frente (+y) para o fundo. thick = 0 enche até o chão. */
-export const steps = (n: number, w: number, d: number, h: number, thick = 0): Part[] => rep(n, (k) => {
-  const top = (h / n) * (k + 1), y = d / 2 - (d / n) * (k + 0.5);
-  return thick ? box(0, y, top - thick, w, d / n + 2, thick) : box(0, y, 0, w, d / n, top);
-});
+/** Degraus nas medidas certas para a altura e a extensão (ver model/stairs). thick = 0 enche até o chão. */
+export const flight = (type: string, w: number, d: number, h: number, thick = 0, c = 'c'): Part[] => treads(type, { w, d, h }).map((t) => ({ ...box(t.x, t.y, thick ? t.top - thick : 0, t.w, t.d + (thick && t.r === undefined ? 2 : 0), thick || t.top, c), ...(t.r === undefined ? {} : { r: t.r }) }));
+/** Poucos degraus para fora de casa; o último já é o piso da porta. */
+export const steps = (w: number, d: number, h: number): Part[] => { const n = Math.max(1, Math.round(h / 17)); return rep(n, (k) => box(0, d / 2 - (d / n) * (k + 0.5), 0, w, d / n, (h / n) * (k + 1))); };
 /** Corrimão que acompanha os degraus, no lado x. */
 export const railing = (x: number, d: number, h: number, c = METAL, posts = 6, high = 88): Part[] => {
   const len = Math.hypot(d, h), a = (Math.atan2(h, d) * 180) / Math.PI;
@@ -26,14 +26,14 @@ export const lattice = (w: number, d: number, h: number, size: number): Part[] =
 };
 
 export const ESTRUTURA = [
-  i('escadaFlutuante', 'Escada flutuante', 90, 300, 285, WOOD, (w, d, h) => steps(16, w, d, h, 7), { stairs: true, wall: true, tags: 'degraus vazada' }),
-  i('escadaCorrimao', 'Escada reta com corrimão', 95, 300, 285, WOOD, (w, d, h) => [...steps(16, w, d, h), ...railing(w / 2 - 3, d, h), ...railing(-w / 2 + 3, d, h)], { stairs: true }),
-  i('escadaVidro', 'Escada com guarda-corpo de vidro', 95, 300, 285, WHITE, (w, d, h) => [...steps(16, w, d, h, 8), ...rep(16, (k) => box(w / 2 - 1, d / 2 - (d / 16) * (k + 0.5), (h / 16) * k + 4, 1, d / 16 - 0.4, 95, GLASS)), { ...box(0, 0, h / 2 - 16, 12, Math.hypot(d, h) * 0.96, 12, DARK), tilt: slope(d, h) }], { stairs: true }),
-  i('escadaMetalica', 'Escada de ferro e madeira', 90, 300, 285, WOOD, (w, d, h) => [...steps(15, w - 8, d, h, 4), ...[-1, 1].flatMap((k) => [{ ...box(k * (w / 2 - 2), 0, h / 2 - 14, 4, Math.hypot(d, h) * 0.97, 18, DARK), tilt: slope(d, h) }, ...railing(k * (w / 2 - 2), d, h, DARK, 8)])], { stairs: true, tags: 'industrial' }),
-  i('escadaLeque', 'Escada em leque', 170, 200, 285, WOOD, (w, d, h) => [...rep(6, (k) => box(w / 2 - 45, d / 2 - 9 - k * 18, 0, 90, 18, (h / 15) * (k + 1))), ...rep(5, (k) => { const a = ((k + 0.5) / 5) * Math.PI / 2, r = 50; return { ...box(w / 2 - 90 + Math.cos(a) * r, -d / 2 + 92 - Math.sin(a) * r, 0, 88, 34, (h / 15) * (7 + k)), r: (-a * 180) / Math.PI }; }), ...rep(4, (k) => box(-w / 2 + 70 - k * 18, -d / 2 + 46, 0, 18, 90, (h / 15) * (12 + k)))], { stairs: true, tags: 'curva' }),
+  i('escadaFlutuante', 'Escada flutuante', 90, 420, 285, WOOD, (w, d, h) => flight('escadaFlutuante', w, d, h, 7), { stairs: true, wall: true, tags: 'degraus vazada' }),
+  i('escadaCorrimao', 'Escada reta com corrimão', 95, 420, 285, WOOD, (w, d, h) => [...flight('escadaCorrimao', w, d, h), ...railing(w / 2 - 3, d, h), ...railing(-w / 2 + 3, d, h)], { stairs: true }),
+  i('escadaVidro', 'Escada com guarda-corpo de vidro', 95, 420, 285, WHITE, (w, d, h) => [...flight('escadaVidro', w, d, h, 8), ...treads('escadaVidro', { w, d, h }).map((t) => box(w / 2 - 1, t.y, t.top - 14, 1, t.d - 0.4, 95, GLASS)), { ...box(0, 0, h / 2 - 16, 12, Math.hypot(d, h) * 0.96, 12, DARK), tilt: slope(d, h) }], { stairs: true }),
+  i('escadaMetalica', 'Escada de ferro e madeira', 90, 420, 285, WOOD, (w, d, h) => [...flight('escadaMetalica', w - 8, d, h, 4), ...[-1, 1].flatMap((k) => [{ ...box(k * (w / 2 - 2), 0, h / 2 - 14, 4, Math.hypot(d, h) * 0.97, 18, DARK), tilt: slope(d, h) }, ...railing(k * (w / 2 - 2), d, h, DARK, 8)])], { stairs: true, tags: 'industrial' }),
+  i('escadaLeque', 'Escada em leque', 230, 286, 285, WOOD, (w, d, h) => flight('escadaLeque', w, d, h), { stairs: true, tags: 'curva' }),
   i('escadaSotao', 'Escada de sótão', 70, 160, 270, WOOD, (w, d, h) => [...[-1, 1].map((k) => ({ ...box(k * (w / 2 - 3), 0, h / 2 - 5, 5, Math.hypot(d, h) * 0.98, 10), tilt: slope(d, h) })), ...rep(11, (k) => box(0, d / 2 - (d / 11) * (k + 0.5), (h / 11) * (k + 0.55), w - 10, 14, 3.5))], { stairs: true, tags: 'alçapão retrátil' }),
   i('escadaMarinheiro', 'Escada marinheiro', 50, 70, 300, METAL, (w, d, h) => [...[-1, 1].map((k) => cyl(k * (w / 2 - 2), -d / 2 + 14, 0, 4, h)), ...rep(Math.max(3, Math.round(h / 30)), (k) => tubeX(0, -d / 2 + 12.5, 14 + k * 30 * (h / 300), w - 4, 3)), ...rep(4, (k) => [box(0, d / 2 - 2, h * (0.42 + k * 0.18), w * 0.7, 3, 4), ...[-1, 1].map((j) => ({ ...box(j * (w / 2 - 3), 4, h * (0.42 + k * 0.18), 3, d - 24, 4), r: j * 8 }))])], { wall: true, tags: 'vertical caixa dágua' }),
-  i('escadaEntrada', 'Escada de entrada', 180, 120, 54, '#cfc8ba', (w, d, h) => rep(3, (k) => box(0, -d / 2 + (d * (3 - k)) / 6, 0, w, (d * (3 - k)) / 3, (h / 3) * (k + 1))), { tags: 'degraus porta' }),
+  i('escadaEntrada', 'Escada de entrada', 180, 120, 54, '#cfc8ba', steps, { tags: 'degraus porta' }),
   i('degrau', 'Degrau', 100, 30, 18, '#cfc8ba', (w, d, h) => [box(0, 0, 0, w, d, h - 3), box(0, 1, h - 3, w, d + 2, 3)]),
   i('rampaAcessivel', 'Rampa com corrimão', 120, 480, 40, '#cfc8ba', (w, d, h) => [{ s: 'rampa', x: 0, y: 0, z: 0, w, d, h, c: 'c' }, ...[-1, 1].flatMap((k) => railing(k * (w / 2 - 3), d, h, METAL, 6, 92))], { tags: 'acessível pcd cadeirante' }),
   i('elevador', 'Elevador residencial', 140, 140, 285, METAL, (w, d, h) => [...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => box(x * (w / 2 - 4), y * (d / 2 - 4), 0, 8, 8, h, DARK)), box(0, 0, 3, w - 20, d - 20, 6), box(0, 0, 222, w - 20, d - 20, 8), box(0, -d / 2 + 2, 0, w - 16, 1.5, h, GLASS), ...[-1, 1].flatMap((k) => [box(k * (w / 2 - 2), 0, 0, 1.5, d - 16, h, GLASS), box(k * w * 0.21, d / 2 - 4, 4, w * 0.41, 3, 210)]), box(w * 0.42, d / 2, 105, 6, 2, 12, '#e8a93a')], { stairs: true, tags: 'acessível' }),

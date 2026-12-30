@@ -4,6 +4,7 @@ import type { AreaKind, Backdrop, Layer, LineKind, Prefs, Sun } from '../model/t
 import { SUN, uid } from '../model/types';
 import { AREAS, LINES, WALL_COLORS } from '../model/catalog';
 import { transformFloor } from '../model/arrange';
+import { setFloorHeight } from '../model/stairwell';
 import { addRoom, applyStyle, furnishFloor, KINDS, SHAPES, shapePoints, STYLES, type Kind, type Shape } from '../model/generate';
 import { dxf } from '../model/report';
 import { syncRooms } from '../model/geometry';
@@ -315,7 +316,7 @@ export function MenuPanel({ onNewFloor }: { onNewFloor: () => void }) {
     <button className="btn" disabled={project.floors.some((f) => f.sub)} onClick={addBasement}><Plus size={17} />Subsolo</button>
     <Fold title={`Ajustar ${floor.name}`}>
       <label className="field"><span>Nome do andar</span><input value={floor.name} maxLength={30} onChange={(e) => editFloor((f) => { f.name = e.target.value; })} /></label>
-      <NumField label="Pé-direito" unit="m" min={200} max={800} value={floor.height} onChange={(v) => editFloor((f) => { f.height = v; })} />
+      <NumField label="Pé-direito" unit="m" min={200} max={800} value={floor.height} onChange={(v) => editFloor((f) => setFloorHeight(f, v))} />
       <Swatches label="Cor por fora" colors={WALL_COLORS} value={floor.exteriorColor} onChange={(c) => editFloor((f) => { f.exteriorColor = c; })} />
       <button className="btn" disabled={!can(1)} onClick={() => moveFloor(floor.id, 1)}><ArrowUp size={17} />Subir</button>
       <button className="btn" disabled={!can(-1)} onClick={() => moveFloor(floor.id, -1)}><ArrowDown size={17} />Descer</button>

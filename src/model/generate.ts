@@ -1,5 +1,6 @@
 /** Montagem automática por regras próprias: formas de cômodo, casa completa, móveis e estilos. */
 import type { Floor, FloorMaterial, Item, OpeningKind, Project, Pt, Room } from './types';
+import { fitStair } from './stairwell';
 import { ROOF, uid } from './types';
 import { addWall, inside, project as onto, roomFaces, syncRooms, unit, type Face } from './geometry';
 import { itemDef } from './catalog';
@@ -247,7 +248,8 @@ export function generateHouse(name: string, b: Brief): Project {
     });
     downs.forEach((c, i) => {
       const mx = (c.x0 + c.x1) / 2, w = c.x1 - c.x0;
-      if (c.kind === 'varanda') open('correr', mx, top + hall, Math.min(200, w - 60));
+      // Pela sala íntima: no corredor, a porta daria no vão da escada.
+      if (c.kind === 'varanda') open('correr', c.x0, (top + hall + H) / 2, Math.min(200, H - top - hall - 60));
       else if (!i) { open('vao', c.x0 + 130, top + hall, 140); open('janela', mx + 40, H, Math.min(220, w - 210)); if (ground) open('porta', c.x0 + 75, H, 90, { x: mx, y: top }); }
       else { open('janela', mx, H, Math.min(140, w - 80)); }
       if (i === 1 && c.kind === 'cozinha') open('vao', c.x0, top + hall + 110, 110);
@@ -266,8 +268,9 @@ export function generateHouse(name: string, b: Brief): Project {
   const f = p.floors[0];
   if (two) {
     build(f, lower, day, true);
-    const s = at(W - 230, top + hall - 58);
-    f.items.push({ ...newItem('escada', s.x, s.y, flipX ? 270 : 90), h: 285 });
+    const stairs = newItem('escada', 0, 0, flipX ? 270 : 90);
+    fitStair(stairs, f);
+    f.items.push(Object.assign(stairs, at(W - 80 - stairs.d / 2, top + hall - 58)));
     const u = newFloor('1º andar');
     p.floors.push(u);
     build(u, night, upper, false);
@@ -285,5 +288,9 @@ export function generateHouse(name: string, b: Brief): Project {
   }
   p.floors.at(-1)!.roof = { ...ROOF };
   if (b.mobiliar) p.floors.forEach((k) => furnishFloor(k, b.seed));
+  // A luz do corredor fica sobre a passagem, não dentro da escada.
+  for (const i of f.items) if (i.type === 'plafon' && f.items.some((k) => itemDef(k.type).stairs && overlap(i, k, 2))) i.y = at(0, top + 52).y;
+  // Em cima, o vão da escada e a chegada dela ficam livres.
+  if (two) p.floors[1].items = p.floors[1].items.filter((i) => itemDef(i.type).light || !overlap(i, { ...at(W - 260, top + hall - 58), w: 500, d: 90, rot: 0 }));
   return p;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Bookmark, Brush, Grid3x3, Utensils, Scissors, ChevronDown, ChevronUp, Copy, DoorClosed, DoorOpen, FlipHorizontal2, FlipVertical2, Lightbulb, LightbulbOff, Lock, LockOpen, Paintbrush, RectangleHorizontal, RefreshCw, RotateCw, Sofa, Split, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Bookmark, Brush, Grid3x3, Utensils, Scissors, ChevronDown, ChevronUp, Copy, DoorClosed, DoorOpen, FlipHorizontal2, FlipVertical2, Lightbulb, LightbulbOff, Lock, LockOpen, Paintbrush, RectangleHorizontal, RefreshCw, RotateCw, Ruler, Sofa, Split, Trash2, X } from 'lucide-react';
 import type { Floor, FloorMaterial, Gear, Item, Opening, OpeningKind, Room, Soffit, SoffitKind } from '../model/types';
 import { clampOpening, dist, inFace, lerp, resizeWall, roomFaces, unit, wallLen, type Face } from '../model/geometry';
 import { chosenWalls, cutWall, itemsInRoom, type Chosen, junctions, resizeRoom, roomSize, splitWall } from '../model/edit';
@@ -15,6 +15,7 @@ import { openingAs } from '../model/variants';
 import { ItemVariants, OpeningVariants } from './Variants';
 import { SOFFITS } from '../model/soffit';
 import { saveSet } from './sets';
+import { fitStair, stairCheck } from '../model/stairwell';
 import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, editWalls, pickRun, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, toggleLeaf, useEditor, useFloor } from '../store';
 import { ExtraFields, extraTitle } from './InspectExtras';
 import { Check, Color, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
@@ -260,12 +261,22 @@ function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
 }
 
 /** Espelhar a escada fica à vista, sem abrir os ajustes. */
-function StairFlip({ item }: { item: Item }) {
+function StairFlip({ item, floor }: { item: Item; floor: Floor }) {
   const go = (how: 'lados' | 'subida') => editFloor((f) => mirrorItem(f.items.find((i) => i.id === item.id)!, how));
-  return <div className="pair stairflip">
+  const fit = { ...item };
+  fitStair(fit, floor);
+  const c = stairCheck(item, floor), better = fit.w !== item.w || fit.d !== item.d || fit.h !== item.h, n1 = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  return <><div className="pair stairflip">
     {hasSides(item) && <button className="btn" onClick={() => go('lados')}><FlipVertical2 size={17} />Espelhar lados</button>}
     <button className="btn" onClick={() => go('subida')}><FlipHorizontal2 size={17} />Inverter subida</button>
-  </div>;
+  </div>
+  {c && <div className="stairinfo" role="status">
+    <p><b>{c.s.n} degraus</b> de {n1(c.s.e)} cm de altura, com pisada de {n1(c.s.p)} cm</p>
+    {c.wrong.map((t) => <p key={t} className="off">{t}</p>)}
+    {c.wrong.length > 0 && better && <button className="btn main" onClick={() => editFloor((f) => fitStair(f.items.find((i) => i.id === item.id)!, f))}><Ruler size={17} />Ajustar para {meters(fit.d)} × {meters(fit.w)}</button>}
+    {!c.wrong.length && <p className="quiet">Altura e pisada dentro da norma.</p>}
+    {c.note && <p className="quiet">{c.note}</p>}
+  </div>}</>;
 }
 
 export function Inspector() {
@@ -308,7 +319,7 @@ export function Inspector() {
           : <button className="btn icon" aria-label="Excluir" onClick={removeSelected}><Trash2 size={18} /></button>}
         <button className="btn icon" aria-label="Fechar ajustes" onClick={closeSelected}><X size={18} /></button>
       </div>
-      {item && climbs(item) && <StairFlip item={item} />}
+      {item && climbs(item) && <StairFlip item={item} floor={floor} />}
       {item && <ItemVariants key={`v${item.id}`} item={item} />}
       {op && <OpeningVariants key={`v${op.id}`} op={op} />}
       {how && <p className="quiet how">{how}</p>}

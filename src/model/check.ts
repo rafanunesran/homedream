@@ -1,6 +1,7 @@
 /** Conferência da planta: o que costuma dar errado em uma casa de verdade. */
 import type { Floor, Item, Pt, Selection } from './types';
 import { overlap, turn } from './arrange';
+import { stairCheck } from './stairwell';
 import { gearSize } from './gear';
 import { itemDef, nameOf } from './catalog';
 import { openingName } from './openings';
@@ -62,6 +63,10 @@ export function checkFloor(f: Floor): Issue[] {
     const all = f.walls.flatMap((w) => [w.a, w.b]);
     if (all.length && Math.min(...all.map((p) => dist(p, a))) > 4000) out.push({ key: `longe:${a.id}`, level: 'aviso', text: `${nameOf(a)} está longe demais da casa.`, sel: { type: 'item', id: a.id }, at: a });
   });
+  for (const i of f.items) {
+    const c = i.hidden ? null : stairCheck(i, f);
+    if (c?.wrong.length) out.push({ key: `degraus:${i.id}`, level: 'aviso', text: `${nameOf(i)}: ${c.wrong[0]}`, sel: { type: 'item', id: i.id }, at: i });
+  }
   const loops = detectFaces(f.walls);
   for (const w of f.walls) {
     if (w.arc || w.hidden || (w.height ?? 999) < f.height - 40) continue;

@@ -14,7 +14,7 @@ export const partColor = (item: Pick<Item, 'color' | 'tint'>, c: string) => (c =
 function rise({ type, w, d }: Item) {
   const tip = 'm-9 12l9 -12l9 12';
   if (type === 'escadaCurva') return `M${w * 0.35} ${-w * 0.24}A${w * 0.35} ${w * 0.35} 0 0 1 ${-w * 0.35} ${-w * 0.24}${tip}`;
-  const [x, end] = type === 'escadaL' || type === 'escadaU' ? [-w / 2 + 45, 45] : type === 'escadaConcretoU' ? [-w * 0.265, d * 0.16] : [0, 14];
+  const [x, end] = type === 'escadaL' || type === 'escadaU' ? [-w / 2 + 45, 45] : type === 'escadaConcretoU' ? [-w * 0.265, w * 0.235] : [0, 14];
   return `M${x} ${d / 2 - 12}V${-d / 2 + end}${tip}`;
 }
 

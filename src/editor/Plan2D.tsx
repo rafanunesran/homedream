@@ -14,6 +14,7 @@ import { styleOf } from '../model/openings';
 import { newOpening } from '../model/templates';
 import { floorUrl, TILE_CM } from '../model/textures';
 import { clearance, corners } from '../model/arrange';
+import { stairHoles } from '../model/stairwell';
 import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, followWall, pickItems, pickRun, placed, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
 import { meters, sqm } from '../ui/format';
 import { ItemSymbol, soften } from './ItemSymbol';
@@ -45,7 +46,7 @@ type Drag =
   | { kind: 'draw' };
 
 /** Escadas que abrem a laje do andar de cima. */
-export const holes = (f: Floor) => f.items.filter((i) => itemDef(i.type).stairs && !i.hidden);
+export const holes = stairHoles;
 /** Ferramentas que desenham arrastando ou tocando em dois pontos. */
 const DRAWS: string[] = ['comodo', 'parede', 'cota', 'trena', 'escala', 'linha', 'area'];
 
@@ -683,7 +684,7 @@ export function Plan2D() {
         ))}
         {floor.backdrop && <g data-aux><BackdropLayer b={floor.backdrop} /></g>}
         {areaList.filter((a) => inHouse(a.kind)).map((a) => <AreaShape key={a.id} a={a} theme={theme} on={selArea === a} px={px(1)} names={!off('nomes')} />)}
-        {below && holes(below).map((i) => <rect key={i.id} data-aux transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`} x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} fill={theme.paper} fillOpacity={0.8} stroke={theme.quiet} strokeWidth={1.5} strokeDasharray="8 6" />)}
+        {below && holes(below).map((l, k) => <path key={k} data-aux d={pathOf([l])} fill={theme.paper} fillOpacity={0.8} stroke={theme.quiet} strokeWidth={1.5} strokeDasharray="8 6" />)}
         <SoffitMarks faces={faces} theme={theme} />
         {items.map((i) => <ItemSymbol key={i.id} item={i} mono={theme.mono} />)}
         {items.filter((i) => i.label && !off('nomes')).map((i) => <text key={i.id} x={i.x} y={i.y + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={INK} stroke={theme.room} strokeWidth={3} paintOrder="stroke">{i.label}</text>)}

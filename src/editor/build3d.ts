@@ -10,7 +10,7 @@ import { TIJOLO } from '../model/roofParts';
 import { fitsKind, fitsRoof, footprint, panelGrid, ROOF_EXTRAS, roofAt, roofFaces, onFace, type Face3, type P3 } from '../model/roof';
 import { areaOf, cross, grow, minus, pts, roofArea, within, type MultiPolygon } from '../model/roofArea';
 import { scatter, shrink, spans } from '../model/soffit';
-import { corners } from '../model/arrange';
+import { stairHoles } from '../model/stairwell';
 import { floorCanvas, TILE_CM, wallCanvas } from '../model/textures';
 import { getBlob } from '../storage/blobs';
 import { buildEarthTube } from './earthTube3d';
@@ -596,15 +596,17 @@ function fitHole(f: Face, l: Pt[]): Pt[] | null {
   }
   return null;
 }
+const outline = ([out, ...inn]: Pt[][]) => { const s = new THREE.Shape(v2(out)); s.holes.push(...inn.map((l) => new THREE.Path(v2(l)))); return s; };
+const close = (l: Pt[]) => [...l, l[0]].map((p): [number, number] => [p.x, p.y]);
+/** O cômodo sem as aberturas, recortadas no tamanho exato mesmo quando encostam na parede ou passam para o cômodo ao lado. */
 const toShape = (f: Face, holes: Pt[][] = []) => {
-  const s = new THREE.Shape(v2(f.poly));
-  s.holes.push(...[...f.holes, ...holes.map((h) => fitHole(f, h)).filter((h): h is Pt[] => !!h)].map((h) => new THREE.Path(v2(h))));
-  return s;
+  const near = holes.filter((h) => areaOf(cross([[close(f.poly)]], [[close(h)]])) > 1);
+  return near.length ? minus([[close(f.poly), ...f.holes.map(close)]], near.map((h) => [close(h)])).map((p) => outline(p.map(pts))) : [outline([f.poly, ...f.holes])];
 };
 /** Aberturas na laje: as desenhadas à mão e as das escadas do andar de baixo. */
 export const slabHoles = (floor: Floor, below?: Floor) => [
   ...(floor.areas ?? []).filter((a) => a.kind === 'vao').map((a) => a.pts),
-  ...(below?.items ?? []).filter((i) => itemDef(i.type).stairs && !i.hidden).map((i) => corners(i)),
+  ...(below ? stairHoles(below) : []),
 ];
 
 /** `under` é a espessura abaixo do piso: a laje, ou a base quando a casa fica acima do terreno. */
@@ -633,7 +635,6 @@ export function buildFloors(rooms: Rooms, under: number, holes: Pt[][]) {
   return g;
 }
 
-const close = (l: Pt[]) => [...l, l[0]].map((p): [number, number] => [p.x, p.y]);
 /** Laje em cima de um andar coberto por outro. Onde o de cima não chega, ela é o piso da varanda. */
 export function buildTopSlab(rooms: Rooms, h: number, holes: Pt[][], roofed: MultiPolygon) {
   const g = new THREE.Group();
@@ -641,7 +642,7 @@ export function buildTopSlab(rooms: Rooms, h: number, holes: Pt[][], roofed: Mul
     if (room.noCeiling) continue;
     // Embaixo de telhado não há laje: ela apareceria por fora, acima do beiral.
     const whole: MultiPolygon = [[close(face.poly), ...face.holes.map(close)]], under = areaOf(cross(whole, roofed)) > 1, rest = under ? minus(minus(whole, roofed), holes.map((l) => [close(l)])) : [];
-    const shapes = under ? rest.map(([out, ...inn]) => { const k = new THREE.Shape(v2(pts(out))); k.holes.push(...inn.map((l) => new THREE.Path(v2(pts(l))))); return k; }) : [toShape(face, holes)];
+    const shapes = under ? rest.map((p) => outline(p.map(pts))) : toShape(face, holes);
     if (!shapes.length) continue;
     // Um pouco mais baixa que a laje do andar de cima, para as duas não brigarem pelo mesmo plano.
     const geo = new THREE.ExtrudeGeometry(shapes, { depth: (SLAB - 0.4) * M, bevelEnabled: false });
@@ -657,8 +658,8 @@ export function buildTopSlab(rooms: Rooms, h: number, holes: Pt[][], roofed: Mul
 /** Tetos do andar, com o forro de cada cômodo. `lit` acende as fitas e os pontos de luz. */
 export function buildCeiling(rooms: Rooms, h: number, holes: Pt[][], lit: boolean) {
   const g = new THREE.Group();
-  const flat = (shape: THREE.Shape, y: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), m); k.position.y = y * M; k.castShadow = k.receiveShadow = k.userData.own = true; g.add(k); };
-  const solid = (shape: THREE.Shape, y: number, thick: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: thick * M, bevelEnabled: false }).rotateX(Math.PI / 2), m); k.position.y = (y + thick) * M; k.receiveShadow = k.userData.own = true; g.add(k); };
+  const flat = (shape: THREE.Shape | THREE.Shape[], y: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), m); k.position.y = y * M; k.castShadow = k.receiveShadow = k.userData.own = true; g.add(k); };
+  const solid = (shape: THREE.Shape | THREE.Shape[], y: number, thick: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: thick * M, bevelEnabled: false }).rotateX(Math.PI / 2), m); k.position.y = (y + thick) * M; k.receiveShadow = k.userData.own = true; g.add(k); };
   const ring = (out: Pt[], inn: Pt[]) => { const s = new THREE.Shape(v2(out)); s.holes.push(new THREE.Path(v2(inn))); return s; };
   for (const { room, face } of rooms) {
     if (room.noCeiling) continue;
