@@ -71,7 +71,7 @@ const HATCH: Draw = (b, q) => {
 const STAR: Draw = (b, q) => { for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU, c = Math.cos(a), z = Math.sin(a); b.tube([[0, 0.9, 0], [c * 0.2, 0.85, z * 0.2], [c * 0.45, 0.56, z * 0.45]], (t) => 0.06 - 0.022 * t, () => 1, q < 1 ? 4 : 8, 4); for (const e of [-1, 1]) { const t = new Brush(); t.lathe([[0.001, -0.5], [0.45, -0.5], [0.5, 0], [0.45, 0.5], [0.001, 0.5]], q < 1 ? 6 : 12, () => '#1c1d20'); for (let i = 0; i < t.size; i++) { const x = t.pos[i * 3 + 1] * 0.03 + e * 0.022, y = t.pos[i * 3] * 0.42 + 0.22, d = t.pos[i * 3 + 2] * 0.1; t.pos.splice(i * 3, 3, c * 0.45 - z * x + c * d, y, z * 0.45 + c * x + z * d); const N: V = [t.nor[i * 3 + 1], t.nor[i * 3], t.nor[i * 3 + 2]]; t.nor.splice(i * 3, 3, -z * N[0] + c * N[2], N[1], c * N[0] + z * N[2]); } b.join(t); } } b.lathe([[0.07, 0.5], [0.09, 0.8], [0.06, 1], [0.001, 1]], 10); };
 
 /** Tomada de três pinos: espelho sextavado rebaixado com os furos. */
-const PLUG: Draw = (b) => { const hex = (r: number, a: number): [number, number] => { const s = Math.sin(a), c = Math.cos(a), k = 1 / Math.max(Math.abs(s), Math.abs(c) * 0.72 + Math.abs(s) * 0.42); return [c * r * k, s * r * k]; }; for (const [r0, z0, r1, z1, t] of [[0.5, 0, 0.5, 1, '#e8e6e0'], [0.5, 1, 0.43, 1, '#f3f2ee'], [0.43, 1, 0.4, 0.2, '#c9c6be'], [0.4, 0.2, 0.001, 0.2, '#e3e0d9']] as const) b.grid(30, 1, (u, v) => { const a = u * TAU, [x, y] = hex(lerp(r0, r1, v), a); return [x, y, lerp(z0, z1, v)]; }, () => t); for (const [x, y] of [[-0.2, 0.03], [0, -0.06], [0.2, 0.03]]) b.grid(12, 1, (u, v) => [x + Math.cos(u * TAU) * 0.055 * (1 - v * 0.99), y + Math.sin(u * TAU) * 0.055 * (1 - v * 0.99), 0.24], () => '#1b1c1e'); };
+const PLUG = (dye: boolean): Draw => (b) => { const hex = (r: number, a: number): [number, number] => { const s = Math.sin(a), c = Math.cos(a), k = 1 / Math.max(Math.abs(s), Math.abs(c) * 0.72 + Math.abs(s) * 0.42); return [c * r * k, s * r * k]; }; for (const [r0, z0, r1, z1, t] of [[0.5, 0, 0.5, 1, '#e8e6e0'], [0.5, 1, 0.43, 1, '#f3f2ee'], [0.43, 1, 0.4, 0.2, '#c9c6be'], [0.4, 0.2, 0.001, 0.2, '#e3e0d9']] as const) b.grid(30, 1, (u, v) => { const a = u * TAU, [x, y] = hex(lerp(r0, r1, v), a); return [x, y, lerp(z0, z1, v)]; }, () => (dye ? 1 : t)); for (const [x, y] of [[-0.2, 0.03], [0, -0.06], [0.2, 0.03]]) b.grid(12, 1, (u, v) => [x + Math.cos(u * TAU) * 0.055 * (1 - v * 0.99), y + Math.sin(u * TAU) * 0.055 * (1 - v * 0.99), 0.24], () => '#1b1c1e'); };
 /** Tecla de interruptor, com um lado mais alto. */
 const ROCKER: Draw = (b, q) => { b.block([0, 0.5, 0.3], 1, 1, 0.6, 0.04, 1, '#dedcd6'); b.block([0, 0.5, 0.5], 0.9, 0.92, 0.6, 0.08, q < 1 ? 1 : 3, '#f6f5f2', ([x, y, z]) => [x, y, z + (z > 0.5 ? (y - 0.5) * 0.5 : 0)]); };
 /** Split: corpo arredondado, aleta de saída, linha da tampa e visor. */
@@ -100,6 +100,8 @@ function bowl(h: Hole, c: string, water: string | null): Piece[] {
   const g = sized(`bacia${h.round ? 'O' : 'Q'}`, [h.w, h.d, h.deep], 1, 60, (b, q, [W, D, Z]) => {
     const n = q < 1 ? 16 : 44, H = { w: W, d: D, round: h.round }, prof: [number, number, Tone][] = [[1.1, 0.05, 1], [0.7, 0.55, 1.02], [0, 0.6, 1.02], [-0.6, 0.1, 0.96], [-1.2, -Z * 0.3, 0.88], [-2.2, -Z * 0.7, 0.8], [-Math.min(W, D) * 0.16, -Z * 0.94, 0.78], [-Math.min(W, D) * 0.45, -Z, 0.8]];
     b.grid(n, (prof.length - 1) * (q < 1 ? 1 : 2), (u, v) => { const t = v * (prof.length - 1), i = Math.min(prof.length - 2, Math.floor(t)), f = t - i, [x, y] = rimAt(H, -u * TAU, lerp(prof[i][0], prof[i + 1][0], f)); return [x, lerp(prof[i][1], prof[i + 1][1], f), y]; }, (_u, v) => prof[Math.round(v * (prof.length - 1))][2]);
+    // Fundo: fecha o miolo, que numa cuba comprida sobra dos lados do ralo.
+    b.grid(n, 1, (u, v) => { const [x, y] = rimAt(H, -u * TAU, -Math.min(W, D) * 0.45); return [x * (1 - v), -Z, y * (1 - v)]; }, () => 0.8);
     b.lathe([[2.2, -Z + 0.1], [1.7, -Z + 0.35], [0.4, -Z + 0.2], [0.001, -Z + 0.2]], 14, () => '#9aa1a6');
   });
   const l: Piece[] = [{ ...fit(g, c), x: h.x + fit(g, c).x, y: h.y + fit(g, c).y, z: h.z + fit(g, c).z }];
@@ -143,19 +145,28 @@ const TANK: Draw = (b, q) => { const n = q < 1 ? 1 : 4; b.block([0, 0.45, -0.02]
 const WET = /^(pia|lavatorio|cuba|gabinete|bancadaCuba|bancadaGourmet|ilhaPia|tanque(?!Areia)|banheira|bide|ofuro|hidromassagem|jacuzzi|lavaLoucasCuba|lavaPet|calhaUmida|lavanderia|trocador)/, POT = /^(vaso(Suspenso|CaixaAlta|Acessivel|Infantil|Inteligente|Monobloco|Preto)?|mictorioPiso)$/;
 const CHAIRS = /^(cadeira(?!Esc|Gamer|Estofada|Suspensa|Rodas|Adirondack)|mesa(\d|Redonda|Oval|Copa|Infantil|GuardaSol|Bancos)|conjuntoMesa)/, FIRE = /lareira|fogueira|fogo|forno|churras|salamandra|braseiro/i, STOVE = /^(fogao(?!Lenha)|cooktop(?!Inducao|Domino)|ilhaCooktop)/, CARS = /^(carro|picape|van|trailer|motorhome|moto|quadriciclo|trator|kart|buggy)/;
 const CLASSIC = /^(guardaRoupa(?!Espelho|Correr|PortaVidro)|comoda|buffet|cristaleira(?!Vidro|Industrial|Espelhada)|gabineteClassico|armarioLouca|estanteBiblioteca|trocador|paneleiro|penteadeira|criado$|secretaria|lareiraEstante|sapateira)/, LIGHTS = /^(lumin|abajur|pendente|lustre|arandela|espetoLuz|plafon|luz(?!Lava|Poste|Solar|Pedra|Spot|Tocha|Estrelas|Fume|Tambor))/;
-const SEE = new Set([GLASS, WATER, METAL, '#dfe6e8', '#cfc8ba', '#b9c4c9', '#8a5230', '#5b6063', '#4fb0c6']);
+const SEE = new Set(['#dfe7ea', GLASS, WATER, METAL, '#dfe6e8', '#cfc8ba', '#b9c4c9', '#8a5230', '#5b6063', '#4fb0c6']);
 
 export function refine(i: Item, parts: Part[]): Piece[] {
   const t = i.type, out: Piece[] = [], skip = new Set<Part>(), front = Math.max(...parts.map((p) => p.y + p.d / 2)), swapped = new Map<Part, Piece>();
   // Cuba: abre a boca nas peças que ela atravessa e põe a bacia no lugar da lâmina.
   if (WET.test(t)) {
     const flat = parts.filter((p) => p.h <= 1.6 && p.w > 18 && p.d > 12 && !p.r && !p.tilt && SEE.has(p.c) && (p.s === 'caixa' || p.s === 'cilindro'));
+    // Bancada com duas cubas: divide a peça entre elas, para cada metade ganhar a sua boca.
+    const spots = [...new Set(flat.filter((f) => flat.some((q) => q !== f && near(q.w, f.w, 1) && near(q.d, f.d, 1))).map((f) => Math.round(f.x)))].sort((x, y) => x - y).filter((x, k, l) => !k || x - l[k - 1] > 20);
+    if (spots.length > 1) parts = parts.flatMap((p) => {
+      if (p.s !== 'caixa' || p.r || p.tilt || flat.includes(p) || !flat.some((f) => p.z < f.z + 1 && p.z + p.h > f.z - 16)) return [p];
+      const cuts = spots.slice(1).map((x, k) => (x + spots[k]) / 2).filter((x) => spots.filter((e) => Math.abs(e - p.x) < p.w / 2).length > 1 && Math.abs(x - p.x) < p.w / 2), ends = [p.x - p.w / 2, ...cuts, p.x + p.w / 2];
+      return cuts.length ? cuts.concat(0).map((_, k) => ({ ...p, x: (ends[k] + ends[k + 1]) / 2, w: ends[k + 1] - ends[k] })) : [p];
+    });
     const done: Part[] = [];
     for (const f of flat) {
       if (done.some((q) => near(q.x, f.x, 4) && near(q.y, f.y, 6))) { skip.add(f); continue; }
       const under = parts.filter((p) => p !== f && !flat.includes(p) && !p.r && !p.tilt && p.z < f.z + 1 && p.z + p.h > f.z - 40 && Math.abs(p.x - f.x) < (p.w - f.w) / 2 + 1.5 && Math.abs(p.y - f.y) < (p.d - f.d) / 2 + 1.5 && ['caixa', 'cilindro', 'taca', 'cupula'].includes(p.s)), top = under.filter((p) => near(p.z + p.h, f.z, 2.6));
       if (!top.length) continue;
       const wet = flat.find((q) => q.c === WATER && near(q.x, f.x, 4) && near(q.y, f.y, 6)), z = Math.max(...top.map((p) => p.z + p.h)), floor = Math.min(...under.map((p) => p.z)), H: Hole = { x: f.x, y: f.y, z, w: f.w, d: f.d, round: f.s === 'cilindro', deep: Math.min(z - floor - 1, wet || /^banheira|ofuro|hidro|jacuzzi/.test(t) ? 42 : 16) };
+      // Cuba de apoio termina em cima da bancada, sem furar o tampo.
+      const cup = top.find((p) => p.s === 'taca'); if (cup) H.deep = Math.min(H.deep, cup.h - 1.6);
       if (H.deep < 2.5 || top.some((p) => swapped.has(p))) continue;
       for (const p of under) if (p.z + p.h > z - H.deep) { if (swapped.has(p) || p.w - f.w < 1 || p.d - f.d < 1) continue; swapped.set(p, carved(p, { ...H, w: f.w - 0.4, d: f.d - 0.4 })); }
       done.push(f); skip.add(f); out.push(...bowl(H, f.c === METAL ? METAL : top[0].c === 'c' ? 'c' : top[0].c === STONE ? METAL : top[0].c, wet ? WATER : null));
@@ -206,15 +217,15 @@ function one(i: Item, p: Part, all: Part[], front: number): Piece {
     if (CLASSIC.test(t) && near(p.d, 2, 0.05) && p.h > 12 && p.w > 16 && p.c !== GLASS && !p.r && p.y + p.d / 2 > front - 6 && p.w < 120) return swap(p, panel(p.w, p.h));
     if (FIRE.test(t) && p.c === '#e08a3c' && p.w > 20) return swap({ ...p, s: 'tuboX' }, form('lenha', 20, LOG));
   }
-  if (/^tomada(?!Piso|Externa)/.test(t) && p.s === 'caixa' && p.c !== 'c' && p.w < 9) { const m = Math.min(p.w * 1.5, p.h * 1.15); return swap(p, form('plugue', 12, PLUG), { w: m, h: m * 0.72, z: p.z + (p.h - m * 0.72) / 2 }); }
-  if (/^interruptor(?!Smart)/.test(t) && p.s === 'caixa' && p.c !== 'c') return swap(p, form('tecla', 12, ROCKER));
+  if (/^tomada(?!Piso|Externa)/.test(t) && p.s === 'caixa' && p.c !== 'c' && p.w < 9) { const m = Math.min(p.w * 1.5, p.h * 1.15); const dye = p.c === '#c33a32' || p.c === '#2f6ea8'; return swap(p, form(dye ? 'plugueCor' : 'plugue', 12, PLUG(dye)), { w: m, h: m * 0.72, z: p.z + (p.h - m * 0.72) / 2, y: p.y + p.d / 2 }); }
+  if (/^interruptor(?!Smart)/.test(t) && p.s === 'caixa' && p.c !== 'c') return swap(p, form('tecla', 12, ROCKER), { y: p.y + p.d / 2 });
   if (t === 'ar' && p.c === 'c' && p.w > 40) return swap(p, form('split', 40, SPLIT));
-  if (t === 'condensadora' && p.s === 'caixa' && p.c !== 'c') return swap(p, form('ventoinha', 50, FAN), { d: Math.max(p.d, 5) });
+  if (t === 'condensadora' && p.s === 'caixa' && p.c !== 'c') return swap(p, form('ventoinha', 50, FAN), { d: 5, y: p.y + 2.5 });
   if (p.s === 'cone' && FIRE.test(t) && ['#e08a3c', '#f0cd5a', '#f7e6b8', '#f2e2b8'].includes(p.c)) return swap(p, form('chama', 16, FLAME));
   if (p.s === 'tuboX' && FIRE.test(t) && p.w > p.h * 2 && /^#(7a|8a|6b|a9|5b|4a)/.test(p.c)) return swap(p, form('lenha', 20, LOG));
   if (p.s === 'cupula' && LIGHTS.test(t) && p.h > 7 && p.w > 9) return swap(p, shadeForm(0.34, 0.5));
   if (p.s === 'cilindro' && LIGHTS.test(t) && p.c === 'c' && p.w > 16 && p.h > 10 && all.length > 1) return swap(p, shadeForm(0.5, 0.5));
-  if (p.s === 'cilindro' && STOVE.test(t) && p.h <= 4 && p.w >= 10 && p.w <= 32 && p.z > 1) { const big = all.some((q) => q !== p && q.s === 'cilindro' && near(q.x, p.x, 1) && near(q.y, p.y, 1) && q.w > p.w && q.h <= 4); return big ? { ...p } : swap(p, form('queimador', 26, BURNER), { w: p.w * 1.08, d: p.d * 1.08, h: Math.max(3.4, p.h) }); }
+  if (p.s === 'cilindro' && STOVE.test(t) && p.h <= 4 && p.w >= 10 && p.w <= 32 && p.z > 1 && p.z + p.h > i.h * 0.6) { const big = all.some((q) => q !== p && q.s === 'cilindro' && near(q.x, p.x, 1) && near(q.y, p.y, 1) && q.w > p.w && q.h <= 4); return big ? { ...p } : swap(p, form('queimador', 26, BURNER), { w: p.w * 1.08, d: p.d * 1.08, h: Math.max(3.4, p.h) }); }
   if (p.s === 'cilindro' && t === 'cadeiraEsc' && p.z < 4 && p.w > 30) return swap(p, form('estrela', 40, STAR), { z: 0, h: 13 });
   if (p.s === 'tuboY' && !decor && p.d <= 6 && p.w >= 2 && p.w <= 8 && p.y > front - 14) return swap(p, form('botao', 9, KNOB));
   if (p.s === 'tuboY' && p.d <= 8 && p.w > 22 && /^(lava|secadora|torreLav)/.test(t) && p.c !== WHITE) return swap(p, form('escotilha', 60, HATCH), { d: Math.max(p.d, 6), y: p.y - p.d / 2 + Math.max(p.d, 6) / 2 });

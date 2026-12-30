@@ -18,7 +18,7 @@ import type { TubeHeights } from '../model/earthTube';
 import { partColor } from './ItemSymbol';
 import { SIMPLE } from './batch';
 import { pack, packMesh } from './pack';
-import { detail, type Piece } from './forms';
+import { detail, leafy, type Piece } from './forms';
 import { dress, EDGE, finishOf, glass, glossOf, isCloth, reliefOf, softDepth, trim, TRIM_BANDS, wallRelief, type Finish } from './surface';
 
 export const M = 0.01;
@@ -744,7 +744,7 @@ export function roofPiece(e: RoofExtra, at: Spot, surface: P3[][], m: { wall: TH
     for (const p of def.build(e.w, e.d, e.h)) {
       // O que apoia na telha desce para não sobrar vão embaixo.
       const foot = !def.lies && p.z === 0 && !p.tilt ? down : 0;
-      const n = part(def.lies ? on : up, GEO[p.s], mat(p.c, p.c === GLASS ? 'vidro' : p.c === TIJOLO ? 't:tijolo' : 'liso'), p.x, p.z - foot, p.y, p.w, p.h + foot, p.d);
+      const n = part(def.lies ? on : up, leafy(p).geo ?? GEO[p.s], mat(p.c, p.c === GLASS ? 'vidro' : p.c === TIJOLO ? 't:tijolo' : 'liso'), p.x, p.z - foot, p.y, p.w, p.h + foot, p.d);
       n.rotation.set(((p.tilt ?? 0) * Math.PI) / 180, (-(p.r ?? 0) * Math.PI) / 180, 0, 'YXZ');
     }
   } else if (e.kind === 'claraboia' || e.kind === 'cupula' || e.kind === 'janela') {

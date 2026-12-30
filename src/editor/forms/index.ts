@@ -44,6 +44,9 @@ export function fit(geo: THREE.BufferGeometry, c: string, kx = 1, ky = 1, kz = 1
   return { s: 'caixa', geo, c, finish, x: x * kx, y: z * ky, z: (y - h / 2) * kz, w: w * kx, d: d * ky, h: h * kz };
 }
 
+/** Miniatura do catálogo: bicho e pessoa com malha grossa, que fica pronta muito mais rápido e não se nota em 176 pontos. */
+let rough = false;
+export function sketch<T>(make: () => T): T { rough = true; try { return make(); } finally { rough = false; } }
 /** Bichos genéricos do catálogo emprestam o corpo de uma raça. */
 const ALIAS: Record<string, string> = { cachorro: 'caoCaramelo', gato: 'gatoBombaim' };
 type Kept = { geo: THREE.BufferGeometry; rest: Part[] };
@@ -52,13 +55,13 @@ const zoo = new Map<string, Kept>();
 function keep(key: string, k: Kept) { zoo.delete(key); zoo.set(key, k); if (zoo.size > 90) zoo.delete(zoo.keys().next().value!); }
 /** Bicho esculpido na cor pedida. Guarda os últimos, porque cada cor é outra malha. */
 function creature(i: Item, parts: Part[]): Piece[] {
-  const type = ALIAS[i.type] ?? i.type, own = SCULPT.get(type)!, hue = (c: string) => partColor(i, c), key = `${i.type}|${i.color}|${JSON.stringify(i.tint ?? '')}`;
+  const type = ALIAS[i.type] ?? i.type, own = SCULPT.get(type)!, hue = (c: string) => partColor(i, c), key = `${i.type}|${i.color}|${JSON.stringify(i.tint ?? '')}${rough ? '|mini' : ''}`;
   let k = zoo.get(key);
   if (!k) {
-    const size = Math.max(...own.size), hi = animal(type, own.parts, size, hue, 1), lo = animal(type, own.parts, size, hue, 0.3), geo = withFar(hi.b.geometry(), lo.b.geometry(), 48);
+    const size = Math.max(...own.size), hi = animal(type, own.parts, size, hue, rough ? 0.45 : 1), geo = withFar(hi.b.geometry(), rough ? null : animal(type, own.parts, size, hue, 0.3).b.geometry(), 48);
     k = { geo, rest: hi.rest };
   }
-  keep(key, k);
+  if (!rough) keep(key, k);
   const [W, D, H] = own.size, kx = i.w / W, ky = i.d / D, kz = i.h / H, p = fit(k.geo, '#ffffff', kx, ky, kz, /^(ave|galinha|peixe)/.test(type) ? 'pele' : /^(tartaruga|lagarto)/.test(type) ? 'escama' : /Sphynx|Skinny/.test(type) ? 'pele' : 'pelagem'), side = i.flip ? -1 : 1;
   void parts;
   return [{ ...p, x: p.x * side, y: p.y - own.my * ky, z: p.z - own.lo * kz }, ...k.rest.map((q) => ({ ...q, x: q.x * kx, w: q.w * kx, y: (q.y - own.my) * ky, d: q.d * ky, z: (q.z - own.lo) * kz, h: q.h * kz }))];
@@ -66,10 +69,10 @@ function creature(i: Item, parts: Part[]): Piece[] {
 
 /** Pessoa na cor de roupa pedida, com a mesma guarda dos bichos. */
 function folk(i: Item, parts: Part[]): Piece[] {
-  const def = itemDef(i.type), hue = (c: string) => partColor(i, c), key = `${i.type}|${i.color}|${JSON.stringify(i.tint ?? '')}`;
+  const def = itemDef(i.type), hue = (c: string) => partColor(i, c), key = `${i.type}|${i.color}|${JSON.stringify(i.tint ?? '')}${rough ? '|mini' : ''}`;
   let k = zoo.get(key);
   if (!k) { const [hi, lo] = [1, 0.3].map((q) => { const b = new Brush(); person(b, def, hue('c'), hue, q); return b.geometry(); }), geo = withFar(hi, lo, 60); k = { geo, rest: [] }; }
-  keep(key, k);
+  if (!rough) keep(key, k);
   const p = fit(k.geo, '#ffffff', i.w / def.w, i.d / def.d, i.h / def.h, 'pele');
   return [{ ...p, x: p.x * (i.flip ? -1 : 1) }, ...refine(i, props(i.type, parts))];
 }
@@ -77,10 +80,10 @@ function folk(i: Item, parts: Part[]): Piece[] {
 /** Esculturas e pelúcias feitas de bolas viram uma forma só. */
 const MOULD: Record<string, Finish> = { elefante: 'pintura', buda: 'pintura', busto: 'louca', ursoPelucia: 'boucle' };
 function statue(i: Item): Piece[] {
-  const def = itemDef(i.type), hue = (c: string) => partColor(i, c), key = `${i.type}|${i.color}|${JSON.stringify(i.tint ?? '')}`;
+  const def = itemDef(i.type), hue = (c: string) => partColor(i, c), key = `${i.type}|${i.color}|${JSON.stringify(i.tint ?? '')}${rough ? '|mini' : ''}`;
   let k = zoo.get(key);
-  if (!k) { const l = def.build(def.w, def.d, def.h).filter(solid), hi = animal(i.type, l, Math.max(def.w, def.d, def.h), hue, 1), geo = withFar(hi.b.geometry(), animal(i.type, l, Math.max(def.w, def.d, def.h), hue, 0.3).b.geometry(), 40); k = { geo, rest: hi.rest }; }
-  keep(key, k);
+  if (!k) { const l = def.build(def.w, def.d, def.h).filter(solid), hi = animal(i.type, l, Math.max(def.w, def.d, def.h), hue, rough ? 0.45 : 1), geo = withFar(hi.b.geometry(), rough ? null : animal(i.type, l, Math.max(def.w, def.d, def.h), hue, 0.3).b.geometry(), 40); k = { geo, rest: hi.rest }; }
+  if (!rough) keep(key, k);
   const p = fit(k.geo, '#ffffff', i.w / def.w, i.d / def.d, i.h / def.h, MOULD[i.type]);
   return [{ ...p, x: p.x * (i.flip ? -1 : 1) }];
 }
@@ -104,7 +107,9 @@ function potted(p: Part): Piece {
   return { ...p, geo: form(`cachepo${k}`, 40, (b, q) => { b.lathe([[0.01, 0], [k - 0.03, 0], [k, 0.03], [0.465, 0.8], [0.465, 0.8], [0.5, 0.815], [0.5, 0.985], [0.49, 1], [0.45, 1], [0.44, 0.985], [0.43, 0.82], [0.01, 0.82]], q < 1 ? 10 : 32); }) };
 }
 /** Bola verde vira moita de folhas; o resto fica como está. */
-function leafy(p: Piece, type = ''): Piece {
-  if (p.s === 'esfera' && GREENS.has(p.c) && Math.min(p.w, p.h) > 5 - (type === 'guirlanda' ? 3 : 0) && type !== 'papelParede') { const big = Math.max(p.w, p.h) > 70; return { ...p, geo: form(big ? 'copa' : 'moita', 60, (b, q) => moita(b, q, big)) }; }
+export function leafy(p: Piece, type = ''): Piece {
+  if (p.s === 'esfera' && (GREENS.has(p.c) || type === 'guirlanda' && p.c === 'c') && Math.min(p.w, p.h) > 5 - (type === 'guirlanda' ? 3 : 0) && type !== 'papelParede') { const big = Math.max(p.w, p.h) > 70; return { ...p, geo: form(big ? 'copa' : 'moita', 60, (b, q) => moita(b, q, big)) }; }
+  // Bola miúda (lâmpada de cordão, miçanga) não precisa de tantos lados.
+  if (p.s === 'esfera' && !p.geo && Math.max(p.w, p.d, p.h) < 9) return { ...p, geo: form('bolinha', 0, (b) => b.grid(14, 9, (u, v) => { const a = u * Math.PI * 2, t = v * Math.PI, r = Math.sin(t) * 0.5; return [Math.cos(a) * r, 0.5 - Math.cos(t) * 0.5, Math.sin(a) * r]; })) };
   return p;
 }

@@ -53,4 +53,16 @@ export function unpack(geo: THREE.BufferGeometry) {
   }
   return g;
 }
+/** Passa as cores das malhas esculpidas para o jeito que os outros programas entendem: cor por vértice sobre material branco. */
+export function plainInk(g: THREE.BufferGeometry, base: THREE.Color) {
+  const h = g.attributes.hdC as THREE.BufferAttribute | undefined;
+  if (!h) return false;
+  const c = new Float32Array(h.count * 3);
+  for (let i = 0; i < h.count; i++) {
+    const v = [h.getX(i), h.getY(i), h.getZ(i)], over = h.getW(i) > 0.5;
+    c.set([base.r, base.g, base.b].map((b, e) => Math.min(1, Math.max(0, over ? b * (1 + v[e]) : v[e]))), i * 3);
+  }
+  g.deleteAttribute('hdC'); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return true;
+}
 export const bytes = (g: THREE.BufferGeometry) => Object.values(g.attributes).reduce((s, a) => s + a.array.byteLength, g.index?.array.byteLength ?? 0);
