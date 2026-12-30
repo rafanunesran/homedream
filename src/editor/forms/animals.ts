@@ -124,7 +124,7 @@ function four(type: string, o: Four, hue: Hue, b: Brush, q: number, size: number
   // Boca, risco do focinho e dedos.
   paints.push({ c: ink(mc)[0] < 0.05 ? '#0b0a0a' : dim, at: (p) => (p[1] > head[1] + hd * 0.3 ? step(line * 1.5, line * 0.4, Math.abs(p[2] - mz + (cat ? Math.abs(p[0]) * 0.35 : -Math.abs(Math.max(0, tip - p[1] - mw * 0.4)) * 0.12))) * 0.8 : 0) }, { c: dim, at: (p) => (p[1] > tip - mw * 0.35 && p[2] > mz && p[2] < nz + mh * 0.2 ? step(line, line * 0.3, Math.abs(p[0])) * 0.7 : 0) });
   paints.push({ c: shade(sock, 0.32), at: (p, n) => { for (const t of paws) { const d = Math.abs(p[0] - t[0]); if (d < leg * 0.6 && p[2] < leg * 0.75 && p[1] > t[1] - leg * 0.35 && p[1] < t[1] + leg && n[1] > 0) { const g = Math.min(Math.abs(d - leg * 0.27), d); return step(leg * 0.09, leg * 0.03, g) * 0.75; } } return 0; } });
-  const cell = mesh(l, q < 1 ? 700 : 4600), fine: [V, V] | undefined = q < 1 ? undefined : [[-hw * 0.6, head[1] - hd * 0.1, head[2] - hh * 0.6], [hw * 0.6, tip + mw * 0.2, head[2] + hh * 0.5]];
+  const cell = mesh(l, q < 0.5 ? 700 : q < 1 ? 2000 : 4600), fine: [V, V] | undefined = q < 1 ? undefined : [[-hw * 0.6, head[1] - hd * 0.1, head[2] - hh * 0.6], [hw * 0.6, tip + mw * 0.2, head[2] + hh * 0.5]];
   const s = skin(l, paints, cell, fine, type === 'caoPoodle' ? (p) => (p[1] > head[1] + hd * 0.1 && p[2] < head[2] + hh * 0.3 ? 0 : (noise(p[0] * 0.42, p[1] * 0.42, p[2] * 0.42) - 0.5) * 2.2) : undefined, Math.min(cell, Math.max(cell / 2, hw / 19))); lay(b, s);
   for (const e of eyes) eye(b, e.p, e.d, er, o.eye ? hue(o.eye) : NOIR, cat);
   // Nariz com duas narinas.
@@ -133,7 +133,7 @@ function four(type: string, o: Four, hue: Hue, b: Brush, q: number, size: number
   const inn = blend(PINK, ec, 0.25);
   if (o.ear === 'pe') both((k) => ear(b, add(head, [k * hw * 0.3, -hd * 0.08, hh * 0.24]), [k * 0.2, -0.06, 1], [k * 0.35, 1, 0], hw * 0.46 * es, hw * 0.62 * es, 0, ec, inn, q < 1 ? 3 : 8));
   if (o.ear === 'morcego') both((k) => ear(b, add(head, [k * hw * 0.29, -hd * 0.06, hh * 0.22]), [k * 0.22, -0.04, 1], [k * 0.25, 1, 0], hw * 0.42 * es, hw * 0.78 * es, 1, ec, inn, q < 1 ? 3 : 8));
-  if (q < 1) return;
+  if (q < 0.5) return;
   const long = LONG[type], r = dice(type.length * 77 + type.charCodeAt(type.length - 1));
   if (long) shag(b, s, 2600, long * 0.85, long * 0.17, (p) => (p[1] > head[1] - hd * 0.5 && p[2] > head[2] - hh * 0.9 ? [p[0] * 0.12, -1, -0.5] : [0, -0.75, p[2] > spine(p[1]) + T * 0.2 ? -0.1 : -1]), (p) => (p[1] > head[1] + hd * 0.02 && p[2] > head[2] - hh * 0.7 ? 0 : pose === 'pe' && p[2] < L * 0.6 && Math.abs(p[1] - hip[1]) < B ? (p[2] < L * 0.35 ? 0 : 0.2) : 1), r);
   if (cat || type === 'caoLulu' || long) both((k) => { for (let n = 0; n < 3; n++) { const a = add([0, tip, nz - mh * 0.1 + n * mh * 0.1], [k * mw * 0.36, -mw * 0.4, 0]); if (cat) b.tube([up(a), up(add(a, [k * hw * 0.42, mw * 0.1, (n - 0.7) * hh * 0.07])), up(add(a, [k * hw * 0.8, -mw * 0.3, (n - 1.4) * hh * 0.14]))], (t) => size * 0.0012 * (1 - t * 0.8), () => '#f4f1ea', 3, 5); } });
@@ -231,10 +231,10 @@ function other(type: string, parts: Part[], hue: Hue, b: Brush, q: number, size:
     }
     void top;
   }
-  const s = skin(l, paints, mesh(l, q < 1 ? 600 : shell ? 6500 : 4600), undefined, bump); lay(b, s);
+  const s = skin(l, paints, mesh(l, q < 0.5 ? 600 : q < 1 ? 2200 : shell ? 6500 : 4600), undefined, bump); lay(b, s);
   for (const f of late) f();
   for (const p of eyes) { const [at, n] = settle(l, [p.x, p.y, p.z + p.h / 2], p.w * 0.22, size * 0.003); eye(b, at, norm(add(n, [0, 0.35, 0.1])), Math.max(p.w, p.h) * 0.56, hue(p.c), type.startsWith('lagarto')); }
-  if (q < 1) return rest;
+  if (q < 0.5) return rest;
   const r = dice(type.length * 91 + type.charCodeAt(type.length - 1)), long = LONG[type];
   if (long) shag(b, s, 2200, long * 0.85, long * 0.18, (p) => [p[0] * 0.1, -0.7, -0.7], (p) => { const e = eyes[0]; return e && p[1] > e.y - size * 0.05 ? 0 : p[2] < size * 0.05 ? 0 : 1; }, r);
   if (type.startsWith('galinha')) { const T = parts[0].h, fluffy = type.endsWith('Sedosa'), e = eyes[0]; shag(b, s, fluffy ? 1500 : 1300, T * (fluffy ? 0.22 : 0.24), T * (fluffy ? 0.09 : 0.15), (p) => (p[1] > T * 0.3 ? [0, -0.25, -1] : [0, -1, -0.25]), (p) => (e && p[1] > e.y - T * 0.1 && p[2] > e.z - T * 0.25 ? 0 : p[2] < T * 0.62 ? 0.15 : 1), r, fluffy ? 0.7 : 0.16); }

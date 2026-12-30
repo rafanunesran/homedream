@@ -58,7 +58,7 @@ function creature(i: Item, parts: Part[]): Piece[] {
   const type = ALIAS[i.type] ?? i.type, own = SCULPT.get(type)!, hue = (c: string) => partColor(i, c), key = `${i.type}|${i.color}|${JSON.stringify(i.tint ?? '')}${rough ? '|mini' : ''}`;
   let k = zoo.get(key);
   if (!k) {
-    const size = Math.max(...own.size), hi = animal(type, own.parts, size, hue, rough ? 0.45 : 1), geo = withFar(hi.b.geometry(), rough ? null : animal(type, own.parts, size, hue, 0.3).b.geometry(), 48);
+    const size = Math.max(...own.size), hi = animal(type, own.parts, size, hue, rough ? 0.6 : 1), geo = withFar(hi.b.geometry(), rough ? null : animal(type, own.parts, size, hue, 0.3).b.geometry(), 48);
     k = { geo, rest: hi.rest };
   }
   if (!rough) keep(key, k);
@@ -82,7 +82,7 @@ const MOULD: Record<string, Finish> = { elefante: 'pintura', buda: 'pintura', bu
 function statue(i: Item): Piece[] {
   const def = itemDef(i.type), hue = (c: string) => partColor(i, c), key = `${i.type}|${i.color}|${JSON.stringify(i.tint ?? '')}${rough ? '|mini' : ''}`;
   let k = zoo.get(key);
-  if (!k) { const l = def.build(def.w, def.d, def.h).filter(solid), hi = animal(i.type, l, Math.max(def.w, def.d, def.h), hue, rough ? 0.45 : 1), geo = withFar(hi.b.geometry(), rough ? null : animal(i.type, l, Math.max(def.w, def.d, def.h), hue, 0.3).b.geometry(), 40); k = { geo, rest: hi.rest }; }
+  if (!k) { const l = def.build(def.w, def.d, def.h).filter(solid), hi = animal(i.type, l, Math.max(def.w, def.d, def.h), hue, rough ? 0.6 : 1), geo = withFar(hi.b.geometry(), rough ? null : animal(i.type, l, Math.max(def.w, def.d, def.h), hue, 0.3).b.geometry(), 40); k = { geo, rest: hi.rest }; }
   if (!rough) keep(key, k);
   const p = fit(k.geo, '#ffffff', i.w / def.w, i.d / def.d, i.h / def.h, MOULD[i.type]);
   return [{ ...p, x: p.x * (i.flip ? -1 : 1) }];
