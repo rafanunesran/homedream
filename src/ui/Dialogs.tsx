@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Copy, Download, Share2, SlidersHorizontal, Trash2 } from 'lucide-react';
 import type { Project } from '../model/types';
 import { uid } from '../model/types';
@@ -19,6 +19,11 @@ import { download, fileName } from './files';
 import { Costs, Report } from './Report';
 import { useShot } from './shots';
 
+// Traz o 3D junto, então só é baixado quando a pessoa abre.
+const AvatarDialog = lazy(() => import('./AvatarDialog').catch(() => {
+  show(null); flash('Não consegui abrir. Confira a internet, recarregue o app e tente de novo.');
+  return { default: (_: { onClose: () => void }) => <></> };
+}));
 const when = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const ext = (b: Blob) => (b.type === 'video/mp4' ? 'mp4' : b.type.startsWith('video/') ? 'webm' : 'png');
 
@@ -141,6 +146,7 @@ export function Dialogs() {
     {open === 'conta' && <AccountDialog onClose={close} />}
     {open === 'instalar' && <InstallDialog onClose={close} />}
     {open === 'privacidade' && <PrivacyDialog onClose={close} />}
+    {open === 'boneco' && <Suspense fallback={null}><AvatarDialog onClose={close} /></Suspense>}
     {open === 'custos' && <Costs onClose={close} />}
     {open === 'relatorio' && <Report onClose={close} />}
     {open === 'versoes' && <Versions project={project} onClose={close} />}

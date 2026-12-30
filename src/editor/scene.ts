@@ -23,7 +23,7 @@ import { dress, refract, shared } from './surface';
 import { gaps, inSight, OUT } from '../model/sight';
 import { DROP, World, type Action, type Climb, type Spot, type Target } from '../model/walker';
 import { Puppet } from './avatar';
-import { getAvatar } from './avatarStore';
+import { useAvatar } from './avatarStore';
 
 const LOW = 110;
 const GROUND = { grama: '#a9bd94', areia: '#dccba4', cimento: '#bfc1bf', branco: '#f1f1ee' };
@@ -164,7 +164,7 @@ export class HouseScene {
     on(canvas, 'pointerup', this.release);
     on(canvas, 'pointercancel', this.release);
     on(window, 'keydown', (e) => {
-      if (!this.walking || (e.target as HTMLElement).closest?.('input,select,textarea')) return;
+      if (!this.walking || (e.target as HTMLElement).closest?.('input,select,textarea,.dialog') || document.querySelector('.dialog')) return;
       const k = e.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { this.keys.add(k); if (k !== 'shift') this.halt(); e.preventDefault(); this.draw(); }
       // E abre ou fecha o que está mais perto; F sobe ou desce a escada.
@@ -481,6 +481,7 @@ export class HouseScene {
     if (k) { k.g.updateWorldMatrix(true, true); this.outline.box.setFromObject(k.g).expandByScalar(0.03); }
   }
 
+  get built() { return this.levels.length > 0; }
   walk(on: boolean) {
     if (on === this.walking) return;
     this.walking = on;
@@ -562,7 +563,7 @@ export class HouseScene {
   /** Mostra ou guarda o boneco. Ele só é montado na primeira vez. */
   private dressUp() {
     if (!this.third) { if (this.puppet?.root.visible) { this.puppet.show(false); this.stale(); } return; }
-    if (!this.puppet) { this.puppet = new Puppet(getAvatar()); this.scene.add(this.puppet.root); this.fresh = true; }
+    if (!this.puppet) { this.puppet = new Puppet(useAvatar.getState()); this.scene.add(this.puppet.root); this.fresh = true; }
     if (!this.fresh) return;
     // Entrando na 3ª pessoa, o corpo precisa de um lugar onde caiba.
     this.fresh = false;
@@ -576,6 +577,19 @@ export class HouseScene {
     this.puppet.show(true);
     this.renderer.shadowMap.needsUpdate = true;
   }
+  /** O boneco mudou de aparência: monta outro no mesmo lugar. */
+  redress() {
+    if (!this.puppet) return;
+    const on = this.puppet.root.visible;
+    this.puppet.dispose();
+    this.puppet = new Puppet(useAvatar.getState());
+    this.puppet.show(on);
+    this.scene.add(this.puppet.root);
+    if (on) this.stale();
+    this.draw();
+  }
+  /** Altura da cabeça do boneco, para onde a câmera aponta. */
+  private get crown() { return 148 * (useAvatar.getState().height / 170); }
   /** Troca entre os olhos da pessoa e a câmera atrás do boneco. */
   view3(on: boolean) {
     if (!this.walking) return;
@@ -685,7 +699,7 @@ export class HouseScene {
     c.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     if (!this.third) { if (!this.rise0) c.position.set(b.x * M, (this.rise + this.look.eye) * M, b.y * M); return; }
     const want = 2.7, free = this.behind(this.yaw);
-    const back = new THREE.Vector3(0, 0, 1).applyEuler(c.rotation), from = new THREE.Vector3(b.x * M, (this.rise + 148) * M, b.y * M);
+    const back = new THREE.Vector3(0, 0, 1).applyEuler(c.rotation), from = new THREE.Vector3(b.x * M, (this.rise + this.crown) * M, b.y * M);
     // Encosta na hora; afasta aos poucos.
     this.reach3 = free < this.reach3 ? free : Math.min(want, free, this.reach3 + Math.max(0.02, dt) * 3.2);
     c.position.copy(from).addScaledVector(back, this.reach3);
@@ -700,7 +714,7 @@ export class HouseScene {
   }
   /** Espaço livre atrás da cabeça do boneco para a câmera, em metros, olhando para `yaw`. */
   private behind(yaw: number) {
-    const b = this.body, back = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(this.pitch, yaw, 0, 'YXZ')), from = new THREE.Vector3(b.x * M, (this.rise + 148) * M, b.y * M), want = 2.7;
+    const b = this.body, back = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(this.pitch, yaw, 0, 'YXZ')), from = new THREE.Vector3(b.x * M, (this.rise + this.crown) * M, b.y * M), want = 2.7;
     this.ray.layers.enable(HIDDEN);
     this.ray.set(from, back); this.ray.far = want + 0.3; this.ray.near = 0;
     const seen = (o: THREE.Object3D | null): boolean => !o || (o.visible && seen(o.parent));
