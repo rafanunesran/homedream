@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Camera, DoorClosed, DoorOpen, Footprints, Home, LogOut, PanelBottomClose, SquareDashed, SunMedium } from 'lucide-react';
-import { addRoofExtra, anyOpen, beginGesture, closeRoof, editFloor, editRoofExtra, endGesture, openAll, openRoof, pickItems, select, toggleLeaf, toggleOpening, useEditor, useFloor } from '../store';
+import { Box, Camera, DoorClosed, DoorOpen, Footprints, Eye, Home, LogOut, PanelBottomClose, PersonStanding, SquareDashed, SunMedium } from 'lucide-react';
+import { addRoofExtra, anyOpen, beginGesture, closeRoof, editFloor, editRoofExtra, endGesture, openAll, openRoof, pickItems, select, toggleAccess, toggleLeaf, toggleOpening, useEditor, useFloor } from '../store';
 import { fitsKind, ROOF_EXTRAS, wrongRoof } from '../model/roof';
 import { flash } from '../ui/dialog';
 import { shoot } from '../ui/shots';
 import { MiniMap } from './MiniMap';
 import { setLook, stage, useLook } from './look';
 import { HouseScene } from './scene';
+import { Acts, Stick } from './Stick';
 import { settle } from '../ui/settle';
 
 export default function View3D() {
@@ -19,7 +20,7 @@ export default function View3D() {
   const { walking, go, fov, job, above } = look;
   const roofing = useEditor((s) => s.roofing) && !walking;
   // A posição no passeio muda a cada quadro e não mexe na cena.
-  const shown = useMemo(() => (roofing ? { ...look, roofing, walls: 'cheias' as const, roof: true, all: true, flat: null, cut: null } : look), [roofing, look.walls, look.roof, look.all, look.flat, look.cut, look.eye]);
+  const shown = useMemo(() => (roofing ? { ...look, roofing, walls: 'cheias' as const, roof: true, all: true, flat: null, cut: null } : look), [roofing, look.walls, look.roof, look.all, look.flat, look.cut, look.eye, look.third]);
   const floor = useFloor(), ajar = useMemo(() => anyOpen(floor), [floor.openings, floor.items]);
   const [failed, setFailed] = useState(false);
 
@@ -40,6 +41,10 @@ export default function View3D() {
         }),
         onCenter: (center) => useEditor.setState({ center }),
         onWalk: (me) => setLook({ me }),
+        onFloor: (id) => useEditor.setState({ floorId: id, selection: null }),
+        onActions: (acts) => setLook({ acts }),
+        onAccess: toggleAccess,
+        onHint: flash,
         onRoof: (id, at) => {
           const kind = useEditor.getState().roofKind;
           if (!kind) { select(id ? { type: 'roof', id } : null); return; }
@@ -53,17 +58,19 @@ export default function View3D() {
     } catch { setFailed(true); return; }
     const el = canvas.current!;
     el.addEventListener('pointerdown', settle, { capture: true });
-    return () => { el.removeEventListener('pointerdown', settle, { capture: true }); endGesture(); stage.scene?.dispose(); stage.scene = null; setLook({ walking: false, me: null, go: null, job: null }); };
+    return () => { el.removeEventListener('pointerdown', settle, { capture: true }); endGesture(); stage.scene?.dispose(); stage.scene = null; setLook({ walking: false, me: null, acts: [], go: null, job: null }); };
   }, []);
 
   const walked = useRef(walking);
   useEffect(() => {
     stage.scene?.walk(walking);
-    if (!walking) setLook({ me: null });
+    if (!walking) setLook({ me: null, acts: [] });
     // Entrar e sair do passeio troca a lente; o controle de zoom acompanha.
     if (walked.current !== walking && !useLook.getState().go && stage.scene) setLook({ fov: stage.scene.fov });
     walked.current = walking;
   }, [walking]);
+  const third = useRef(look.third);
+  useEffect(() => { if (third.current !== look.third) { third.current = look.third; stage.scene?.view3(!!look.third); } }, [look.third]);
   useEffect(() => { stage.scene?.update(project, floorId, selection?.type === 'item' || selection?.type === 'roof' ? selection.id : null, shown); }, [project, floorId, selection, shown, walking]);
   useEffect(() => { if (walking && useEditor.getState().roofing) useEditor.setState({ roofing: false, roofKind: null, selection: null }); }, [walking]);
   // Muda o enquadramento também quando o telhado aparece ou troca de forma.
@@ -80,8 +87,9 @@ export default function View3D() {
   return (
     <div className="view3d">
       <canvas ref={canvas} aria-label="Casa em 3D" />
-      {walking && !job && <p className="tip">Toque para andar ou abrir. Arraste para olhar</p>}
+      {walking && !job && <p className="tip">{look.third ? 'Ande pelo controle ou tocando no chão' : 'Toque para andar ou abrir. Arraste para olhar'}</p>}
       {walking && !job && <MiniMap />}
+      {walking && !job && !panel && <div className="hands">{look.third ? <Stick /> : <span />}<Acts /></div>}
       {job && <div className="job" role="status"><p>{job.name}</p><progress value={job.at} /><small>Deixe esta tela aberta até terminar.</small></div>}
       {!panel && !job && <div className="float3d"><div className="strip">
         {roofing ? <>
@@ -90,7 +98,8 @@ export default function View3D() {
           <button onClick={closeRoof}><LogOut size={19} />Sair do telhado</button>
         </> : walking
           ? <>
-            <button onClick={() => setLook({ walking: false })}><LogOut size={19} />Sair do passeio</button>
+            <button onClick={() => setLook({ walking: false })}><LogOut size={19} />Sair</button>
+            <button aria-label={look.third ? 'Ver pelos olhos do boneco' : 'Ver o boneco, em 3ª pessoa'} onClick={() => setLook({ third: !look.third })}>{look.third ? <Eye size={19} /> : <PersonStanding size={19} />}{look.third ? '1ª pessoa' : '3ª pessoa'}</button>
             <button onClick={() => openAll(!ajar)}>{ajar ? <DoorClosed size={19} /> : <DoorOpen size={19} />}{ajar ? 'Fechar tudo' : 'Abrir tudo'}</button>
           </>
           : <>

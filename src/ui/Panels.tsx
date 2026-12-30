@@ -258,7 +258,7 @@ export function ScenePanel() {
     <Fold title="Câmeras salvas" open={cams.length > 0}>
       <button className="btn wide" disabled={!!look.flat} onClick={save}><Plus size={17} />Salvar a vista atual</button>
       {cams.map((c) => <div className="cam wide" key={c.id}>
-        <button className="btn icon" aria-label={`Ir para ${c.name}`} onClick={() => { if (!p.floors.some((f) => f.id === c.floorId)) { flash('O andar desta câmera foi excluído.'); return; } useEditor.setState({ floorId: c.floorId, roofing: false, roofKind: null }); setLook({ walking: !!c.walk, fov: c.fov, flat: null, go: c }); }}><CameraIcon size={18} /></button>
+        <button className="btn icon" aria-label={`Ir para ${c.name}`} onClick={() => { if (!p.floors.some((f) => f.id === c.floorId)) { flash('O andar desta câmera foi excluído.'); return; } useEditor.setState({ floorId: c.floorId, roofing: false, roofKind: null }); setLook({ walking: !!c.walk, third: false, fov: c.fov, flat: null, go: c }); }}><CameraIcon size={18} /></button>
         <input aria-label="Nome da câmera" value={c.name} maxLength={40} onChange={(e) => editQuiet((d) => { d.cams!.find((k) => k.id === c.id)!.name = e.target.value; })} />
         <button className="btn icon" aria-label={`Excluir ${c.name}`} onClick={() => editQuiet((d) => { d.cams = d.cams!.filter((k) => k.id !== c.id); })}><Trash2 size={17} /></button>
       </div>)}

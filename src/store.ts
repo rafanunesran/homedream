@@ -1,3 +1,4 @@
+import { overStair } from './model/access';
 import { create } from 'zustand';
 import { produce } from 'immer';
 import type { Area, AreaKind, Dim, Floor, Item, Label, Line, LineKind, Note, OpeningKind, Prefs, Project, Pt, Roof, RoofExtra, RoofExtraKind, Room, Selection, Wall, Opening } from './model/types';
@@ -6,7 +7,7 @@ import { addWall, lerp, project as onto, roomFaces, syncRooms, unit } from './mo
 import { itemDef } from './model/catalog';
 import { transformFloor, transformPieces, turn } from './model/arrange';
 import { fitHeight } from './model/beams';
-import { besideOnRoof, levelOf, piecesOf, placeOnRoof, ROOF_EXTRAS, roofLevels, settleRoof } from './model/roof';
+import { besideOnRoof, levelOf, piecesOf, placeOnRoof, ROOF_EXTRAS, roofLevels, settleRoof, isAccess } from './model/roof';
 import { setUnits } from './ui/format';
 import { chosenWalls, editCopy, itemsInRoom, removeRoom, takeChosen } from './model/edit';
 import { facing, linkAligned, type LinkMode, linkWalls, syncLinks, unlink } from './model/links';
@@ -443,11 +444,15 @@ export function toggleLeaf(id: string, leaf?: number) {
   const i = currentFloor(get()).items.find((k) => k.id === id);
   if (i) openQuiet((f) => { Object.assign(f.items.find((k) => k.id === id)!, toggled(i, leaf)); });
 }
+/** Abre ou fecha o alçapão ou a porta da saída da escada. */
+export const toggleAccess = (id: string, to?: boolean) => editQuiet((p) => { const e = p.floors.at(-1)!.roof?.extras?.find((k) => k.id === id); if (e) e.open = to ?? !e.open; });
 export const anyOpen = (f: Floor) => f.openings.some((o) => canOpen(o) && openness(o) > 0.05) || f.items.some(isOpen);
 /** Abre ou fecha todas as portas, janelas e móveis do andar. */
 export function openAll(to: boolean) {
   const items = new Map(currentFloor(get()).items.filter((i) => opened(i)).map((i) => [i.id, toggled(i, undefined, to)]));
   openQuiet((f) => { for (const o of f.openings) if (canOpen(o)) o.open = to ? 1 : 0; for (const i of f.items) if (items.has(i.id)) Object.assign(i, items.get(i.id)); });
+  const p = get().project!, last = p.floors.at(-1)!;
+  if (last.id === currentFloor(get()).id && last.roof?.extras?.some((e) => isAccess(e) && !!e.open !== to)) editQuiet((d) => { for (const e of d.floors.at(-1)!.roof!.extras!) if (isAccess(e)) e.open = to; });
 }
 export const editItems = (fn: (i: Item) => void) => { const ids = selectedItems(); editFloor((f) => f.items.filter((i) => ids.includes(i.id)).forEach(fn)); };
 
@@ -510,7 +515,8 @@ export function addRoofExtra(kind: RoofExtraKind, at: RoofPoint): boolean {
   const rot = f.roof?.kind === 'plana' && (kind === 'solar' || kind === 'aquecedor') ? (Math.round((north + 180) / 90) * 90) % 360 : 0;
   const levels = roofLevels(project!.floors), level = levels.find((l) => l.floor.id === at.floor) ?? levelOf(levels, at) ?? levels[0];
   if (!level) return false;
-  const e: RoofExtra = { id: uid(), kind, x: Math.round(at.x), y: Math.round(at.y), w, d, h, ...(rot ? { rot } : {}), floor: level.floor.id }, spot = placeOnRoof(level.top, e);
+  // O alçapão e a saída da escada procuram a escada mais perto e se ajustam a ela.
+  const e: RoofExtra = { id: uid(), kind, x: Math.round(at.x), y: Math.round(at.y), w, d, h, ...(rot ? { rot } : {}), ...overStair(level.floor, kind, at), floor: level.floor.id }, spot = placeOnRoof(level.top, e);
   if (!spot) return false;
   editProject((p) => { const r = p.floors.at(-1)!.roof!; (r.extras ??= []).push({ ...e, ...spot }); });
   placed({ type: 'roof', id: e.id });

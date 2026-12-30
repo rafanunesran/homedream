@@ -36,10 +36,16 @@ export function stairHoles(f: Floor): Pt[][] {
   });
 }
 
+/** Aberturas na laje: as desenhadas à mão e as das escadas do andar de baixo. */
+export const slabHoles = (floor: Floor, below?: Floor) => [
+  ...(floor.areas ?? []).filter((a) => a.kind === 'vao').map((a) => a.pts),
+  ...(below ? stairHoles(below) : []),
+];
+
 /* ---------- Espaço embaixo ---------- */
 
 /** Degraus no lugar em que estão na planta, com o alto e a altura livre embaixo, a partir do piso. */
-function placedTreads(i: Item) {
+export function placedTreads(i: Item) {
   const low = undersides(i.type, i);
   return treads(i.type, i).map((t, k) => {
     const at = turn({ x: i.flip ? -t.x : t.x, y: t.y }, i.rot);
