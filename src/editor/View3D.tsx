@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Camera, DoorClosed, DoorOpen, Footprints, Eye, Home, LogOut, PanelBottomClose, PersonStanding, SquareDashed, SunMedium } from 'lucide-react';
+import { Box, Camera, DoorClosed, DoorOpen, Footprints, Eye, Home, LogOut, PanelBottomClose, PersonStanding, Shirt, SquareDashed, SunMedium } from 'lucide-react';
 import { addRoofExtra, anyOpen, beginGesture, closeRoof, editFloor, editRoofExtra, endGesture, openAll, openRoof, pickItems, select, toggleAccess, toggleLeaf, toggleOpening, useEditor, useFloor } from '../store';
 import { fitsKind, ROOF_EXTRAS, wrongRoof } from '../model/roof';
-import { flash } from '../ui/dialog';
+import { flash, show } from '../ui/dialog';
+import { useAvatar } from './avatarStore';
 import { shoot } from '../ui/shots';
 import { MiniMap } from './MiniMap';
 import { setLook, stage, useLook } from './look';
@@ -63,12 +64,17 @@ export default function View3D() {
 
   const walked = useRef(walking);
   useEffect(() => {
+    // Quem entra no 3D já passeando precisa da casa montada antes.
+    if (walking && stage.scene && !stage.scene.built) stage.scene.update(project, floorId, null, shown);
     stage.scene?.walk(walking);
     if (!walking) setLook({ me: null, acts: [] });
     // Entrar e sair do passeio troca a lente; o controle de zoom acompanha.
     if (walked.current !== walking && !useLook.getState().go && stage.scene) setLook({ fov: stage.scene.fov });
     walked.current = walking;
   }, [walking]);
+  const avatar = useAvatar(), worn = useRef(avatar);
+  // Trocas seguidas, como arrastar a altura, montam o boneco uma vez só.
+  useEffect(() => { if (worn.current === avatar) return; const t = setTimeout(() => { worn.current = avatar; stage.scene?.redress(); }, 150); return () => clearTimeout(t); }, [avatar]);
   const third = useRef(look.third);
   useEffect(() => { if (third.current !== look.third) { third.current = look.third; stage.scene?.view3(!!look.third); } }, [look.third]);
   useEffect(() => { stage.scene?.update(project, floorId, selection?.type === 'item' || selection?.type === 'roof' ? selection.id : null, shown); }, [project, floorId, selection, shown, walking]);
@@ -100,6 +106,7 @@ export default function View3D() {
           ? <>
             <button onClick={() => setLook({ walking: false })}><LogOut size={19} />Sair</button>
             <button aria-label={look.third ? 'Ver pelos olhos do boneco' : 'Ver o boneco, em 3ª pessoa'} onClick={() => setLook({ third: !look.third })}>{look.third ? <Eye size={19} /> : <PersonStanding size={19} />}{look.third ? '1ª pessoa' : '3ª pessoa'}</button>
+            {look.third && <button aria-label="Personalizar o boneco" onClick={() => show('boneco')}><Shirt size={19} />Boneco</button>}
             <button onClick={() => openAll(!ajar)}>{ajar ? <DoorClosed size={19} /> : <DoorOpen size={19} />}{ajar ? 'Fechar tudo' : 'Abrir tudo'}</button>
           </>
           : <>
