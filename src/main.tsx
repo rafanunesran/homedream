@@ -11,12 +11,15 @@ import { saveProject, startAccount, startAutosave, useAccount } from './storage/
 import { flag, setFlag } from './storage/local';
 import { LoginForm } from './ui/Account';
 import { startBack } from './ui/back';
+import { InstallDialog } from './ui/Install';
+import { startInstall, useInstall } from './ui/installer';
 import { Editor } from './ui/Editor';
 import { resume3D } from './ui/Open3D';
 import { PrivacyDialog } from './ui/Privacy';
 import { Projects, Thumb } from './ui/Projects';
 import { sampleHouse } from './model/templates';
 
+startInstall();
 startAccount();
 startAutosave();
 /** Link compartilhado: entra como uma cópia nova, sem tocar nos projetos da pessoa. */
@@ -43,6 +46,8 @@ const SAMPLE = sampleHouse('exemplo');
 function Welcome({ onDone }: { onDone: () => void }) {
   const problem = useAccount((s) => s.problem);
   const [policy, setPolicy] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const app = useInstall((s) => s.app);
   return (
     <main className="welcome">
       <div className="hero"><Thumb project={SAMPLE} full /></div>
@@ -51,8 +56,9 @@ function Welcome({ onDone }: { onDone: () => void }) {
       <p>Desenhe a planta, coloque os móveis e ande pela casa em 3D.</p>
       {problem && <p className="note" role="status">{problem}</p>}
       <LoginForm onDone={onDone} onPolicy={() => setPolicy(true)} />
-      <button className="btn" onClick={onDone}>Usar sem conta</button>
+      <div className="row wrap"><button className="btn" onClick={onDone}>Usar sem conta</button>{!app && <button className="btn" onClick={() => setInstalling(true)}>Instalar o app</button>}</div>
       </div>
+      {installing && <InstallDialog onClose={() => setInstalling(false)} />}
       {policy && <PrivacyDialog start="politica" onClose={() => setPolicy(false)} />}
     </main>
   );

@@ -6,6 +6,7 @@ import { dropBlob, listBlobs, putBlob, type Shot, type Version } from '../storag
 import { shareLink } from '../storage/share';
 import { editProject, useEditor } from '../store';
 import { AccountDialog } from './Account';
+import { InstallDialog } from './Install';
 import { PrivacyDialog } from './Privacy';
 import { flash, show, useDialog } from './dialog';
 import { Elevation } from './Elevation';
@@ -138,6 +139,7 @@ export function Dialogs() {
   const close = () => show(null);
   return <>
     {open === 'conta' && <AccountDialog onClose={close} />}
+    {open === 'instalar' && <InstallDialog onClose={close} />}
     {open === 'privacidade' && <PrivacyDialog onClose={close} />}
     {open === 'custos' && <Costs onClose={close} />}
     {open === 'relatorio' && <Report onClose={close} />}

@@ -1,13 +1,66 @@
 {
+  "id": "/",
   "name": "Casa dos Sonhos",
   "short_name": "Casa dos Sonhos",
+  "description": "Desenhe a planta da sua casa, coloque os móveis e ande por ela em 3D.",
   "lang": "pt-BR",
+  "dir": "ltr",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#edede4",
   "theme_color": "#edede4",
+  "categories": [
+    "lifestyle",
+    "productivity"
+  ],
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/tela-planta.jpg",
+      "sizes": "786x1600",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Planta com móveis"
+    },
+    {
+      "src": "/tela-3d.jpg",
+      "sizes": "786x1600",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "A mesma casa em 3D"
+    },
+    {
+      "src": "/tela-computador.jpg",
+      "sizes": "1280x800",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "No computador"
+    }
   ]
 }

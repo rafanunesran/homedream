@@ -280,3 +280,6 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .costs li a { color: var(--green); }
 @media (max-width: 480px) { .foot { gap: 8px; } .foot .btn { flex: 1; padding: 0 8px; } }
 @media (max-width: 480px) { .row.stick:has(> :nth-child(3)) { gap: 8px; } .row.stick:has(> :nth-child(3)) > .btn { padding-inline: 8px; flex: 1 1 auto; } }
+.install { display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; align-items: center; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); } .install p { display: grid; } .install .row { grid-column: 1 / -1; align-items: center; }
+.steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; } .ends { display: flex; flex-wrap: wrap; gap: 0 22px; }
+@media (min-width: 700px) { .install { grid-template-columns: auto 1fr auto; } .install .row { grid-column: auto; } }

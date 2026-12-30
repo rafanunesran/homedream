@@ -65,6 +65,10 @@ Campos novos do modelo são sempre opcionais, para os projetos antigos continuar
 
 A configuração em `src/storage/cloud.ts` é pública. O acesso aos dados é controlado por `firestore.rules`, que precisa ser publicado no console em Firestore Database > Regras. O endereço do site precisa estar em Authentication > Configurações > Domínios autorizados.
 
+## Instalar como aplicativo
+
+O site instala como app (PWA): `public/manifest.webmanifest`, com as telas `public/tela-*.jpg`, e o `sw.js` do build. `src/ui/installer.ts` guarda o aviso do navegador e `src/ui/Install.tsx` mostra o convite e, onde não há aviso, os passos de cada navegador.
+
 ## Privacidade (LGPD)
 
 - O texto da política fica em `src/legal/privacy.ts`. Ele aparece no app (`src/ui/Privacy.tsx`) e nas páginas públicas `/privacidade` e `/excluir-conta`, que o build gera. O nome e o e-mail do responsável ficam em `CONTROLLER`, no mesmo arquivo.
