@@ -10,6 +10,8 @@ export interface Part {
   r?: number;
   /** Inclinação em graus pelo centro da peça. Positivo leva o topo para a frente. */
   tilt?: number;
+  /** Papel da peça na versão esculpida do 3D: mancha só pinta, olho e pena têm forma própria, 'nada' some e 'fora' não se junta ao corpo. */
+  as?: 'mancha' | 'olho' | 'placa' | 'asa' | 'pena' | 'barbatana' | 'leque' | 'orelha' | 'bico' | 'fora' | 'nada';
 }
 
 export type Build = (w: number, d: number, h: number) => Part[];

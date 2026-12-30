@@ -9,25 +9,27 @@ export function pack(geo: THREE.BufferGeometry, fixed = 0): { scale: number; at:
   geo.computeBoundingBox();
   const b = geo.boundingBox!, s = b.getSize(new THREE.Vector3()), at = fixed ? new THREE.Vector3() : b.getCenter(new THREE.Vector3()), scale = fixed || Math.max(s.x, s.y, s.z) / 2 || 1;
   if (!whole(p)) return { scale: 1, at: new THREE.Vector3() };
-  const uv = geo.attributes.uv, n = p.count, seen = new Map<string, number>(), order: number[] = [], old = geo.index, count = old ? old.count : n, idx = new Uint32Array(count);
+  const uv = geo.attributes.uv, hd = geo.attributes.hdC as THREE.BufferAttribute | undefined, n = p.count, seen = new Map<string, number>(), order: number[] = [], old = geo.index, count = old ? old.count : n, idx = new Uint32Array(count);
   const q = (v: number) => Math.round(Math.max(-1, Math.min(1, v)) * 32767), k = (v: number) => Math.round(Math.max(-1, Math.min(1, v)) * 127);
   for (let i = 0; i < count; i++) {
     const j = old ? old.getX(i) : i;
-    const key = `${q((p.getX(j) - at.x) / scale)},${q((p.getY(j) - at.y) / scale)},${q((p.getZ(j) - at.z) / scale)},${k(nn.getX(j))},${k(nn.getY(j))},${k(nn.getZ(j))},${uv ? `${uv.getX(j).toFixed(4)},${uv.getY(j).toFixed(4)}` : ''}`;
+    const key = `${q((p.getX(j) - at.x) / scale)},${q((p.getY(j) - at.y) / scale)},${q((p.getZ(j) - at.z) / scale)},${k(nn.getX(j))},${k(nn.getY(j))},${k(nn.getZ(j))},${uv ? `${uv.getX(j).toFixed(4)},${uv.getY(j).toFixed(4)}` : ''}${hd ? `,${hd.array[j * 4]},${hd.array[j * 4 + 1]},${hd.array[j * 4 + 2]},${hd.array[j * 4 + 3]}` : ''}`;
     let to = seen.get(key);
     if (to === undefined) { to = order.length; seen.set(key, to); order.push(j); }
     idx[i] = to;
   }
   // Quatro valores por vértice, porque a placa de vídeo lê de quatro em quatro bytes.
-  const P = new Int16Array(order.length * 4), N = new Int8Array(order.length * 4), U = uv && new Float32Array(order.length * 2);
+  const P = new Int16Array(order.length * 4), N = new Int8Array(order.length * 4), U = uv && new Float32Array(order.length * 2), C = hd && new Int16Array(order.length * 4);
   order.forEach((j, i) => {
     P.set([q((p.getX(j) - at.x) / scale), q((p.getY(j) - at.y) / scale), q((p.getZ(j) - at.z) / scale), 0], i * 4);
     N.set([k(nn.getX(j)), k(nn.getY(j)), k(nn.getZ(j)), 0], i * 4);
     if (U) U.set([uv.getX(j), uv.getY(j)], i * 2);
+    if (C) for (let e = 0; e < 4; e++) C[i * 4 + e] = hd.array[j * 4 + e];
   });
   geo.setAttribute('position', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(P, 4), 3, 0, true));
   geo.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(N, 4), 3, 0, true));
   if (U) geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+  if (C) geo.setAttribute('hdC', new THREE.BufferAttribute(C, 4, true));
   geo.setIndex(new THREE.BufferAttribute(order.length < 65536 ? new Uint16Array(idx) : idx, 1));
   geo.boundingBox = geo.boundingSphere = null;
   return { scale, at };

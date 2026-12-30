@@ -18,7 +18,8 @@ import type { TubeHeights } from '../model/earthTube';
 import { partColor } from './ItemSymbol';
 import { SIMPLE } from './batch';
 import { pack, packMesh } from './pack';
-import { dress, finishOf, glass, glossOf, reliefOf, trim, TRIM_BANDS, wallRelief, type Finish } from './surface';
+import { detail, type Piece } from './forms';
+import { dress, EDGE, finishOf, glass, glossOf, reliefOf, trim, TRIM_BANDS, wallRelief, type Finish } from './surface';
 
 export const M = 0.01;
 export { SLAB };
@@ -104,9 +105,29 @@ function floorMat(id: FloorMaterial, r?: Room) {
   return m;
 }
 
-const BOX = new THREE.BoxGeometry(1, 1, 1);
-const CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 28);
-const BALL = new THREE.SphereGeometry(0.5, 20, 14);
+/** Liga as bordas das faces com uma faixa, fechada até o shader recuar as faces e abri-la. */
+function edged(g: THREE.BufferGeometry, axis: 1 | 2) {
+  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, idx = Array.from(g.index!.array), v = (i: number) => new THREE.Vector3().fromBufferAttribute(p, i), m = (i: number) => new THREE.Vector3().fromBufferAttribute(n, i);
+  // Posição com a quina aberta, só para saber de que lado fica cada triângulo.
+  const cut = (i: number) => { const a = v(i), b = m(i); return axis === 1 ? new THREE.Vector3(...a.toArray().map((q, e) => q - Math.sign(q) * (1 - Math.abs([b.x, b.y, b.z][e])) * 0.1)) : Math.abs(b.y) > 0.97 ? new THREE.Vector3(a.x * 0.8, a.y, a.z * 0.8) : new THREE.Vector3(a.x, a.y * 0.8, a.z); };
+  const tri = (a: number, b: number, c: number) => { const A = cut(a), N = cut(b).sub(A).cross(cut(c).sub(A)); if (N.dot(m(a).add(m(b)).add(m(c))) > 0) idx.push(a, b, c); else idx.push(a, c, b); };
+  const all = Array.from({ length: p.count }, (_, i) => i), near = (a: number, b: number) => v(a).distanceTo(v(b)) < 1e-4;
+  if (axis === 1) {
+    for (const a of all) for (const b of all) if (b > a && near(a, b)) for (const c of all) for (const d of all) if (near(c, d) && m(a).equals(m(c)) && m(b).equals(m(d)) && c > a && v(a).distanceTo(v(c)) < 1.01) { tri(a, b, d); tri(a, d, c); }
+    for (const a of all) { const [b, c] = all.filter((i) => i > a && near(i, a)); if (c !== undefined) tri(a, b, c); }
+  } else {
+    const cap = all.filter((i) => Math.abs(m(i).y) > 0.97 && Math.hypot(p.getX(i), p.getZ(i)) > 0.1), side = all.filter((i) => Math.abs(m(i).y) < 0.97);
+    for (const i of side) { const j = i + 1; if (!side.includes(j) || Math.abs(p.getY(i) - p.getY(j)) > 0.1 || near(i, j)) continue; const a = cap.find((k) => near(k, i)), b = cap.find((k) => near(k, j)); if (a !== undefined && b !== undefined) { tri(i, j, b); tri(i, b, a); } }
+  }
+  g.setIndex(idx);
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + EDGE * axis);
+  return g;
+}
+/** Cilindro deitado: gira a malha e troca o eixo marcado. */
+const lying = (g: THREE.BufferGeometry, axis: 3 | 4) => { const k = axis === 3 ? g.clone().rotateZ(Math.PI / 2) : g.clone().rotateX(Math.PI / 2), uv = k.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + EDGE * (axis - 2)); return k; };
+const BOX = edged(new THREE.BoxGeometry(1, 1, 1), 1);
+const CYL = edged(new THREE.CylinderGeometry(0.5, 0.5, 1, 32), 2);
+const BALL = new THREE.SphereGeometry(0.5, 24, 16);
 const CONE = new THREE.ConeGeometry(0.5, 1, 28);
 /** Cunha que sobe da frente (+z) para o fundo. */
 const WEDGE = (() => {
@@ -115,8 +136,8 @@ const WEDGE = (() => {
 })();
 const GEO: Record<Part['s'], THREE.BufferGeometry> = {
   caixa: BOX, cilindro: CYL, esfera: BALL, cone: CONE, rampa: WEDGE,
-  cupula: new THREE.CylinderGeometry(0.34, 0.5, 1, 28), taca: new THREE.CylinderGeometry(0.5, 0.33, 1, 28),
-  tuboX: CYL.clone().rotateZ(Math.PI / 2), tuboY: CYL.clone().rotateX(Math.PI / 2),
+  cupula: edged(new THREE.CylinderGeometry(0.34, 0.5, 1, 32), 2), taca: edged(new THREE.CylinderGeometry(0.5, 0.33, 1, 32), 2),
+  tuboX: lying(CYL, 3), tuboY: lying(CYL, 4),
 };
 // Malhas compartilhadas em formato compacto, com uma versão simples para quando ficam pequenas na tela.
 {
@@ -142,7 +163,9 @@ const BRIGHT = new Set(['#f7f2e2', '#f2e2b8', '#f7e6b8', '#e08a3c', '#f0cd5a']);
 function part(g: THREE.Group, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
   const k = new THREE.Mesh(geo, m);
   k.position.set(x * M, (y + h / 2) * M, z * M);
-  k.scale.set(w * M, h * M, d * M);
+  // As malhas esculpidas têm o lado maior valendo 1, e não os três.
+  const [ux, uy, uz] = (geo.userData.unit as number[] | undefined) ?? [1, 1, 1];
+  k.scale.set((w * M) / ux, (h * M) / uy, (d * M) / uz);
   k.castShadow = k.receiveShadow = !(m as THREE.MeshStandardMaterial).transparent;
   g.add(k);
   return k;
@@ -200,27 +223,28 @@ export function buildItem(i: Item, lit: boolean, from?: number[]) {
   }
   const glow = !!def.light && lit && !i.off;
   const parts = partsOf(i), lamp = parts.some((p) => BRIGHT.has(p.c));
-  const add = (to: THREE.Group, p: Part, at: readonly [number, number, number] = [0, 0, 0]) => {
+  const put = (to: THREE.Group, p: Piece, at: readonly [number, number, number] = [0, 0, 0]) => {
     const shade = glow && (lamp ? BRIGHT.has(p.c) : p.c === 'c'), c = shade && i.glow?.color ? i.glow.color : partColor(i, p.c);
-    const k = part(to, GEO[p.s], mat(c, shade ? 'luz' : p.c === GLASS && (p.h > 40 || /vidro/i.test(i.type)) ? 'vidro' : finishOf(c, i.type, p.c === 'c')), p.x - at[0], p.z - at[2], p.y - at[1], p.w, p.h, p.d);
+    const k = part(to, p.geo ?? GEO[p.s], mat(c, shade ? 'luz' : p.finish ? p.finish : (p.c === GLASS && (p.h > 40 || /vidro/i.test(i.type))) || (c === GLASS && i.type === 'terrario') ? 'vidro' : finishOf(c, i.type, p.c === 'c')), p.x - at[0], p.z - at[2], p.y - at[1], p.w, p.h, p.d);
     // Primeiro inclina, depois gira no piso.
     k.rotation.set(((p.tilt ?? 0) * Math.PI) / 180, (-(p.r ?? 0) * Math.PI) / 180, 0, 'YXZ');
     if (shade) k.castShadow = false;
   };
+  const add = (to: THREE.Group, l: Part[], at?: readonly [number, number, number]) => { for (const p of detail(i, l)) put(to, p, at); };
   const doors = opened(i);
   if (doors) {
     // Vazado só quando há algo aberto: fechado, o móvel continua com poucas peças.
     const wide = isOpen(i) || !!from?.some((v) => v > 0);
-    for (const p of wide ? doors.hollow : doors.fixed) add(g, p);
+    add(g, wide ? doors.hollow : doors.fixed);
     g.userData.leaves = doors.leaves.map((m, n) => {
       const pivot = new THREE.Group();
       Object.assign(pivot.userData, { leaf: n, move: m });
-      for (const p of wide ? [...m.parts, ...m.inside] : m.parts) add(pivot, p, m.at);
+      add(pivot, wide ? [...m.parts, ...m.inside] : m.parts, m.at);
       swing(pivot, from?.[n] ?? ajar(i, n));
       g.add(pivot);
       return pivot;
     });
-  } else for (const p of parts) add(g, p);
+  } else add(g, parts);
   if (i.img && i.type === 'quadro') {
     const m = new THREE.Mesh(new THREE.PlaneGeometry((i.w - 6) * M, (i.h - 6) * M), new THREE.MeshStandardMaterial({ map: picture(i.img), roughness: 0.7 }));
     m.position.set(0, (i.h / 2) * M, (i.d * 0.5 + 0.8) * M);
