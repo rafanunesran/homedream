@@ -4,15 +4,16 @@
  */
 import * as THREE from 'three';
 import type { FloorMaterial, WallMaterial } from '../model/types';
+import { cloth, CLOTH_LOOK, clothOf, FABRICS, layerOf, type Fabric } from './fabric';
 
-export type Finish = 'pintura' | 'madeira' | 'tecido' | 'metal' | 'folha' | 'louca' | 'chao' | 'mapa' | 'agua' | 'tela';
+const isCloth = (f: Finish): f is Fabric => (FABRICS as readonly string[]).includes(f);
+export type Finish = 'pintura' | 'madeira' | Fabric | 'metal' | 'folha' | 'louca' | 'chao' | 'mapa' | 'agua' | 'tela';
 /** `code` é o ramo no shader; `rough` e `metal` valem para o material inteiro. */
-const FINISH: Record<Finish, { code: number; rough: number; metal: number }> = {
-  pintura: { code: 0, rough: 0.82, metal: 0 }, madeira: { code: 1, rough: 0.55, metal: 0 }, tecido: { code: 2, rough: 0.96, metal: 0 }, metal: { code: 3, rough: 0.36, metal: 0.7 },
+const FINISH: Record<Exclude<Finish, Fabric>, { code: number; rough: number; metal: number }> = {
+  pintura: { code: 0, rough: 0.82, metal: 0 }, madeira: { code: 1, rough: 0.55, metal: 0 }, metal: { code: 3, rough: 0.36, metal: 0.7 },
   folha: { code: 4, rough: 0.62, metal: 0 }, louca: { code: 5, rough: 0.2, metal: 0 }, chao: { code: 6, rough: 1, metal: 0 }, mapa: { code: 7, rough: 1, metal: 0 }, agua: { code: 8, rough: 0.06, metal: 0 }, tela: { code: 5, rough: 0.12, metal: 0 },
 };
 
-const CLOTH = /^(sofa|poltrona|pufe|puff|cama|cortina|tapete|chaise|namoradeira|recamier|daybed|dayBed|berco|moises|almofadas|manta|cabeceira|passadeira$|capacho|tapecaria|macrame|rede|conversadeira|toalheiro|bebeTapete|ursoPelucia|treliche|beliche|tenda|cadeiraEstofada|ombrelone|guardaSol|espreguicadeira|sofaVaranda|pufeBanheiro|cesto)/;
 const WET = /^(vaso(Suspenso|CaixaAlta|Acessivel|Infantil|Inteligente|Monobloco|Preto|Turco)?$|lavatorio|cuba|banheira|bide|mictorio|pia|tanque|geladeira|freezer|frigobar|fogao|lava|microondas|cooktop|secadora|hidromassagem|jacuzzi|carro|moto|van|picape|piano)/;
 const SCREEN = /^(tv|computador|notebook|homeTheater|fliperama|mesaGamer|estacaoDupla|cooktop)/;
 /** Barro e pele: têm tom de madeira, mas não são. */
@@ -23,13 +24,14 @@ const hsl = { h: 0, s: 0, l: 0 }, tmp = new THREE.Color();
 export function finishOf(color: string, type = '', own = false): Finish {
   tmp.set(color).getHSL(hsl, THREE.SRGBColorSpace);
   const { s, l } = hsl, h = hsl.h * 360, n = parseInt(color.slice(1), 16), cool = (n & 255) >= n >> 16;
-  if (own && CLOTH.test(type)) return 'tecido';
+  const wood = !CLAY.has(color) && h >= 17 && h <= 43 && s >= 0.18 && s <= 0.64 && l > 0.14 && l < 0.72, steel = cool && s < 0.2 && l > 0.42 && l < 0.92;
+  const fabric = clothOf(type, own, color, wood, steel);
+  if (fabric) return fabric;
   if (l < 0.16 && SCREEN.test(type)) return 'tela';
-  if (!CLAY.has(color) && h >= 17 && h <= 43 && s >= 0.18 && s <= 0.64 && l > 0.14 && l < 0.72) return 'madeira';
-  if (cool && s < 0.2 && l > 0.42 && l < 0.92 && !own) return 'metal';
+  if (wood) return 'madeira';
+  if (steel && !own) return 'metal';
   if (h > 72 && h < 165 && s > 0.15 && l < 0.7) return 'folha';
   if (WET.test(type)) return 'louca';
-  if (CLOTH.test(type)) return 'tecido';
   return 'pintura';
 }
 
@@ -37,26 +39,26 @@ export function finishOf(color: string, type = '', own = false): Finish {
 
 /** Valores comuns a todos os materiais, trocados pela cena a cada quadro. */
 export const shared = {
-  hdDetail: { value: 1 }, hdMirror: { value: null as THREE.Texture | null }, hdMirrorAt: { value: new THREE.Matrix4() }, hdMirrorOn: { value: 0 }, hdPlane: { value: 0 },
+  hdDetail: { value: 1 }, hdMirror: { value: null as THREE.Texture | null }, hdMirrorAt: { value: new THREE.Matrix4() }, hdMirrorOn: { value: 0 }, hdPlane: { value: 0 }, hdCloth: cloth,
 };
 const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 black.needsUpdate = true;
 shared.hdMirror.value = black;
 export const noMirror = black;
 
-const VERT = `varying vec3 hdP; varying vec3 hdN; varying vec3 hdW;`;
+const VERT = `varying vec3 hdP; varying vec3 hdN; varying vec3 hdW; varying vec3 hdE; varying vec3 hdS;`;
 // A posição da peça já na medida real, para o ruído não esticar junto com ela, e com o lado maior em x, que é o do veio.
 const VERT_MAIN = `
   mat4 hdM = modelMatrix;
   #ifdef USE_INSTANCING
     hdM = modelMatrix * instanceMatrix;
   #endif
-  vec3 hdS = vec3(length(hdM[0].xyz), length(hdM[1].xyz), length(hdM[2].xyz));
-  hdP = position * hdS; hdN = normal; hdW = (hdM * vec4(position, 1.)).xyz;
+  hdS = vec3(length(hdM[0].xyz), length(hdM[1].xyz), length(hdM[2].xyz));
+  hdP = position * hdS; hdN = normal; hdE = position; hdW = (hdM * vec4(position, 1.)).xyz;
   if (hdKind == 1) { if (hdS.y > hdS.x && hdS.y >= hdS.z) { hdP = hdP.yxz; hdN = hdN.yxz; } else if (hdS.z > hdS.x) { hdP = hdP.zyx; hdN = hdN.zyx; } hdP += hdM[3].zxy * .37; }`;
 const FRAG = `
-varying vec3 hdP; varying vec3 hdN; varying vec3 hdW;
-uniform int hdKind; uniform float hdDetail; uniform float hdMirrorOn; uniform float hdPlane; uniform float hdGloss; uniform sampler2D hdMirror; uniform mat4 hdMirrorAt;
+varying vec3 hdP; varying vec3 hdN; varying vec3 hdW; varying vec3 hdE; varying vec3 hdS;
+uniform int hdKind; uniform sampler2DArray hdCloth; uniform int hdLayer; uniform vec4 hdWeft; uniform float hdDetail; uniform float hdMirrorOn; uniform float hdPlane; uniform float hdGloss; uniform sampler2D hdMirror; uniform mat4 hdMirrorAt;
 float hdHash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float hdNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
@@ -70,20 +72,39 @@ vec3 hdBump(vec3 n, float h) {
   vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1);
   return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
 }
-float hdH = 0.; float hdR = 0.;
+// Inclina a face na direção do desenho do pano; \`t\` está no plano dele.
+vec3 hdLean(vec3 n, vec2 uv, vec2 t) {
+  vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), p = cross(dy, n), q = cross(n, dx); vec2 ux = dFdx(uv), uy = dFdy(uv);
+  vec3 T = p * ux.x + q * uy.x, B = p * ux.y + q * uy.y; float k = max(dot(T, T), dot(B, B));
+  return k == 0. ? n : normalize(n + (T * t.x + B * t.y) * inversesqrt(k));
+}
+float hdH = 0.; float hdR = 0.; vec2 hdT = vec2(0.); vec2 hdUv = vec2(0.);
 `;
 const COLOR = `
-if (hdDetail > .5) {
+if (hdKind == 2) {
+  // Tecido: vale em todos os níveis. O pano é aplicado na face pela direção dela, na medida real.
+  vec3 a = abs(hdN); bool ex = a.x > a.y && a.x >= a.z, ey = a.y >= a.x && a.y >= a.z;
+  vec2 e = ex ? hdE.zy : ey ? hdE.xz : hdE.xy, size = ex ? hdS.zy : ey ? hdS.xz : hdS.xy;
+  hdUv = e * size;
+  vec4 c = texture(hdCloth, vec3(hdUv / hdWeft.x, float(hdLayer)));
+  // A mesma trama lida bem maior quebra a repetição e dá o tom gasto do pano.
+  float worn = texture(hdCloth, vec3(hdUv.yx / hdWeft.x * .17 + .3, 1.)).b;
+  diffuseColor.rgb *= (.3 + 1.7 * c.b) * (hdLayer == 1 ? 1. : .72 + .68 * worn);
+  hdT = (c.rg - .502) * 2.4; hdR = (c.a - .5) * .8;
+  // Borda macia de estofado: a luz vira aos poucos perto da quina, só nas faces retas.
+  if (hdWeft.y > 0. && max(a.x, max(a.y, a.z)) > .99) {
+    vec2 d = (.5 - abs(e)) * size, r = min(vec2(hdWeft.y), size * .3), t = clamp(1. - d / r, 0., 1.);
+    hdT += sign(e) * t * t * 1.1;
+    float m = min(d.x, d.y); if (min(size.x, size.y) > .14) diffuseColor.rgb *= 1. - .3 * hdWeft.z * (1. - smoothstep(.0015, .0045, abs(m - .016)));
+  }
+}
+else if (hdDetail > .5) {
   float big = hdNoise(hdP * 1.7), f;
   if (hdKind == 0) { f = hdFade(.006); diffuseColor.rgb *= .97 + .05 * big; hdR = (big - .5) * .12; if (f > 0.) hdH = hdNoise(hdP * 170.) * .00022 * f; }
   else if (hdKind == 1) {
     vec3 q = hdP * vec3(1.6, 26., 26.); float w = hdNoise(q * vec3(1., .3, .3)), ring = .5 + .5 * sin((hdP.y + hdP.z) * 95. + w * 9.);
     f = hdFade(.012); float pore = f > 0. ? hdNoise(hdP * vec3(14., 420., 420.)) * f : .5 * f;
     diffuseColor.rgb *= .84 + .16 * w + .1 * ring * hdFade(.04) + .07 * pore; hdR = (w - .5) * .22 + pore * .08; hdH = pore * .00016 + ring * .0001 * f;
-  }
-  else if (hdKind == 2) {
-    vec3 a = abs(hdN); vec2 t = (a.y > a.x && a.y > a.z ? hdP.xz : a.x > a.z ? hdP.zy : hdP.xy) * 700.; f = hdFade(.009);
-    float weave = sin(t.x) * sin(t.y); diffuseColor.rgb *= .93 + .09 * big + .1 * weave * f; hdH = weave * .0005 * f + hdNoise(hdP * 9.) * .004;
   }
   else if (hdKind == 3) { f = hdFade(.01); float b = hdNoise(hdP * vec3(9., 9., 500.)); hdR = (b - .5) * .16 * f + (big - .5) * .1; }
   else if (hdKind == 4) { float m = hdNoise(hdP * 34.); f = hdFade(.03); diffuseColor.rgb *= .74 + .3 * m + .2 * big; hdH = m * .006 * f; hdR = (m - .5) * .2; }
@@ -112,19 +133,19 @@ const MAPS = THREE.ShaderChunk.lights_fragment_maps
   .replace('vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'vec3 iblRadiance; if (material.roughness > .6) iblRadiance = hdSoft * RECIPROCAL_PI; else iblRadiance = getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);');
 /** Aplica o acabamento a um material. `gloss` liga o reflexo da casa, de 0 a 1. */
 export function dress<T extends THREE.MeshStandardMaterial>(m: T, finish: Finish, gloss = 0): T {
-  const { code, rough, metal } = FINISH[finish];
+  const fab = isCloth(finish) ? CLOTH_LOOK[finish] : null, { code, rough, metal } = isCloth(finish) ? { code: 2, rough: CLOTH_LOOK[finish].rough, metal: 0 } : FINISH[finish], layer = isCloth(finish) ? layerOf(finish) : 0;
   if (finish !== 'mapa') m.roughness = rough;
   // Com mapa, quem diz onde há metal é o canal azul dele.
   m.metalness = m.metalnessMap ? 1 : metal;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { hdKind: { value: code }, hdGloss: { value: gloss } });
+    Object.assign(s.uniforms, shared, { hdKind: { value: code }, hdGloss: { value: gloss }, hdLayer: { value: layer }, hdWeft: { value: new THREE.Vector4(fab?.tile ?? 1, fab?.soft ?? 0, fab?.seam ?? 0, fab?.sheen ?? 0) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform int hdKind; ${VERT}`).replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_MAIN}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n#define HD`)
       .replace('void main() {', `${FRAG}\nvoid main() {`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + hdR, .04, 1.);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (hdH != 0.) normal = hdBump(normal, hdH);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (hdH != 0.) normal = hdBump(normal, hdH);\nif (hdKind == 2) { normal = hdLean(normal, hdUv, hdT); float rim = 1. - abs(dot(normal, normalize(vViewPosition))); diffuseColor.rgb *= 1. + hdWeft.w * (1.5 * rim * rim - .22); }')
       .replace('#include <lights_fragment_maps>', `vec3 hdSoft = vec3(0.);\n${MAPS}\n${MIRROR}`);
   };
   m.customProgramCacheKey = () => 'hd';
