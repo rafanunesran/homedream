@@ -14,7 +14,7 @@ export const SIMPLE = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
 
 /** Móvel inteiro. `cells` são os cômodos em que ele está. */
 export interface Unit { group: THREE.Object3D; key: string; c: THREE.Vector3; r: number; parts: number; cells: number[] | null; level: number; still: boolean; state: 0 | 1 | 2; rest: THREE.Mesh[] }
-interface Lot { hi: THREE.InstancedMesh; lo: THREE.InstancedMesh | null; n: number; m: Float32Array; c: Float32Array; ball: Float32Array; unit: (Unit | null)[]; now: Uint8Array; shown: number }
+interface Lot { hi: THREE.InstancedMesh; lo: THREE.InstancedMesh | null; n: number; m: Float32Array; c: Float32Array; ball: Float32Array; unit: (Unit | null)[]; far: number; now: Uint8Array; shown: number }
 export interface View { cam: THREE.Camera; /** Altura da imagem, em pixels. */ height: number; /** O móvel está num cômodo que não dá para ver. */ hidden?: (u: Unit) => boolean; cards: boolean; /** Altura do piso que reflete: o que só aparece no reflexo também é desenhado. */ mirror?: number }
 
 const M4 = new THREE.Matrix4(), V = new THREE.Vector3(), BALL = new THREE.Sphere();
@@ -56,9 +56,9 @@ export class Batch {
       if (!lot || lot.hi.instanceMatrix.count < l.length) {
         if (lot) this.toss(lot);
         const cap = Math.ceil(l.length * 1.4), mat = tag ? lotMaterial(tag) : (first.material as THREE.Material), low = SIMPLE.get(first.geometry);
-        const make = (g: THREE.BufferGeometry) => { const n = new THREE.InstancedMesh(g, mat, cap); if (tag) n.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); n.receiveShadow = first.receiveShadow; n.frustumCulled = false; n.count = 0; this.group.add(n); return n; };
+        const make = (g: THREE.BufferGeometry) => { const n = new THREE.InstancedMesh(g, mat, cap); if (tag) n.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); n.receiveShadow = first.receiveShadow; if (first.customDepthMaterial) n.customDepthMaterial = first.customDepthMaterial; n.frustumCulled = false; n.count = 0; this.group.add(n); return n; };
         const hi = make(first.geometry), lo = low ? make(low) : null;
-        lot = { hi, lo, n: 0, m: new Float32Array(cap * 16), c: new Float32Array(cap * 3), ball: new Float32Array(cap * 4), unit: [], now: new Uint8Array(cap), shown: 0 };
+        lot = { hi, lo, n: 0, m: new Float32Array(cap * 16), c: new Float32Array(cap * 3), ball: new Float32Array(cap * 4), unit: [], far: (first.geometry.userData.far as number) ?? 22, now: new Uint8Array(cap), shown: 0 };
         // A sombra é de tudo, mesmo do que a câmera não vê: as peças escondidas ficam no fim da lista.
         const own = lot;
         hi.castShadow = first.castShadow;
@@ -118,7 +118,7 @@ export class Batch {
             BALL.center.set(l.ball[b], l.ball[b + 1], l.ball[b + 2]); BALL.radius = l.ball[b + 3];
             const p = size(BALL.center.x, BALL.center.y, BALL.center.z, BALL.radius);
             // Menor que um pixel, ninguém vê.
-            s = p < 0.6 || !sees(BALL) ? 0 : l.lo && p < 22 ? 2 : 1;
+            s = p < 0.6 || !sees(BALL) ? 0 : l.lo && p < l.far ? 2 : 1;
           }
         }
         if (l.now[i] !== s) { l.now[i] = s; same = false; }

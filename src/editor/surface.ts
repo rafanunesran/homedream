@@ -6,13 +6,17 @@ import * as THREE from 'three';
 import type { FloorMaterial, WallMaterial } from '../model/types';
 import { cloth, CLOTH_LOOK, clothOf, FABRICS, layerOf, type Fabric } from './fabric';
 
-const isCloth = (f: Finish): f is Fabric => (FABRICS as readonly string[]).includes(f);
-export type Finish = 'pintura' | 'madeira' | Fabric | 'metal' | 'folha' | 'louca' | 'chao' | 'mapa' | 'agua' | 'tela';
+export const isCloth = (f: Finish): f is Fabric => (FABRICS as readonly string[]).includes(f);
+export type Finish = 'pintura' | 'madeira' | Fabric | 'metal' | 'folha' | 'louca' | 'chao' | 'mapa' | 'agua' | 'tela' | 'pelagem' | 'escama' | 'pele';
 /** `code` é o ramo no shader; `rough` e `metal` valem para o material inteiro. */
 const FINISH: Record<Exclude<Finish, Fabric>, { code: number; rough: number; metal: number }> = {
   pintura: { code: 0, rough: 0.82, metal: 0 }, madeira: { code: 1, rough: 0.55, metal: 0 }, metal: { code: 3, rough: 0.36, metal: 0.7 },
+  pelagem: { code: 9, rough: 0.9, metal: 0 }, escama: { code: 10, rough: 0.6, metal: 0 }, pele: { code: 11, rough: 0.55, metal: 0 },
   folha: { code: 4, rough: 0.62, metal: 0 }, louca: { code: 5, rough: 0.2, metal: 0 }, chao: { code: 6, rough: 1, metal: 0 }, mapa: { code: 7, rough: 1, metal: 0 }, agua: { code: 8, rough: 0.06, metal: 0 }, tela: { code: 5, rough: 0.12, metal: 0 },
 };
+
+/** Raio da quina, em metros. */
+const EDGES: Partial<Record<Finish, number>> = { louca: 0.012, metal: 0.004, folha: 0.012, tela: 0.004, mapa: 0.003 };
 
 const WET = /^(vaso(Suspenso|CaixaAlta|Acessivel|Infantil|Inteligente|Monobloco|Preto|Turco)?$|lavatorio|cuba|banheira|bide|mictorio|pia|tanque|geladeira|freezer|frigobar|fogao|lava|microondas|cooktop|secadora|hidromassagem|jacuzzi|carro|moto|van|picape|piano)/;
 const SCREEN = /^(tv|computador|notebook|homeTheater|fliperama|mesaGamer|estacaoDupla|cooktop)/;
@@ -46,18 +50,39 @@ black.needsUpdate = true;
 shared.hdMirror.value = black;
 export const noMirror = black;
 
-const VERT = `varying vec3 hdP; varying vec3 hdN; varying vec3 hdW; varying vec3 hdE; varying vec3 hdS;`;
-// A posição da peça já na medida real, para o ruído não esticar junto com ela, e com o lado maior em x, que é o do veio.
-const VERT_MAIN = `
+const VERT = `attribute vec4 hdC; varying vec4 hdInk; uniform float hdEdge; varying vec3 hdP; varying vec3 hdN; varying vec3 hdW; varying vec3 hdE; varying vec3 hdS;`;
+/** Marca, no uv, as formas com faixa de quina: 1 é a caixa; 2, 3 e 4 são os cilindros em y, x e z. */
+export const EDGE = 512;
+// Quina arredondada: a borda de cada face recua a mesma medida real, seja qual for o tamanho da peça, e a faixa entre as faces se abre.
+const VERT_EDGE = `
   mat4 hdM = modelMatrix;
   #ifdef USE_INSTANCING
     hdM = modelMatrix * instanceMatrix;
   #endif
   hdS = vec3(length(hdM[0].xyz), length(hdM[1].xyz), length(hdM[2].xyz));
-  hdP = position * hdS; hdN = normal; hdE = position; hdW = (hdM * vec4(position, 1.)).xyz;
+  if (uv.x > 500.) {
+    int hdA = int(floor(uv.x / 512. + .1)); float hdB = min(hdEdge, .24 * min(hdS.x, min(hdS.y, hdS.z)));
+    if (hdA == 5) {
+      // Almofada: canto redondo de raio real e barriga leve no meio de cada face.
+      vec3 H = hdS * .5; float mn = min(hdS.x, min(hdS.y, hdS.z)), R = min(.06, .44 * mn); vec3 s = abs(transformed) * 2., g = sign(transformed), q = min(s * 2., 1.), I = H - R, O = abs(normal);
+      vec3 u = mix(q, vec3(0.), O), D = g * max(s - .5, 0.) * 2.; float K = mn < .17 ? .2 : .07, b = K * min(mn, .3) * (1. - u.x * u.x) * (1. - u.y * u.y) * (1. - u.z * u.z);
+      vec3 N = normalize(D); transformed = (g * q * I + N * R + normal * b) / hdS;
+      N = normalize(N + g * u * 2. * K * min(mn, .3) / max(I, vec3(.01)));
+      HDNORMAL
+    }
+    else if (hdA == 1) transformed -= sign(transformed) * (1. - abs(normal)) * hdB / hdS;
+    else {
+      vec3 ax = hdA == 2 ? vec3(0., 1., 0.) : hdA == 3 ? vec3(1., 0., 0.) : vec3(0., 0., 1.);
+      if (abs(dot(normal, ax)) > .97) transformed *= mix(1. - 2. * hdB / hdS, vec3(1.), ax);
+      else transformed -= ax * sign(transformed) * hdB / hdS;
+    }
+  }`;
+// A posição da peça já na medida real, para o ruído não esticar junto com ela, e com o lado maior em x, que é o do veio.
+const VERT_MAIN = `
+  hdInk = hdC; hdP = transformed * hdS; hdN = uv.x > 2500. ? normal * .98 : normal; hdE = transformed; hdW = (hdM * vec4(transformed, 1.)).xyz;
   if (hdKind == 1) { if (hdS.y > hdS.x && hdS.y >= hdS.z) { hdP = hdP.yxz; hdN = hdN.yxz; } else if (hdS.z > hdS.x) { hdP = hdP.zyx; hdN = hdN.zyx; } hdP += hdM[3].zxy * .37; }`;
 const FRAG = `
-varying vec3 hdP; varying vec3 hdN; varying vec3 hdW; varying vec3 hdE; varying vec3 hdS;
+varying vec4 hdInk; varying vec3 hdP; varying vec3 hdN; varying vec3 hdW; varying vec3 hdE; varying vec3 hdS;
 uniform int hdKind; uniform sampler2DArray hdCloth; uniform int hdLayer; uniform vec4 hdWeft; uniform float hdDetail; uniform float hdMirrorOn; uniform float hdPlane; uniform float hdGloss; uniform sampler2D hdMirror; uniform mat4 hdMirrorAt;
 float hdHash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float hdNoise(vec3 x) {
@@ -78,9 +103,11 @@ vec3 hdLean(vec3 n, vec2 uv, vec2 t) {
   vec3 T = p * ux.x + q * uy.x, B = p * ux.y + q * uy.y; float k = max(dot(T, T), dot(B, B));
   return k == 0. ? n : normalize(n + (T * t.x + B * t.y) * inversesqrt(k));
 }
-float hdH = 0.; float hdR = 0.; vec2 hdT = vec2(0.); vec2 hdUv = vec2(0.);
+float hdWet = 0.; float hdH = 0.; float hdR = 0.; vec2 hdT = vec2(0.); vec2 hdUv = vec2(0.);
 `;
 const COLOR = `
+// Cor do vértice: multiplica a da peça ou, com o quarto valor até zero, toma o lugar dela.
+if (hdInk.a > .5) diffuseColor.rgb *= 1. + hdInk.rgb; else { diffuseColor.rgb = hdInk.rgb; if (hdInk.a < -.01) hdWet = -hdInk.a; }
 if (hdKind == 2) {
   // Tecido: vale em todos os níveis. O pano é aplicado na face pela direção dela, na medida real.
   vec3 a = abs(hdN); bool ex = a.x > a.y && a.x >= a.z, ey = a.y >= a.x && a.y >= a.z;
@@ -114,6 +141,18 @@ else if (hdDetail > .5) {
     float e = hdNoise(hdW * 11.) * hdFade(.12); diffuseColor.rgb *= .78 + .12 * a + .08 * b + .08 * e + .24 * mix(.5, c, f); hdH = c * .012 * f;
   }
   else if (hdKind == 7) { diffuseColor.rgb *= .95 + .08 * hdNoise(hdW * 1.3); hdR = (hdNoise(hdW * 5.) - .5) * .07; }
+  else if (hdKind == 9) {
+    // Pelo: fios compridos deitados para trás, com a ponta mais clara.
+    vec3 q = hdP + .012 * (hdNoise(hdP * 34.) - .5); f = hdFade(.012); float s = hdNoise(q * vec3(330., 330., 46.)), g = hdNoise(q * vec3(90., 90., 16.));
+    diffuseColor.rgb *= .8 + .24 * mix(.5, s, f) + .16 * g; hdH = (s * .0011 + g * .0016) * f; hdR = (s - .5) * .1;
+  }
+  else if (hdKind == 10) {
+    // Escamas: grãos arredondados com sulco escuro entre eles.
+    f = hdFade(.008); vec3 q = hdP * 260., i = floor(q); float m = 9.;
+    if (f > 0.) for (int a = 0; a < 8; a++) { vec3 o = i + vec3(a & 1, (a >> 1) & 1, a >> 2), r = o + .5 * vec3(hdHash(o), hdHash(o + 7.), hdHash(o + 3.)); m = min(m, length(q - r)); } else m = .5;
+    diffuseColor.rgb *= 1.08 - .32 * mix(.3, smoothstep(.3, .8, m), f); hdH = -m * .0009 * f; hdR = (big - .5) * .1;
+  }
+  else if (hdKind == 11) { f = hdFade(.01); diffuseColor.rgb *= .96 + .07 * big; if (f > 0.) hdH = hdNoise(hdP * 420.) * .00012 * f; }
   else if (hdKind == 8) hdH = (hdNoise(hdW * 2.3) + .4 * hdNoise(hdW * 6.7 + 4.)) * .012;
 }`;
 // O piso liso mostra a casa refletida no lugar do céu; quanto mais áspero, mais borrada.
@@ -138,19 +177,24 @@ export function dress<T extends THREE.MeshStandardMaterial>(m: T, finish: Finish
   // Com mapa, quem diz onde há metal é o canal azul dele.
   m.metalness = m.metalnessMap ? 1 : metal;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { hdKind: { value: code }, hdGloss: { value: gloss }, hdLayer: { value: layer }, hdWeft: { value: new THREE.Vector4(fab?.tile ?? 1, fab?.soft ?? 0, fab?.seam ?? 0, fab?.sheen ?? 0) } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform int hdKind; ${VERT}`).replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_MAIN}`);
+    Object.assign(s.uniforms, shared, { hdKind: { value: code }, hdEdge: { value: fab ? 0.022 : EDGES[finish as keyof typeof EDGES] ?? 0.005 }, hdGloss: { value: gloss }, hdLayer: { value: layer }, hdWeft: { value: new THREE.Vector4(fab?.tile ?? 1, fab?.soft ?? 0, fab?.seam ?? 0, fab?.sheen ?? 0) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform int hdKind; ${VERT}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_EDGE.replace('HDNORMAL', 'vNormal = normalize(mat3(viewMatrix) * (mat3(hdM[0].xyz / hdS.x, hdM[1].xyz / hdS.y, hdM[2].xyz / hdS.z) * N));')}`).replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_MAIN}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n#define HD`)
       .replace('void main() {', `${FRAG}\nvoid main() {`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + hdR, .04, 1.);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + hdR, .04, 1.); if (hdWet > 0.) roughnessFactor = hdWet;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n// Folha recebe a mesma luz dos dois lados, como se a deixasse passar.\nif (hdKind == 4) normal *= faceDirection;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (hdH != 0.) normal = hdBump(normal, hdH);\nif (hdKind == 2) { normal = hdLean(normal, hdUv, hdT); float rim = 1. - abs(dot(normal, normalize(vViewPosition))); diffuseColor.rgb *= 1. + hdWeft.w * (1.5 * rim * rim - .22); }')
       .replace('#include <lights_fragment_maps>', `vec3 hdSoft = vec3(0.);\n${MAPS}\n${MIRROR}`);
   };
   m.customProgramCacheKey = () => 'hd';
   return m;
 }
+
+/** Sombra da almofada: acompanha o canto redondo, senão a borda ficaria escura. */
+export const softDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+softDepth.onBeforeCompile = (s) => { s.uniforms.hdEdge = { value: 0.022 }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float hdEdge; vec3 hdS;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_EDGE.replace('HDNORMAL', '')}`); };
 
 /* ---------- Vidro ---------- */
 

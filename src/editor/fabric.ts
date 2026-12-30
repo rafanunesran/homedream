@@ -14,7 +14,7 @@ export const CLOTH_LOOK: Record<Fabric, { tile: number; rough: number; soft: num
 };
 
 /** Peças que são de pano, seja qual for a cor. */
-const CLOTH = /^(sofa|poltrona|pufe|puff|cama|cortina|tapete|chaise|namoradeira|recamier|daybed|dayBed|berco|moises|almofadas|manta|cabeceira|passadeira$|capacho|tapecaria|macrame|rede|conversadeira|toalheiro$|bebeTapete|ursoPelucia|treliche|beliche|tenda|cadeiraEstofada|cadeiraEsc|cadeiraGamer|ombrelone|guardaSol|espreguicadeira|petCama|petCabana|cestoRoupaLimpa|cestoManta)/;
+const CLOTH = /^(sofa|poltrona|pufe|puff|cama|cortina|tapete|chaise|namoradeira|recamier|daybed|dayBed|berco|moises|almofadas|manta|cabeceira|passadeira$|capacho|tapecaria|macrame|rede|conversadeira|toalheiro$|bebeTapete|ursoPelucia|treliche|beliche|tenda|cadeiraEstofada|cadeiraEsc|cadeiraGamer|ombrelone|guardaSol|espreguicadeira|petCama|petCabana|cestoRoupaLimpa|cestoManta|cantoAlemao|banquetaEncosto|conjuntoVaranda|balancoVaranda)/;
 /** Nestes, a cor escolhida é a da estrutura, não a do pano. */
 const FRAME = /^(camaBau|camaCarro|camaPalete|camaFerro|camaEstante|camaEmbutida|camaCasinha|camaNavio|berco|poltronaPalhinha|cortinaBambu|cestoRoupaLimpa|cestoManta|camaElastica)/;
 /** Nestes, o branco também é madeira pintada. */

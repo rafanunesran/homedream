@@ -14,7 +14,7 @@ import { buildCeiling, buildFloors, ceilingLights, buildItem, buildOutside, buil
 import { LOOK, type Look } from './look';
 import { Batch, HIDDEN } from './batch';
 import { Pipeline } from './fx';
-import { unpack } from './pack';
+import { plainInk, unpack } from './pack';
 import { measure, useQuality, type Level as Detail } from './quality';
 import { Sky, unmap } from './sky';
 import { dress, refract, shared } from './surface';
@@ -1014,10 +1014,15 @@ export class HouseScene {
 
   /** Casa inteira em um arquivo 3D, em metros. */
   async model(kind: 'glb' | 'obj' | 'stl'): Promise<Blob> {
-    const root = new THREE.Group();
+    const root = new THREE.Group(), made = new Map<string, { geo: THREE.BufferGeometry; mt: THREE.Material }>();
     for (const l of this.levels) { const c = l.root.clone(true); root.add(c); }
     root.updateMatrixWorld(true);
-    root.traverse((o) => { if (o.userData.out) o.visible = true; o.userData = {}; const m = o as THREE.Mesh; if (m.isMesh) m.geometry = unpack(m.geometry); });
+    root.traverse((o) => { if (o.userData.out) o.visible = true; o.userData = {}; const m = o as THREE.Mesh; if (!m.isMesh) return;
+      // A mesma malha na mesma cor vai uma vez só para o arquivo.
+      const base = m.material as THREE.MeshStandardMaterial, key = `${m.geometry.id}|${base.uuid}`;
+      let k = made.get(key);
+      if (!k) { const geo = unpack(m.geometry); let mt: THREE.Material = base; if (base.color && plainInk(geo, base.color)) { mt = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: base.roughness ?? 1, metalness: base.metalness ?? 0, transparent: base.transparent, opacity: base.opacity, side: base.side }); } made.set(key, (k = { geo, mt })); }
+      m.geometry = k.geo; m.material = k.mt; });
     if (kind === 'glb') { const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js'); return new Blob([await new GLTFExporter().parseAsync(root, { binary: true }) as ArrayBuffer], { type: 'model/gltf-binary' }); }
     if (kind === 'obj') { const { OBJExporter } = await import('three/addons/exporters/OBJExporter.js'); return new Blob([new OBJExporter().parse(root)], { type: 'text/plain' }); }
     const { STLExporter } = await import('three/addons/exporters/STLExporter.js');

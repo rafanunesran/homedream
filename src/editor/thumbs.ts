@@ -7,6 +7,7 @@ import { newItem, newOpening } from '../model/templates';
 import { ROOF_EXTRAS, type P3 } from '../model/roof';
 import type { OpeningKind, RoofExtraKind } from '../model/types';
 import { buildItem, buildOpening, LAMP, mat, roofPiece } from './build3d';
+import { sketch } from './forms';
 import { studioLight } from './sky';
 
 const SIDE = 176;
@@ -89,7 +90,7 @@ export function askItem(type: string, tell: (url: string) => void) {
   // Luz rente ao teto é vista de baixo.
   const above = def.light && (def.elev ?? 0) > 230 && def.h < 30;
   const from = above ? new THREE.Vector3(0.5, -0.75, 1) : low ? new THREE.Vector3(0.35, 1.2, 0.8) : flat ? new THREE.Vector3(0.42, 0.22, 1) : new THREE.Vector3(0.62, 0.55, 1);
-  return ask(type, () => buildItem({ ...newItem(type, 0, 0), elev: 0 }, true), from.normalize(), tell);
+  return ask(type, () => sketch(() => buildItem({ ...newItem(type, 0, 0), elev: 0 }, true)), from.normalize(), tell);
 }
 
 /** Peça do telhado sobre um pedaço de telha. */
