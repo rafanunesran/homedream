@@ -7,10 +7,9 @@ import { cobogoGrid, COBOGO_COLORS, COBOGOS, type XY } from '../model/cobogo';
 import { ajar, isOpen, opened, type Moving } from '../model/moves';
 import { openness, styleOf, type Style } from '../model/openings';
 import { TIJOLO } from '../model/roofParts';
-import { fitsKind, fitsRoof, footprint, panelGrid, ROOF_EXTRAS, roofAt, roofFaces, onFace, type Face3, type P3 } from '../model/roof';
+import { fitsKind, fitsRoof, footprint, HOUSE, houseHoles, isAccess, panelGrid, ROOF_EXTRAS, roofAt, roofFaces, onFace, type Face3, type P3 } from '../model/roof';
 import { areaOf, cross, grow, minus, pts, roofArea, within, type MultiPolygon } from '../model/roofArea';
 import { scatter, shrink, spans } from '../model/soffit';
-import { stairHoles } from '../model/stairwell';
 import { floorCanvas, TILE_CM, wallCanvas } from '../model/textures';
 import { getBlob } from '../storage/blobs';
 import { buildEarthTube } from './earthTube3d';
@@ -603,12 +602,6 @@ const toShape = (f: Face, holes: Pt[][] = []) => {
   const near = holes.filter((h) => areaOf(cross([[close(f.poly)]], [[close(h)]])) > 1);
   return near.length ? minus([[close(f.poly), ...f.holes.map(close)]], near.map((h) => [close(h)])).map((p) => outline(p.map(pts))) : [outline([f.poly, ...f.holes])];
 };
-/** Aberturas na laje: as desenhadas à mão e as das escadas do andar de baixo. */
-export const slabHoles = (floor: Floor, below?: Floor) => [
-  ...(floor.areas ?? []).filter((a) => a.kind === 'vao').map((a) => a.pts),
-  ...(below ? stairHoles(below) : []),
-];
-
 /** `under` é a espessura abaixo do piso: a laje, ou a base quando a casa fica acima do terreno. */
 export function buildFloors(rooms: Rooms, under: number, holes: Pt[][]) {
   const g = new THREE.Group();
@@ -741,7 +734,30 @@ export function roofPiece(e: RoofExtra, at: Spot, surface: P3[][], m: { wall: TH
   const down = (Math.max(e.w, e.d) * at.slope) / 2 + 12;
   k.userData.extra = e.id;
   const def = ROOF_EXTRAS[e.kind];
-  if (def.build) {
+  if (isAccess(e)) {
+    // Uma folha que a cena abre e fecha: a tampa do alçapão ou a porta da casinha.
+    const leaf = new THREE.Group(), h = e.h, W = e.w, D = e.d, to = e.kind === 'alcapao' ? on : up, dark = mat('#2b2f33');
+    if (e.kind === 'alcapao') {
+      for (const i of [-1, 1]) { part(on, BOX, frame, (i * (W + 4)) / 2, -8, 0, 4, 8 + h * 0.6, D + 8); part(on, BOX, frame, 0, -8, (i * (D + 4)) / 2, W, 8 + h * 0.6, 4); part(on, GEO.tuboX, dark, i * W * 0.3, h * 0.5, -D / 2 - 3, 13, 7, 7); }
+      leaf.position.set(0, h * 0.6 * M, (-D / 2) * M);
+      part(leaf, BOX, steel, 0, 0, D / 2, W + 6, h * 0.4, D + 4); part(leaf, BOX, dark, 0, h * 0.4, D * 0.86, W * 0.26, 5, 4); part(leaf, BOX, dark, 0, -5, D * 0.86, W * 0.26, 5, 4);
+    } else {
+      const t = HOUSE.wall, door = HOUSE.door(W), wall = mat('#ece7dc'), H = h - 12, L = door.x - door.w / 2, R = door.x + door.w / 2, z = D / 2 - t / 2, dh = Math.min(door.h, H - 6), white = mat('#f7f6f2'), wx = (R + W / 2) / 2, ww = Math.max(20, W / 2 - R - 44), wz = 115, wh = Math.min(60, H - wz - 12);
+      part(up, BOX, wall, 0, 0, -D / 2 + t / 2, W, H, t);
+      for (const i of [-1, 1]) part(up, BOX, wall, (i * (W - t)) / 2, 0, 0, t, H, D - 2 * t);
+      part(up, BOX, wall, (L - W / 2) / 2, 0, z, L + W / 2, H, t); part(up, BOX, wall, door.x, dh, z, door.w, H - dh, t);
+      part(up, BOX, wall, wx, 0, z, W / 2 - R, wz, t); part(up, BOX, wall, wx, wz + wh, z, W / 2 - R, H - wz - wh, t);
+      for (const i of [-1, 1]) { const x0 = i < 0 ? R : wx + ww / 2, x1 = i < 0 ? wx - ww / 2 : W / 2; part(up, BOX, wall, (x0 + x1) / 2, wz, z, x1 - x0, wh, t); part(up, BOX, white, door.x + i * (door.w / 2 - 2), 0, z, 4, dh, t + 4); part(up, BOX, white, wx + i * (ww / 2 - 2), wz, z, 4, wh, t + 4); }
+      part(up, BOX, white, door.x, dh - 4, z, door.w, 4, t + 4); part(up, BOX, white, wx, wz, z, ww, 4, t + 4); part(up, BOX, white, wx, wz + wh - 4, z, ww, 4, t + 4); part(up, BOX, glass, wx, wz, z, ww, wh, 1.5);
+      part(up, BOX, mat('#cfc9bd'), 0, H, 8, W + 30, 12, D + 40);
+      leaf.position.set((L + 4) * M, 0, (z + 2) * M);
+      const lw = door.w - 8; part(leaf, BOX, mat('#a97a50'), lw / 2, 1, 0, lw, dh - 5, 4); for (const i of [-1, 1]) part(leaf, BOX, steel, lw - 8, 96, i * 4, 12, 3, 3);
+    }
+    const set = (v: number) => { k.userData.now = v; if (e.kind === 'alcapao') leaf.rotation.x = -v * 1.75; else leaf.rotation.y = -v * 1.6; };
+    k.userData.access = e.id; k.userData.set = set;
+    set(e.open ? 1 : 0);
+    to.add(leaf);
+  } else if (def.build) {
     for (const p of def.build(e.w, e.d, e.h)) {
       // O que apoia na telha desce para não sobrar vão embaixo.
       const foot = !def.lies && p.z === 0 && !p.tilt ? down : 0;
@@ -818,6 +834,7 @@ export function roofPiece(e: RoofExtra, at: Spot, surface: P3[][], m: { wall: TH
 
 /** Poço de luz: liga a abertura do telhado à do teto, para a claraboia iluminar o cômodo. */
 function shafts(floor: Floor, extras: { e: RoofExtra; at: Spot }[], q: Quads) {
+  for (const { e, at } of extras) if (e.kind === 'casaEscada') for (const l of houseHoles(floor, e)) l.forEach((a, i) => q.quad(mat('#fbfaf7'), a, l[(i + 1) % l.length], -0.5, at.z));
   const list = extras.filter((k) => ROOF_EXTRAS[k.e.kind].hole), rooms = list.length ? roomFaces(floor) : [], white = mat('#fbfaf7');
   for (const { e, at } of list) {
     const top = footprint(e, at), plan = top.map((p) => ({ x: p[0], y: p[2] }));
@@ -846,7 +863,7 @@ export function buildRoof(floor: Floor, roof = floor.roof, over: Floor[] = [], p
     const flat = (l: P3[]) => l.map((p) => plane(p[0], p[1], p[2])), uv = flat(f), level = roof.kind === 'plana' && f.every((p) => p[1] === a[1]);
     // Na laje, o furo atravessa a face de cima e a de baixo.
     const windows = extras.filter((k) => ROOF_EXTRAS[k.e.kind].hole && (level ? onFace(k.e, f) : k.at.face === f) && fitsRoof(surface, k.e));
-    const holes = [...(f.holes ?? []).map(flat), ...windows.map(({ e, at }) => footprint(e, at).map((p) => plane(p[0], level ? a[1] : p[1], p[2])))];
+    const holes = [...(f.holes ?? []).map(flat), ...windows.map(({ e, at }) => footprint(e, at).map((p) => plane(p[0], level ? a[1] : p[1], p[2]))), ...(level ? extras.filter((k) => k.e.kind === 'casaEscada' && onFace(k.e, f)).flatMap((k) => houseHoles(floor, k.e)).map((l) => l.map((p) => plane(p.x, a[1], p.y))) : [])];
     const cut = holes.length > 0 || !!f.base;
     if (cut) cutFace(q, slab, whole, uv, holes); else q.poly(slab, f, uv);
     if (roof.kind !== 'plana') { const down = (l: Face3) => l.map((p): P3 => [p[0], p[1] - 6, p[2]]); if (cut) cutFace(q, soffit, down(whole), uv, holes); else q.poly(soffit, down(f)); }

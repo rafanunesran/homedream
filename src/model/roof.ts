@@ -2,6 +2,8 @@
 import { ROOF_PARTS, type RoofDef } from './roofParts';
 import type { Floor, Pt, Roof, RoofExtra, RoofExtraKind } from './types';
 import { inside } from './geometry';
+import { turn } from './arrange';
+import { stairHoles } from './stairwell';
 import { blocks, cross, grow, minus, openings, pts, roofArea, turnPt, within, areaOf, type MultiPolygon, type Rect } from './roofArea';
 
 export type P3 = [number, number, number];
@@ -319,7 +321,20 @@ export function facing(e: RoofExtra, at: Pick<Spot, 'up' | 'slope'>, north: numb
   const a = (Math.atan2(-at.up.x, at.up.y) * 180) / Math.PI + (at.slope < 0.01 ? e.rot ?? 0 : 0) - north;
   return POINTS[((Math.round(a / 45) % 8) + 8) % 8];
 }
-/** Aberturas que as claraboias de um telhado fazem no teto embaixo dele. */
-export const skyHoles = (top: Face3[], extras: RoofExtra[]): Pt[][] => {
-  return extras.filter((e) => ROOF_EXTRAS[e.kind].hole).flatMap((e) => { const at = roofAt(top, e.x, e.y); return at ? [footprint(e, at).map((p) => ({ x: p[0], y: p[2] }))] : []; });
-};
+/** Peças que abrem e dão passagem para o telhado. */
+export const isAccess = (e: Pick<RoofExtra, 'kind'>) => e.kind === 'alcapao' || e.kind === 'casaEscada';
+/** Parede da saída da escada e porta dela, medidas a partir do meio da frente. */
+export const HOUSE = { wall: 12, door: (w: number) => ({ x: -w * 0.2, w: Math.min(80, w * 0.45), h: 200 }) };
+/** Pontos da planta no desenho da peça, quando ela está numa laje. */
+export const onPiece = (e: Pick<RoofExtra, 'x' | 'y' | 'rot'>, x: number, y: number): Pt => { const p = turn({ x, y }, e.rot ?? 0); return { x: e.x + p.x, y: e.y + p.y }; };
+/** Furo na laje dentro da saída da escada: só onde a escada do andar precisa dele. */
+export function houseHoles(floor: Floor, e: RoofExtra): Pt[][] {
+  const W = e.w / 2 - HOUSE.wall, D = e.d / 2 - HOUSE.wall, ring = (l: Pt[]) => [[...l, l[0]].map((p): [number, number] => [p.x, p.y])];
+  const room = ring([onPiece(e, -W, -D), onPiece(e, W, -D), onPiece(e, W, D), onPiece(e, -W, D)]);
+  return stairHoles(floor).flatMap((h) => cross([ring(h)], [room]).map((p) => pts(p[0]))).filter((l) => l.length > 2);
+}
+/** Aberturas que as claraboias, o alçapão e a saída da escada fazem no teto embaixo do telhado. */
+export const skyHoles = (top: Face3[], extras: RoofExtra[], floor?: Floor): Pt[][] => extras.flatMap((e) => {
+  const at = ROOF_EXTRAS[e.kind].hole || e.kind === 'casaEscada' ? roofAt(top, e.x, e.y) : null;
+  return !at ? [] : e.kind === 'casaEscada' ? (floor ? houseHoles(floor, e) : []) : [footprint(e, at).map((p) => ({ x: p[0], y: p[2] }))];
+});

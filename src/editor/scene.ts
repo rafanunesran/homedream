@@ -11,7 +11,8 @@ import { corners } from '../model/arrange';
 import { ajar, opened } from '../model/moves';
 import { canOpen, openness } from '../model/openings';
 import { tubeHeights } from '../model/earthTube';
-import { buildCeiling, buildFloors, ceilingLights, buildItem, buildOutside, buildRoof, buildTopSlab, buildWalls, leavesIn, roofHalo, drop, swing, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
+import { buildCeiling, buildFloors, ceilingLights, buildItem, buildOutside, buildRoof, buildTopSlab, buildWalls, leavesIn, roofHalo, drop, swing, M, placeItem, SLAB, sunAt } from './build3d';
+import { slabHoles } from '../model/stairwell';
 import { LOOK, type Look } from './look';
 import { Batch, HIDDEN } from './batch';
 import { Pipeline } from './fx';
@@ -20,6 +21,9 @@ import { measure, useQuality, type Level as Detail } from './quality';
 import { Sky, unmap } from './sky';
 import { dress, refract, shared } from './surface';
 import { gaps, inSight, OUT } from '../model/sight';
+import { DROP, World, type Action, type Climb, type Spot, type Target } from '../model/walker';
+import { Puppet } from './avatar';
+import { getAvatar } from './avatarStore';
 
 const LOW = 110;
 const GROUND = { grama: '#a9bd94', areia: '#dccba4', cimento: '#bfc1bf', branco: '#f1f1ee' };
@@ -27,6 +31,7 @@ const GROUND = { grama: '#a9bd94', areia: '#dccba4', cimento: '#bfc1bf', branco:
 interface Level { floor: Floor; y: number; key: string; sky: string; root: THREE.Group; walls: THREE.Group; ceiling: THREE.Group; roof: THREE.Group; outside: THREE.Group; tubes: string; cover: unknown[]; parts: string; items: Map<string, { g: THREE.Group; i: Item }>; }
 
 export interface SceneEvents { onSelect(id: string | null, room: string | null): void; onMove(id: string, to: { x: number; y: number; rot?: number }): void; onMoveStart(): void; onMoveEnd(): void; onCenter(p: Pt): void; /** Toque numa porta ou janela, ou numa folha de móvel; sem `leaf`, o móvel inteiro. */ onOpening(id: string): void; onLeaf(id: string, leaf?: number): void; onWalk(at: { x: number; y: number; yaw: number }): void;
+  /** O corpo passou para outro andar. */ onFloor(id: string): void; /** O que dá para fazer perto do corpo. */ onActions(l: Action[]): void; onAccess(id: string, to?: boolean): void; onHint(text: string): void;
   /** Toque na vista do telhado: na peça `id` ou no ponto `at`. */ onRoof(id: string | null, at: RoofPoint | null): void; onRoofMove(id: string, to: RoofPoint): void;
   /** Toque no telhado fora da vista dele. */ onRoofHint(id: string | null): void }
 
@@ -72,6 +77,23 @@ export class HouseScene {
   /** Telhados da casa, um por nível. */
   private tops: RoofLevel[] = [];
   private yaw = 0;
+  /** Corpo de quem passeia, em cm; `y` da planta é o z da cena. */
+  private body: Spot = { x: 0, y: 0, z: 0 };
+  /** Altura mostrada, que acompanha os degraus aos poucos, e para onde o boneco olha. */
+  private rise = 0;
+  private face = 0;
+  /** Andar em que o corpo está, para saber quando a pessoa troca de andar pela lista. */
+  private here = '';
+  private world: World | null = null;
+  private puppet: Puppet | null = null;
+  private path: Spot[] = [];
+  /** Subindo ou descendo uma escada: pontos no ar, sem esbarrar em nada. */
+  private ride: { way: Spot[]; ladder: boolean; lift: boolean } | null = null;
+  private wait = 0;
+  private stickAt = { x: 0, y: 0 };
+  private reach3 = 2.7;
+  private acts = '';
+  private stuck = 0;
   private pitch = 0;
   private target: THREE.Vector3 | null = null;
   private keys = new Set<string>();
@@ -144,7 +166,9 @@ export class HouseScene {
     on(window, 'keydown', (e) => {
       if (!this.walking || (e.target as HTMLElement).closest?.('input,select,textarea')) return;
       const k = e.key.toLowerCase();
-      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { this.keys.add(k); this.target = null; e.preventDefault(); this.draw(); }
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { this.keys.add(k); if (k !== 'shift') this.halt(); e.preventDefault(); this.draw(); }
+      // E abre ou fecha o que está mais perto; F sobe ou desce a escada.
+      else if ((k === 'e' || k === 'f') && !e.repeat && !e.ctrlKey && !e.metaKey) { const a = this.actions().find((q) => (k === 'f') === 'climb' in q); if (a) this.act(a); }
     });
     on(window, 'keyup', (e) => { this.keys.delete(e.key.toLowerCase()); });
     on(window, 'homedream:3d' as keyof HTMLElementEventMap, () => { this.stale(); this.draw(); });
@@ -196,13 +220,13 @@ export class HouseScene {
     const night = sunAt(this.sunSet).alt < 0.03, lit = night || this.sunSet.lamps, relit = lit !== this.lit;
     this.lit = lit;
     const top = project.floors.findIndex((f) => f.id === floorId);
-    const shown = look.all ? project.floors : project.floors.slice(0, top + 1);
+    const shown = look.all || this.walking ? project.floors : project.floors.slice(0, top + 1);
     for (const l of this.levels.filter((k) => !shown.some((f) => f.id === k.floor.id))) drop(l.root);
     const base = project.base ?? 0, raised = base !== this.base;
     this.base = base;
     let y = base - shown.filter((f) => f.sub).reduce((a, f) => a + f.height + SLAB, 0);
     // No subsolo o terreno desce junto, senão ele taparia a vista.
-    const under = !!project.floors[top].sub && !look.all;
+    const under = !!project.floors[top].sub && !look.all && !this.walking;
     let shadows = relit;
     const roof = project.floors.at(-1)!.roof;
     this.tops = roofLevels(project.floors);
@@ -214,11 +238,11 @@ export class HouseScene {
       const holes = slabHoles(floor, below);
       const above = shown[n + 1], open = above ? slabHoles(above, floor) : [];
       const under = n > 0 ? SLAB : floor.sub ? 0 : base;
-      const over = project.floors.slice(n + 1), cover = above || !over.length ? roof : undefined, mine = (cover && pieces.get(floor.id)) ?? [], holesUp = [...open, ...skyHoles(this.tops.find((k) => k.floor === floor)?.top ?? [], mine)], sky = JSON.stringify(holesUp);
+      const over = project.floors.slice(n + 1), cover = above || !over.length ? roof : undefined, mine = (cover && pieces.get(floor.id)) ?? [], holesUp = [...open, ...skyHoles(this.tops.find((k) => k.floor === floor)?.top ?? [], mine, floor)], sky = JSON.stringify(holesUp);
       const key = `${under}|${JSON.stringify(open)}|${cut}|${n}|${mode}|${last}|${JSON.stringify(holes)}`;
       // O telhado de um andar de baixo depende do contorno dos de cima.
       const shape = [cover && JSON.stringify({ ...cover, extras: 0 }), ...over.flatMap((f) => [f.walls, f.areas])], moved = !old || shape.length !== old.cover.length || shape.some((k, i) => k !== old.cover[i]);
-      const parts = JSON.stringify(mine);
+      const parts = JSON.stringify([mine.map((e) => ({ ...e, open: 0 })), mine.some((e) => e.kind === 'casaEscada') ? sky : 0]);
       const l: Level = old ?? { floor, y, key: '', sky: '', root: new THREE.Group(), walls: new THREE.Group(), ceiling: new THREE.Group(), roof: new THREE.Group(), outside: new THREE.Group(), cover: [], parts: '', tubes: '', items: new Map() };
       if (!old) this.scene.add(l.root);
       const p = l.floor, rooms = roomFaces(floor);
@@ -237,6 +261,7 @@ export class HouseScene {
       });
       if (rebuilt || l.sky !== sky) { drop(l.ceiling); l.ceiling = buildCeiling(rooms, floor.height, holesUp, lit); l.root.add(l.ceiling); }
       if (rebuilt || moved || l.parts !== parts) { drop(l.roof); l.roof = buildRoof(floor, cover, over, mine); l.root.add(l.roof); shadows = true; }
+      else for (const k of l.roof.children) { const e = k.userData.access && mine.find((q) => q.id === k.userData.access); if (e) this.move(k, k.userData.set, k.userData.now, e.open ? 1 : 0); }
       // Os dutos passam do telhado do último andar, por isso mudam quando outro andar muda.
       const ducts = Object.fromEntries((floor.lines ?? []).filter((k) => k.kind === 'canadense').map((k) => [k.id, tubeHeights(project, floor, k, rooms)])), tubes = JSON.stringify(ducts);
       if (!old || p.areas !== floor.areas || p.lines !== floor.lines || l.tubes !== tubes) { drop(l.outside); l.outside = buildOutside(floor, ducts); l.root.add(l.outside); shadows = true; }
@@ -267,9 +292,14 @@ export class HouseScene {
       y += floor.height + SLAB;
       return l;
     });
+    this.digGround(project);
+    this.world = null;
+    this.project = project;
     this.ground.position.y = under ? this.levels[0].y * M - 0.02 : -0.02;
     this.ground.material.color.set(GROUND[this.sunSet.ground]);
     this.selected = selected;
+    if (this.walking && this.here !== floorId) this.enterFloor(floorId);
+    this.dressUp();
     this.setCut();
     if (first || raised || (wider && !this.walking)) this.home();
     else if (switched && !this.walking) { const dy = this.level.y * M - this.orbit.target.y + 0.8; this.orbit.target.y += dy; this.camera.position.y += dy; this.orbit.update(); }
@@ -355,6 +385,19 @@ export class HouseScene {
       b.castShadow = cast; b.color.set(w.color); b.intensity = w.power; b.distance = w.far; b.position.set(...w.at);
     });
     if (this.bulbs.some((b) => b.castShadow && b.shadow.needsUpdate)) this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  private project: Project | null = null;
+  private dug = '';
+  /** No passeio, o terreno se abre onde a escada desce para o subsolo. */
+  private digGround(project: Project) {
+    const n = project.floors.findIndex((f) => !f.sub), holes = this.walking && n > 0 ? slabHoles(project.floors[n], project.floors[n - 1]) : [], key = JSON.stringify(holes);
+    if (key === (this.dug || '[]')) return;
+    this.dug = key;
+    const s = new THREE.Shape(new THREE.EllipseCurve(0, 0, 200, 200).getPoints(48).slice(0, -1));
+    for (const h of holes) s.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p.x * M, -p.y * M))));
+    this.ground.geometry.dispose();
+    this.ground.geometry = (holes.length ? new THREE.ShapeGeometry(s) : new THREE.CircleGeometry(200, 48)).rotateX(-Math.PI / 2) as THREE.CircleGeometry;
   }
 
   private get level() { return this.levels.find((l) => l.floor.id === this.active) ?? this.levels.at(-1)!; }
@@ -443,7 +486,7 @@ export class HouseScene {
     this.walking = on;
     this.orbit.enabled = !on;
     this.keys.clear();
-    this.target = null;
+    this.halt();
     if (on) {
       this.saved = { p: this.camera.position.clone(), t: this.orbit.target.clone() };
       const rooms = roomFaces(this.level.floor).sort((a, b) => b.face.area - a.face.area);
@@ -456,12 +499,21 @@ export class HouseScene {
         const p = { x: c.x + (far.x - c.x) * 0.72, y: c.y + (far.y - c.y) * 0.72 };
         if (inFace(p, f)) at = p;
       }
-      this.camera.position.set(at.x * M, this.level.y * M + this.look.eye * M, at.y * M);
+      this.here = this.active;
+      // Se o ponto cair em cima de um móvel ou de uma escada, começa ao lado.
+      at = this.project ? this.space().spot({ ...at, z: this.level.y + (rooms[0]?.room.level ?? 0) }, undefined, undefined, 300) ?? at : at;
+      this.body = { ...at, z: this.level.y + (rooms[0]?.room.level ?? 0) };
+      this.rise = this.body.z;
+      this.camera.position.set(at.x * M, (this.body.z + this.look.eye) * M, at.y * M);
       this.yaw = at === c ? 0 : Math.atan2(-(c.x - at.x), -(c.y - at.y));
       this.pitch = -0.12;
+      this.face = this.yaw;
+      this.fresh = true;
       this.camera.fov = 68;
     } else {
       this.camera.fov = 45;
+      this.dressUp();
+      this.tell([]);
       if (this.saved) { this.camera.position.copy(this.saved.p); this.orbit.target.copy(this.saved.t); }
       this.camera.rotation.order = 'XYZ';
       this.orbit.update();
@@ -479,10 +531,182 @@ export class HouseScene {
   /** Leva a pessoa a um ponto da planta, durante o passeio. */
   jump(p: Pt) {
     if (!this.walking) return;
-    this.target = null;
+    this.halt();
     this.fx?.jump();
-    this.camera.position.set(p.x * M, (this.level.y + this.look.eye) * M, p.y * M);
+    const n = this.levels.findIndex((l) => l.floor.id === this.active);
+    if (this.look.third) this.body = this.space().enter(n, p);
+    else this.body = { ...p, z: this.space().ground(p.x, p.y, this.level.y, 60)?.z ?? this.level.y };
+    this.rise = this.body.z;
+    this.camera.position.set(this.body.x * M, (this.body.z + this.look.eye) * M, this.body.y * M);
     this.draw();
+  }
+
+  /* ---------- Corpo e boneco ---------- */
+
+  private fresh = false;
+  private space() { return (this.world ??= new World(this.project!)); }
+  private get third() { return this.walking && !!this.look.third; }
+  /** Para onde está e esquece o caminho. */
+  private halt() { this.target = null; this.path = []; this.ride = null; this.wait = 0; this.stuck = 0; }
+  /** A pessoa trocou de andar pela lista: o corpo vai junto, para o mesmo ponto quando ele existe lá. */
+  private enterFloor(id: string) {
+    this.halt();
+    const n = this.levels.findIndex((l) => l.floor.id === id);
+    if (n < 0) return;
+    this.here = id;
+    this.body = this.space().enter(n, this.body);
+    this.rise = this.body.z;
+    this.camera.position.set(this.body.x * M, (this.body.z + this.look.eye) * M, this.body.y * M);
+    this.fx?.jump();
+  }
+  /** Mostra ou guarda o boneco. Ele só é montado na primeira vez. */
+  private dressUp() {
+    if (!this.third) { if (this.puppet?.root.visible) { this.puppet.show(false); this.stale(); } return; }
+    if (!this.puppet) { this.puppet = new Puppet(getAvatar()); this.scene.add(this.puppet.root); this.fresh = true; }
+    if (!this.fresh) return;
+    // Entrando na 3ª pessoa, o corpo precisa de um lugar onde caiba.
+    this.fresh = false;
+    const w = this.space(), g = w.ground(this.body.x, this.body.y, this.body.z), s = w.spot({ ...this.body, z: g?.z ?? this.body.z }, undefined, undefined, 250);
+    if (s) { this.body = s; this.rise = s.z; }
+    // Começa olhando para onde a câmera tem espaço atrás.
+    const yaws = [0, 1, -1, 2, -2, 3, -3, 4].map((k) => this.yaw + (k * Math.PI) / 4);
+    this.scene.updateMatrixWorld();
+    this.yaw = this.face = yaws.find((y) => this.behind(y) > 1.9) ?? yaws.reduce((p, q) => (this.behind(q) > this.behind(p) ? q : p));
+    this.reach3 = 2.7;
+    this.puppet.show(true);
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+  /** Troca entre os olhos da pessoa e a câmera atrás do boneco. */
+  view3(on: boolean) {
+    if (!this.walking) return;
+    this.halt();
+    this.fx?.jump();
+    this.fresh = on;
+    if (on) { this.face = this.yaw; this.pitch = Math.min(this.pitch, -0.12); }
+    else this.camera.position.set(this.body.x * M, (this.body.z + this.look.eye) * M, this.body.y * M);
+    this.stale();
+  }
+  /** Controle de andar na tela: x para o lado e y para a frente, de -1 a 1. */
+  stick(x: number, y: number) { const start = !this.stickAt.x && !this.stickAt.y; this.stickAt = { x, y }; if (x || y) { this.halt(); if (start) this.loosen(); } this.draw(); }
+  /** Tira o corpo de dentro de um móvel posto em cima dele. */
+  private loosen() { const b = this.body, w = this.space(); if (!w.free(b.x, b.y, b.z, 12)) this.body = w.spot(b, undefined, undefined, 250) ?? b; }
+  actions(): Action[] { return this.walking && !this.ride && this.project ? this.space().actions(this.body, this.third ? this.face : this.yaw) : []; }
+  private tell(l: Action[]) { const s = l.map((a) => a.key + a.to).join(); if (s !== this.acts) { this.acts = s; this.ev.onActions(l); } }
+  act(a: Action) {
+    if ('climb' in a) { this.climbUp(a.climb, a.up); return; }
+    this.faceTo(a.at);
+    this.puppet?.touch();
+    this.open(a.target);
+    this.draw();
+  }
+  private open(t: Target, to?: boolean) { if (t.kind === 'porta') this.ev.onOpening(t.id); else if (t.kind === 'movel') this.ev.onLeaf(t.id); else this.ev.onAccess(t.id, to); }
+  private faceTo(p: Pt) { const dx = p.x - this.body.x, dy = p.y - this.body.y; if (Math.hypot(dx, dy) > 5) this.face = Math.atan2(-dx, -dy); }
+  private climbUp(c: Climb, up: boolean) {
+    if (!c.top) { if (c.needs) this.ev.onHint(c.needs); return; }
+    this.halt();
+    const ladder = c.item.type === 'escadaMarinheiro', lift = c.name === 'elevador', start = up ? c.foot : c.top, end = up ? c.top : c.foot;
+    if (c.hatch && !this.project!.floors.at(-1)!.roof?.extras?.find((e) => e.id === c.hatch!.id)?.open) this.ev.onAccess(c.hatch.id, true);
+    this.ride = { way: [start, ...(up ? c.way : [...c.way].reverse()), end], ladder, lift };
+    this.draw();
+  }
+  /** Um quadro do corpo. Devolve verdadeiro enquanto ele se mexe. */
+  private stepBody(dt: number): boolean {
+    const w = this.space(), k = this.keys, has = (a: string, b: string) => Number(k.has(a) || k.has(b)), b = this.body, st = this.stickAt;
+    let fwd = has('w', 'arrowup') - has('s', 'arrowdown') + st.y, side = has('d', '') - has('a', '') + st.x, speed = 0, stairs = false, ladder = false;
+    const spin = has('arrowleft', '') - has('arrowright', '');
+    // O lado do controle também vira a câmera um pouco, para dar para andar com um dedo só.
+    this.yaw += (spin * 1.9 - (this.third ? st.x * 1.1 : 0)) * dt;
+    const L = Math.hypot(fwd, side), was = { ...b };
+    if (this.ride) {
+      const to = this.ride.way[0], gap = Math.hypot(to.x - b.x, to.y - b.y, to.z - b.z), flat = Math.hypot(to.x - b.x, to.y - b.y), v = (this.ride.lift && Math.abs(to.z - b.z) > flat ? 130 : this.ride.ladder ? 75 : 125) * dt;
+      ladder = this.ride.ladder && Math.abs(to.z - b.z) > flat; stairs = !ladder && !this.ride.lift;
+      if (gap <= v) { this.body = { ...to }; this.ride.way.shift(); if (!this.ride.way.length) { this.ride = null; this.body.z = w.ground(to.x, to.y, to.z)?.z ?? to.z; } }
+      else this.body = { x: b.x + ((to.x - b.x) * v) / gap, y: b.y + ((to.y - b.y) * v) / gap, z: b.z + ((to.z - b.z) * v) / gap };
+      if (flat > 3) this.turnTo(Math.atan2(-(to.x - b.x), -(to.y - b.y)), dt, true);
+      speed = this.ride?.lift && Math.abs(to.z - b.z) > flat ? 0 : v / dt;
+    } else if (L > 0.05) {
+      const n = Math.min(1, L), max = this.third ? (k.has('shift') ? 340 : 190) : k.has('shift') ? 420 : 240;
+      fwd = (fwd / L) * n * max * dt; side = (side / L) * n * max * dt;
+      const dx = -Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * side, dy = -Math.cos(this.yaw) * fwd - Math.sin(this.yaw) * side;
+      this.walkBy(w, dx, dy);
+      if (this.third) this.turnTo(Math.atan2(-dx, -dy), dt, false);
+      speed = Math.hypot(this.body.x - was.x, this.body.y - was.y) / dt;
+    } else if (this.path.length) {
+      const to = this.path[0], gap = Math.hypot(to.x - b.x, to.y - b.y), v = Math.min(gap, 190 * dt);
+      if (gap < 3) this.path.shift();
+      else {
+        this.walkBy(w, ((to.x - b.x) * v) / gap, ((to.y - b.y) * v) / gap);
+        const done = Math.hypot(this.body.x - was.x, this.body.y - was.y);
+        speed = done / dt;
+        this.turnTo(Math.atan2(-(to.x - b.x), -(to.y - b.y)), dt, true);
+        // Uma porta fechada no caminho se abre; preso em outra coisa, desiste.
+        if (done < v * 0.35) {
+          const door = this.wait <= 0 ? w.doorAt(b.x + ((to.x - b.x) * 25) / gap, b.y + ((to.y - b.y) * 25) / gap, b.z) : undefined;
+          if (door) { this.wait = 0.7; this.puppet?.touch(); this.open(door, true); }
+          this.stuck += dt;
+          if (this.stuck > 1.4) this.halt();
+        } else this.stuck = 0;
+      }
+    } else if (this.target) {
+      const c = this.target, gx = c.x / M - b.x, gy = c.z / M - b.y, l = Math.hypot(gx, gy) * M;
+      if (l < 0.02) this.target = null; else { const f = Math.min(1, (dt * Math.max(1.2, l * 2.5)) / l); this.walkBy(w, gx * f, gy * f); }
+    }
+    this.wait = Math.max(0, this.wait - dt);
+    if (!this.third && !this.ride && (this.body.x !== was.x || this.body.y !== was.y)) this.rise0 = false;
+    // Os pés acompanham os degraus sem tranco.
+    const dz = this.body.z - this.rise;
+    if (Math.abs(dz) > DROP * 2.5) this.rise = this.body.z; else this.rise += Math.abs(dz) < 0.2 ? dz : dz * Math.min(1, dt * 14);
+    if (Math.abs(this.body.z - was.z) > 1 && !ladder) this.steps = 0.35; else this.steps = Math.max(0, this.steps - dt);
+    let busy = L > 0.05 || spin !== 0 || !!this.ride || this.path.length > 0 || !!this.target || Math.abs(this.body.z - this.rise) > 0.1;
+    if (this.third && this.puppet) busy = this.puppet.animate(dt, { speed, stairs: stairs || this.steps > 0, ladder }) || busy;
+    const n = w.storeyAt(this.body.z), id = this.levels[n]?.floor.id;
+    if (id && id !== this.here) { this.here = id; this.ev.onFloor(id); }
+    return busy;
+  }
+  private steps = 0;
+  /** Com uma câmera salva, a altura dos olhos é a dela até a pessoa andar. */
+  private rise0 = false;
+  /** Na 1ª pessoa nada segura o corpo, como sempre foi; na 3ª ele respeita paredes e móveis. */
+  private walkBy(w: World, dx: number, dy: number) {
+    const b = this.body;
+    if (this.third) { this.body = w.move(b, dx, dy); return; }
+    const x = b.x + dx, y = b.y + dy, g = w.ground(x, y, b.z);
+    this.body = { x, y, z: g && b.z - g.z <= DROP ? g.z : b.z };
+  }
+  /** Vira o corpo; seguindo um caminho, a câmera vai junto, devagar. */
+  private turnTo(a: number, dt: number, follow: boolean) {
+    const near = (from: number, k: number) => { let d = (a - from) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return from + d * Math.min(1, dt * k); };
+    this.face = near(this.face, 11);
+    if (follow && !this.down) this.yaw = near(this.yaw, this.third ? 2.2 : 3.5);
+  }
+  /** Põe a câmera nos olhos ou atrás do boneco, sem atravessar parede, laje ou porta. */
+  private aim(dt: number) {
+    const c = this.camera, b = this.body;
+    c.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    if (!this.third) { if (!this.rise0) c.position.set(b.x * M, (this.rise + this.look.eye) * M, b.y * M); return; }
+    const want = 2.7, free = this.behind(this.yaw);
+    const back = new THREE.Vector3(0, 0, 1).applyEuler(c.rotation), from = new THREE.Vector3(b.x * M, (this.rise + 148) * M, b.y * M);
+    // Encosta na hora; afasta aos poucos.
+    this.reach3 = free < this.reach3 ? free : Math.min(want, free, this.reach3 + Math.max(0.02, dt) * 3.2);
+    c.position.copy(from).addScaledVector(back, this.reach3);
+    if (this.puppet) {
+      const r = this.puppet.root;
+      r.position.set(b.x * M, this.rise * M, b.y * M);
+      r.rotation.y = this.face + Math.PI;
+      this.puppet.show(this.reach3 > 0.5);
+      r.updateMatrixWorld(true);
+      if (this.detail !== 'leve') this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+  /** Espaço livre atrás da cabeça do boneco para a câmera, em metros, olhando para `yaw`. */
+  private behind(yaw: number) {
+    const b = this.body, back = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(this.pitch, yaw, 0, 'YXZ')), from = new THREE.Vector3(b.x * M, (this.rise + 148) * M, b.y * M), want = 2.7;
+    this.ray.layers.enable(HIDDEN);
+    this.ray.set(from, back); this.ray.far = want + 0.3; this.ray.near = 0;
+    const seen = (o: THREE.Object3D | null): boolean => !o || (o.visible && seen(o.parent));
+    const hit = this.ray.intersectObjects([this.ground, ...this.levels.flatMap((l) => [l.walls, l.ceiling, l.roof, ...[...l.items.values()].filter(({ i }) => !i.hidden && i.elev + i.h > 150 && i.w * i.d > 2500 && Math.hypot(i.x - b.x, i.y - b.y) < 700).map((k) => k.g)])], true).find((h) => seen(h.object));
+    this.ray.far = Infinity;
+    return Math.max(0.12, Math.min(want, (hit?.distance ?? 99) - 0.22));
   }
 
   private cast(e: PointerEvent, objs: THREE.Object3D[]) {
@@ -629,23 +853,29 @@ export class HouseScene {
       this.ev.onSelect(id, hit ?? null);
       return;
     }
+    const lid = this.accessAt(e);
+    if (lid) { this.puppet?.touch(); this.ev.onAccess(lid); return; }
     if (this.toggle(e)) return;
+    if (this.third) { this.goTo(e); return; }
     const hit = this.cast(e, [this.level.root, ...this.scene.children.filter((o) => o.userData.ground)])[0];
-    if (hit?.object.userData.ground) { this.target = hit.point.clone().setY(this.level.y * M + this.look.eye * M); this.last = 0; this.draw(); }
+    if (hit?.object.userData.ground) { this.halt(); this.target = hit.point.clone(); this.last = 0; this.draw(); }
   };
-
-  private step(dt: number) {
-    const k = this.keys, has = (a: string, b: string) => Number(k.has(a) || k.has(b));
-    const f = has('w', 'arrowup') - has('s', 'arrowdown'), s = has('d', '') - has('a', '');
-    this.yaw += (has('arrowleft', '') - has('arrowright', '')) * dt * 1.8;
-    const c = this.camera.position;
-    c.x += (-Math.sin(this.yaw) * f + Math.cos(this.yaw) * s) * dt * 2.4;
-    c.z += (-Math.cos(this.yaw) * f - Math.sin(this.yaw) * s) * dt * 2.4;
-    if (this.target) {
-      const gap = this.target.clone().sub(c), l = gap.length();
-      if (l < 0.02) this.target = null; else c.add(gap.multiplyScalar(Math.min(1, (dt * Math.max(1.2, l * 2.5)) / l)));
-    }
-    return k.size > 0 || !!this.target;
+  /** Alçapão ou porta da laje sob o dedo. */
+  private accessAt(e: PointerEvent): string | null {
+    for (let o: THREE.Object3D | null = this.cast(e, this.levels.map((l) => l.root))[0]?.object ?? null; o; o = o.parent) if (o.userData.access) return o.userData.access as string;
+    return null;
+  }
+  /** O boneco vai até o ponto tocado, desviando e abrindo as portas do caminho. Tocar numa escada perto sobe ou desce por ela. */
+  private goTo(e: PointerEvent) {
+    const hit = this.cast(e, [...this.levels.map((l) => l.root), this.ground])[0], w = this.space();
+    if (!hit) return;
+    for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) if (o.userData.item) { const id = o.userData.item as string, a = this.actions().find((k) => 'climb' in k && k.climb.item.id === id); if (a) { this.act(a); return; } }
+    const to = { x: hit.point.x / M, y: hit.point.z / M, z: hit.point.y / M }, g = w.ground(to.x, to.y, to.z, 20);
+    this.halt();
+    this.loosen();
+    this.path = w.route(this.body, g && Math.abs(g.z - to.z) < 60 ? { ...to, z: g.z } : { ...to, z: this.body.z });
+    this.last = 0;
+    this.draw();
   }
 
   /** Esconde as paredes externas que ficam entre a câmera e a casa. */
@@ -706,7 +936,7 @@ export class HouseScene {
       this.view ??= this.plan();
       const p = this.camera.position, eye = { x: p.x / M, y: p.z / M }, faces = this.view.faces.map((f) => f.face);
       // Fora de um cômodo, ou no alto (câmera salva), não há parede para confiar.
-      if (faces.some((f) => inFace(eye, f)) && p.y < (this.level.y + this.level.floor.height) * M) {
+      if (faces.some((f) => inFace(eye, f)) && p.y < (this.level.y + this.level.floor.height) * M && p.y > this.level.y * M) {
         const seen = inSight(eye, faces, this.view.gaps), others = this.view.holes || seen.has(OUT);
         hidden = (u) => (u.cells ? !u.cells.some((c) => seen.has(c)) : !others);
       }
@@ -806,17 +1036,20 @@ export class HouseScene {
       this.moving = false;
       let more = false;
       if (this.walking) {
-        more = this.step(this.last ? Math.min(0.05, (t - this.last) / 1000) : 0.016);
-        this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-        const p = this.camera.position;
-        this.ev.onWalk({ x: Math.round(p.x / M), y: Math.round(p.z / M), yaw: this.yaw });
+        const dt = this.last ? Math.min(0.1, (t - this.last) / 1000) : 0.016;
+        more = this.stepBody(dt);
+        this.aim(dt);
+        if (this.third && this.puppet && this.reach3 < 2.6 && this.reach3 !== this.reachWas) more = true;
+        this.reachWas = this.reach3;
+        this.ev.onWalk({ x: Math.round(this.body.x), y: Math.round(this.body.y), yaw: this.yaw });
+        this.tell(this.actions());
       }
       this.last = more ? t : 0;
       if (this.swingStep(t)) more = true;
       if (this.stamp) measure(t - this.stamp);
       this.stamp = t;
       this.lastMove = t;
-      this.render(this.camera.aspect, 0, true);
+      this.render(this.camera.aspect, 0, !this.third);
       this.dust(t);
       if (more) this.draw();
       else if (!this.moving) { clearTimeout(this.calm); this.calm = window.setTimeout(() => { this.stamp = 0; if (this.moving) return; if (this.fx) { this.measureFocus(); this.wake(); } else if (useQuality.getState().scale < 1) this.render(); }, CALM); }
@@ -827,6 +1060,7 @@ export class HouseScene {
     // Imagem pronta: daqui em diante só a poeira se mexe, por cima dela, e por pouco tempo.
     if (this.dusty && t - this.lastMove < DRIFT * 1000) { this.fx.show(); this.dust(t); this.wake(); }
   };
+  private reachWas = 0;
   private get dusty() { return this.walking && !this.night && useQuality.getState().fx.rays && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
   private dust(t: number) { if (this.fx && this.dusty) this.fx.motes(this.camera, this.sun, t / 1000); }
 
@@ -852,6 +1086,9 @@ export class HouseScene {
       const d = t.sub(p).normalize();
       this.yaw = Math.atan2(-d.x, -d.z); this.pitch = Math.asin(Math.max(-1, Math.min(1, d.y)));
       this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+      const z = p.y / M - this.look.eye;
+      this.body = { x: p.x / M, y: p.z / M, z: this.space().ground(p.x / M, p.z / M, z)?.z ?? z };
+      this.rise = this.body.z; this.rise0 = true; this.here = this.active; this.halt();
     } else { this.orbit.target.copy(t); this.orbit.update(); }
     this.draw();
   }
@@ -1093,7 +1330,7 @@ export class HouseScene {
 
   dispose() {
     cancelAnimationFrame(this.frame); clearTimeout(this.calm);
-    this.batch.dispose(); this.fx?.dispose(); this.sky.dispose(); this.bulbs.forEach((b) => b.dispose()); refract(false);
+    this.puppet?.dispose(); this.batch.dispose(); this.fx?.dispose(); this.sky.dispose(); this.bulbs.forEach((b) => b.dispose()); refract(false);
     this.off.forEach((f) => f());
     this.orbit.dispose();
     this.levels.forEach((l) => drop(l.root));

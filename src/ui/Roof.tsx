@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, Copy, Grid2x2Check, Palette, RotateCw, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, Grid2x2Check, Palette, RotateCw, Trash2, X, DoorClosed, DoorOpen } from 'lucide-react';
 import { ROOF_COLORS } from '../model/catalog';
-import { facing, fitsKind, levelOf, overlapsRoof, PANEL, panelGrid, ROOF_EXTRAS, ROOF_KINDS, ROOF_SETS, roofAt, roofLevels } from '../model/roof';
+import { facing, fitsKind, levelOf, overlapsRoof, PANEL, panelGrid, ROOF_EXTRAS, ROOF_KINDS, ROOF_SETS, roofAt, roofLevels, isAccess } from '../model/roof';
 import { roofArea } from '../model/roofArea';
 import { wallShape } from '../model/geometry';
 import { floorBounds } from '../editor/Plan2D';
 import { ROOF, type Pt, type Room, type Roof, type RoofExtra } from '../model/types';
-import { closeRoof, closeSelected, duplicateSelected, editRoof, editRoofExtra, removeSelected, roofRoom, rotateSelected, select, useEditor } from '../store';
+import { closeRoof, closeSelected, duplicateSelected, editRoof, editRoofExtra, removeSelected, roofRoom, rotateSelected, select, useEditor, toggleAccess } from '../store';
 import { Check, NumField, Segment, Swatches } from './fields';
 import { flash } from './dialog';
 import { RoofThumb } from './Catalog';
@@ -133,7 +133,8 @@ export function RoofInspector({ id }: { id: string }) {
         <p className="quiet wide">{cols * rows === 1 ? '1 placa' : `${cols * rows} placas`} de 1,10 × 1,70 m.</p>
       </>}
       {def.size.map((k) => <NumField key={k} label={k === 'w' && round ? 'Diâmetro' : SIZES[k]} min={30} max={600} value={e[k]} onChange={(v) => set(k === 'w' && round ? { w: v, d: v } : { [k]: v })} />)}
-      {def.hole && <p className="quiet wide">A abertura desce até o teto do cômodo de baixo. Use Passear para ver a luz entrando.</p>}
+      {isAccess(e) && <><button className="btn wide" onClick={() => toggleAccess(e.id)}>{e.open ? <DoorClosed size={17} /> : <DoorOpen size={17} />}{e.open ? 'Fechar' : 'Abrir'}</button><p className="quiet wide">{e.kind === 'alcapao' ? 'Ponha em cima de uma escada marinheiro ou de sótão do último andar. Em Passear, dá para subir por ela até o telhado.' : 'Ponha em cima da escada do último andar. A laje se abre onde a escada passa, e em Passear dá para subir e sair pela porta.'}</p></>}
+      {def.hole && !isAccess(e) && <p className="quiet wide">A abertura desce até o teto do cômodo de baixo. Use Passear para ver a luz entrando.</p>}
     </div>
   </section>;
 }
