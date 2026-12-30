@@ -15,7 +15,8 @@ import { openingAs } from '../model/variants';
 import { ItemVariants, OpeningVariants } from './Variants';
 import { SOFFITS } from '../model/soffit';
 import { saveSet } from './sets';
-import { fitStair, stairCheck } from '../model/stairwell';
+import { kindOfStair } from '../model/stairs';
+import { fitStair, roomBelow, roomiest, stairCheck, stairOver } from '../model/stairwell';
 import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, editWalls, pickRun, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, toggleLeaf, useEditor, useFloor } from '../store';
 import { ExtraFields, extraTitle } from './InspectExtras';
 import { Check, Color, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
@@ -265,7 +266,7 @@ function StairFlip({ item, floor }: { item: Item; floor: Floor }) {
   const go = (how: 'lados' | 'subida') => editFloor((f) => mirrorItem(f.items.find((i) => i.id === item.id)!, how));
   const fit = { ...item };
   fitStair(fit, floor);
-  const c = stairCheck(item, floor), better = fit.w !== item.w || fit.d !== item.d || fit.h !== item.h, n1 = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const below = roomBelow(item), c = stairCheck(item, floor), better = fit.w !== item.w || fit.d !== item.d || fit.h !== item.h, n1 = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   return <><div className="pair stairflip">
     {hasSides(item) && <button className="btn" onClick={() => go('lados')}><FlipVertical2 size={17} />Espelhar lados</button>}
     <button className="btn" onClick={() => go('subida')}><FlipHorizontal2 size={17} />Inverter subida</button>
@@ -275,8 +276,21 @@ function StairFlip({ item, floor }: { item: Item; floor: Floor }) {
     {c.wrong.map((t) => <p key={t} className="off">{t}</p>)}
     {c.wrong.length > 0 && better && <button className="btn main" onClick={() => editFloor((f) => fitStair(f.items.find((i) => i.id === item.id)!, f))}><Ruler size={17} />Ajustar para {meters(fit.d)} × {meters(fit.w)}</button>}
     {!c.wrong.length && <p className="quiet">Altura e pisada dentro da norma.</p>}
+    {below && <><p className="quiet">Embaixo cabem móveis de até {below.landing ? `${meters(below.landing)} sob o patamar e ${meters(below.high)} sob o segundo lanço` : `${meters(below.high)} na metade mais alta`}.</p>
+      <button className="btn" onClick={() => useEditor.setState({ spot: { ...roomiest(item), rot: (item.rot + (kindOfStair(item.type) === 'l' ? 0 : 90)) % 360 }, panel: 'catalogo', selection: null })}><Sofa size={17} />Pôr um móvel embaixo</button></>}
     {c.note && <p className="quiet">{c.note}</p>}
   </div>}</>;
+}
+
+/** Móvel embaixo de uma escada vazada: diz quanto cabe ali. */
+function UnderStair({ item, floor }: { item: Item; floor: Floor }) {
+  const u = stairOver(item, floor);
+  if (!u) return null;
+  const h = Math.floor(u.free - item.elev);
+  return <div className="stairinfo" role="status">
+    {u.fits ? <p className="quiet">Cabe embaixo da escada. Ali a altura livre é de {meters(u.free)}.</p> : <p className="off">Alto demais para este ponto: embaixo da escada, a altura livre ali é de {meters(u.free)}.</p>}
+    {!u.fits && h >= 20 && !item.asset && <button className="btn main" onClick={() => editFloor((f) => { f.items.find((i) => i.id === item.id)!.h = h; })}><Ruler size={17} />Ajustar altura para {meters(h)}</button>}
+  </div>;
 }
 
 export function Inspector() {
@@ -320,6 +334,7 @@ export function Inspector() {
         <button className="btn icon" aria-label="Fechar ajustes" onClick={closeSelected}><X size={18} /></button>
       </div>
       {item && climbs(item) && <StairFlip item={item} floor={floor} />}
+      {item && !item.locked && <UnderStair item={item} floor={floor} />}
       {item && <ItemVariants key={`v${item.id}`} item={item} />}
       {op && <OpeningVariants key={`v${op.id}`} op={op} />}
       {how && <p className="quiet how">{how}</p>}

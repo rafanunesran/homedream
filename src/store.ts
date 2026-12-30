@@ -52,11 +52,13 @@ interface EditorState {
   gesture: Project | null;
   /** Centro da vista atual, onde entram os móveis novos. */
   center: { x: number; y: number };
+  /** Lugar pedido para o próximo item do catálogo, como o vão embaixo de uma escada. Vale até o catálogo fechar. */
+  spot: { x: number; y: number; rot: number } | null;
 }
 
 export const useEditor = create<EditorState>(() => ({
   project: null, floorId: '', view: '2d', split: false, tool: 'mover', openingKind: 'porta', lineKind: 'cerca', areaKind: 'grama', ghostWall: false, roofing: false, roofKind: null, roofFrom: '2d', roofFloor: '', roofTab: 'pecas', replacing: null, shopping: null, selection: null, panel: null,
-  past: [], future: [], gesture: null, center: { x: 0, y: 0 },
+  past: [], future: [], gesture: null, center: { x: 0, y: 0 }, spot: null,
 }));
 
 const get = useEditor.getState;
@@ -178,8 +180,9 @@ export function closeSelected() {
 }
 export const setTool = (tool: Tool) => set({ tool, selection: null, panel: null, replacing: null, roofKind: null });
 
+useEditor.subscribe((s) => { if (s.spot && s.panel !== 'catalogo') set({ spot: null }); });
 export function addItem(type: string, more: Partial<Item> = {}) {
-  const { center, replacing } = get();
+  const { center, replacing, spot } = get();
   if (replacing) {
     const c = newItem(type, 0, 0);
     editFloor((f) => {
@@ -193,7 +196,7 @@ export function addItem(type: string, more: Partial<Item> = {}) {
     set({ selection: { type: 'item', id: replacing }, replacing: null, tool: 'mover', panel: null });
     return;
   }
-  const it = { ...newItem(type, Math.round(center.x), Math.round(center.y)), ...more };
+  const it = { ...newItem(type, Math.round((spot ?? center).x), Math.round((spot ?? center).y), spot?.rot), ...more };
   // Viga nova já encosta na laje e pilar novo já vai do chão ao teto, seja qual for a altura do andar.
   editFloor((f) => { if (!more.elev && !more.h) fitHeight(it, f); f.items.push(it); });
   set((s) => ({ selection: { type: 'item', id: it.id }, tool: 'mover', panel: null, shopping: s.panel === 'catalogo' ? it.id : null }));

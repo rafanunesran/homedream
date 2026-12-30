@@ -14,7 +14,7 @@ import { styleOf } from '../model/openings';
 import { newOpening } from '../model/templates';
 import { floorUrl, TILE_CM } from '../model/textures';
 import { clearance, corners } from '../model/arrange';
-import { stairHoles } from '../model/stairwell';
+import { beneath, onTread, stairHoles } from '../model/stairwell';
 import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, followWall, pickItems, pickRun, placed, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
 import { meters, sqm } from '../ui/format';
 import { ItemSymbol, soften } from './ItemSymbol';
@@ -293,7 +293,9 @@ export function Plan2D() {
     if (extra) return extra;
     // Um toque em cima da parede vale para ela, mesmo com um móvel encostado.
     const onWall = nearestWall(p, floor.walls, px(4));
-    const it = [...items].reverse().find((i) => inItem(p, i, onWall ? 0 : pad));
+    const near = [...items].reverse().filter((i) => inItem(p, i, onWall ? 0 : pad) && onTread(p, i, onWall ? 0 : pad)), first = near[0];
+    // Embaixo de uma escada vazada, o toque vale para o móvel, e não para a escada que passa por cima.
+    const it = (first && near.find((i) => inItem(p, i, 0) && !itemDef(i.type).under && beneath(i, first)?.fits)) ?? first;
     if (it && !itemDef(it.type).under) return { type: 'item' as const, id: it.id };
     const op = floor.openings.find((o) => {
       const w = floor.walls.find((k) => k.id === o.wallId);

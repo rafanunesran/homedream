@@ -1,7 +1,8 @@
 /** Conferência da planta: o que costuma dar errado em uma casa de verdade. */
 import type { Floor, Item, Pt, Selection } from './types';
 import { overlap, turn } from './arrange';
-import { stairCheck } from './stairwell';
+import { beneath, stairCheck } from './stairwell';
+import { kindOfStair } from './stairs';
 import { gearSize } from './gear';
 import { itemDef, nameOf } from './catalog';
 import { openingName } from './openings';
@@ -56,6 +57,12 @@ export function checkFloor(f: Floor): Issue[] {
       // Cadeira embaixo da mesa e afins são normais: só conta quando a sobreposição é grande.
       if (!overlap(box(a), box(b), Math.min(a.w, a.d, b.w, b.d) * 0.35) || seen.has(a.id + b.id)) continue;
       seen.add(a.id + b.id);
+      const [s, i] = kindOfStair(a.type) ? [a, b] : [b, a];
+      if (kindOfStair(s.type) && !kindOfStair(i.type)) {
+        const u = beneath(i, s);
+        if (!u || u.fits) continue;
+        if (u.free > 0) { out.push({ key: `embaixo:${i.id}`, level: 'aviso', text: `${nameOf(i)} não cabe embaixo de ${nameOf(s)}: ali a altura livre é de ${Math.floor(u.free)} cm.`, sel: { type: 'item', id: i.id }, at: i }); continue; }
+      }
       out.push({ key: `junto:${a.id}${b.id}`, level: 'aviso', text: `${nameOf(a)} e ${nameOf(b)} ocupam o mesmo lugar.`, sel: { type: 'item', id: a.id }, at: a });
     }
     const wall = frame(a) ? undefined : f.walls.find((w) => !w.hidden && w.state !== 'demolir' && a.elev < (w.height ?? f.height) && crosses({ ...a, ...box(a) }, wallShape(w, f.walls).poly, w.thickness));
