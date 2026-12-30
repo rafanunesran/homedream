@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Cam, Floor, Item, Opening, Project, Pt, Sun } from '../model/types';
 import { SUN } from '../model/types';
-import { inFace, inside, roomFaces, snapItemToWall } from '../model/geometry';
-import { roofAt, roofTop, skyHoles } from '../model/roof';
+import { inFace, roomFaces, snapItemToWall } from '../model/geometry';
+import { levelOf, onFace, piecesOf, roofAt, roofLevels, skyHoles, type RoofLevel } from '../model/roof';
+import type { RoofPoint } from '../store';
 import { roofArea } from '../model/roofArea';
 import { itemDef } from '../model/catalog';
 import { corners } from '../model/arrange';
@@ -23,10 +24,10 @@ import { gaps, inSight, OUT } from '../model/sight';
 const LOW = 110;
 const GROUND = { grama: '#a9bd94', areia: '#dccba4', cimento: '#bfc1bf', branco: '#f1f1ee' };
 
-interface Level { floor: Floor; y: number; key: string; sky: string; root: THREE.Group; walls: THREE.Group; ceiling: THREE.Group; roof: THREE.Group; outside: THREE.Group; tubes: string; cover: unknown[]; items: Map<string, { g: THREE.Group; i: Item }>; }
+interface Level { floor: Floor; y: number; key: string; sky: string; root: THREE.Group; walls: THREE.Group; ceiling: THREE.Group; roof: THREE.Group; outside: THREE.Group; tubes: string; cover: unknown[]; parts: string; items: Map<string, { g: THREE.Group; i: Item }>; }
 
 export interface SceneEvents { onSelect(id: string | null, room: string | null): void; onMove(id: string, to: { x: number; y: number; rot?: number }): void; onMoveStart(): void; onMoveEnd(): void; onCenter(p: Pt): void; /** Toque numa porta ou janela, ou numa folha de móvel; sem `leaf`, o móvel inteiro. */ onOpening(id: string): void; onLeaf(id: string, leaf?: number): void; onWalk(at: { x: number; y: number; yaw: number }): void;
-  /** Toque na vista do telhado: na peça `id` ou no ponto `at`. */ onRoof(id: string | null, at: Pt | null): void; onRoofMove(id: string, to: Pt): void;
+  /** Toque na vista do telhado: na peça `id` ou no ponto `at`. */ onRoof(id: string | null, at: RoofPoint | null): void; onRoofMove(id: string, to: RoofPoint): void;
   /** Toque no telhado fora da vista dele. */ onRoofHint(id: string | null): void }
 
 /** Mudou só o quanto as portas e janelas estão abertas. */
@@ -68,6 +69,8 @@ export class HouseScene {
   private halo = new THREE.Group();
   private frame = 0;
   private walking = false;
+  /** Telhados da casa, um por nível. */
+  private tops: RoofLevel[] = [];
   private yaw = 0;
   private pitch = 0;
   private target: THREE.Vector3 | null = null;
@@ -201,6 +204,9 @@ export class HouseScene {
     // No subsolo o terreno desce junto, senão ele taparia a vista.
     const under = !!project.floors[top].sub && !look.all;
     let shadows = relit;
+    const roof = project.floors.at(-1)!.roof;
+    this.tops = roofLevels(project.floors);
+    const pieces = piecesOf(this.tops, roof?.extras);
     this.levels = shown.map((floor, n) => {
       const old = this.levels.find((l) => l.floor.id === floor.id), below = shown[n - 1];
       const mode = floor.id === floorId && !this.walking && !look.flat ? look.walls : 'cheias';
@@ -208,11 +214,12 @@ export class HouseScene {
       const holes = slabHoles(floor, below);
       const above = shown[n + 1], open = above ? slabHoles(above, floor) : [];
       const under = n > 0 ? SLAB : floor.sub ? 0 : base;
-      const holesUp = above ? open : skyHoles(floor), over = shown.slice(n + 1), cover = above ? project.floors.at(-1)!.roof : floor.roof, sky = JSON.stringify(holesUp);
+      const over = project.floors.slice(n + 1), cover = above || !over.length ? roof : undefined, mine = (cover && pieces.get(floor.id)) ?? [], holesUp = [...open, ...skyHoles(this.tops.find((k) => k.floor === floor)?.top ?? [], mine)], sky = JSON.stringify(holesUp);
       const key = `${under}|${JSON.stringify(open)}|${cut}|${n}|${mode}|${last}|${JSON.stringify(holes)}`;
       // O telhado de um andar de baixo depende do contorno dos de cima.
-      const shape = [cover && JSON.stringify({ ...cover, extras: last ? cover.extras : 0 }), ...over.flatMap((f) => [f.walls, f.areas])], moved = !old || shape.length !== old.cover.length || shape.some((k, i) => k !== old.cover[i]);
-      const l: Level = old ?? { floor, y, key: '', sky: '', root: new THREE.Group(), walls: new THREE.Group(), ceiling: new THREE.Group(), roof: new THREE.Group(), outside: new THREE.Group(), cover: [], tubes: '', items: new Map() };
+      const shape = [cover && JSON.stringify({ ...cover, extras: 0 }), ...over.flatMap((f) => [f.walls, f.areas])], moved = !old || shape.length !== old.cover.length || shape.some((k, i) => k !== old.cover[i]);
+      const parts = JSON.stringify(mine);
+      const l: Level = old ?? { floor, y, key: '', sky: '', root: new THREE.Group(), walls: new THREE.Group(), ceiling: new THREE.Group(), roof: new THREE.Group(), outside: new THREE.Group(), cover: [], parts: '', tubes: '', items: new Map() };
       if (!old) this.scene.add(l.root);
       const p = l.floor, rooms = roomFaces(floor);
       const rebuilt = !old || (moved && !!above) || l.key !== key || p.walls !== floor.walls || !(p.openings === floor.openings || onlyOpen(p.openings, floor.openings)) || p.rooms !== floor.rooms || p.exteriorColor !== floor.exteriorColor || p.height !== floor.height || (relit && floor.rooms.some((r) => r.soffit));
@@ -229,7 +236,7 @@ export class HouseScene {
         if (o && !p.openings.includes(o)) this.move(g, g.userData.set, g.userData.now, openness(o));
       });
       if (rebuilt || l.sky !== sky) { drop(l.ceiling); l.ceiling = buildCeiling(rooms, floor.height, holesUp, lit); l.root.add(l.ceiling); }
-      if (rebuilt || moved) { drop(l.roof); l.roof = buildRoof(floor, cover, over); l.root.add(l.roof); shadows = true; }
+      if (rebuilt || moved || l.parts !== parts) { drop(l.roof); l.roof = buildRoof(floor, cover, over, mine); l.root.add(l.roof); shadows = true; }
       // Os dutos passam do telhado do último andar, por isso mudam quando outro andar muda.
       const ducts = Object.fromEntries((floor.lines ?? []).filter((k) => k.kind === 'canadense').map((k) => [k.id, tubeHeights(project, floor, k, rooms)])), tubes = JSON.stringify(ducts);
       if (!old || p.areas !== floor.areas || p.lines !== floor.lines || l.tubes !== tubes) { drop(l.outside); l.outside = buildOutside(floor, ducts); l.root.add(l.outside); shadows = true; }
@@ -239,8 +246,8 @@ export class HouseScene {
       // O tubo do poço canadense aparece através do chão; no passeio atrapalharia a vista.
       for (const o of l.outside.children) for (const k of o.children) if (k.userData.buried) k.visible = !this.walking;
       // O telhado aparece na vista dele e no passeio; nos andares, só se a pessoa pedir.
-      const roof = (look.roof || this.walking) && mode === 'cheias' && look.flat !== 'topo';
-      if (l.roof.visible !== roof) { l.roof.visible = roof; shadows = true; }
+      const roofOn = (look.roof || this.walking) && mode === 'cheias' && look.flat !== 'topo';
+      if (l.roof.visible !== roofOn) { l.roof.visible = roofOn; shadows = true; }
       const alive = new Set(floor.items.map((i) => i.id));
       for (const [id, k] of l.items) if (!alive.has(id)) { drop(k.g); l.items.delete(id); shadows = true; }
       for (const i of floor.items) {
@@ -256,7 +263,7 @@ export class HouseScene {
         l.items.set(i.id, { g, i });
       }
       l.root.position.y = y * M;
-      Object.assign(l, { floor, y, key, sky, tubes, cover: shape });
+      Object.assign(l, { floor, y, key, sky, tubes, cover: shape, parts });
       y += floor.height + SLAB;
       return l;
     });
@@ -424,8 +431,8 @@ export class HouseScene {
   private mark() {
     drop(this.halo); this.halo = new THREE.Group(); this.scene.add(this.halo);
     this.dirty = true;
-    const f = this.level?.floor, e = this.look.roofing && !this.walking && f?.roof?.extras?.find((k) => k.id === this.selected), at = e && roofAt(roofTop(f), e.x, e.y);
-    if (e && at) { this.halo.add(roofHalo(e, at, '#c8481a')); this.halo.position.y = (this.level.y + f.height) * M; }
+    const e = this.look.roofing && !this.walking && this.level?.floor.roof?.extras?.find((k) => k.id === this.selected), on = e && levelOf(this.tops, e), at = on && roofAt(on.top, e.x, e.y);
+    if (e && at) { this.halo.add(roofHalo(e, at, '#c8481a')); this.halo.position.y = this.roofY(on) * M; }
     const k = this.selected && this.level?.items.get(this.selected);
     this.outline.visible = !!k && !this.walking;
     if (k) { k.g.updateWorldMatrix(true, true); this.outline.box.setFromObject(k.g).expandByScalar(0.03); }
@@ -491,27 +498,30 @@ export class HouseScene {
     const p = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -h), new THREE.Vector3());
     return p && { x: p.x / M, y: p.z / M };
   }
-  /** Ponto do telhado sob o dedo, mesmo com uma peça na frente. */
-  private onRoof(e: PointerEvent): Pt | null {
-    this.cast(e, []);
-    const { origin, direction } = this.ray.ray, y0 = (this.level.y + this.level.floor.height) * M, v = () => new THREE.Vector3();
-    let best: { t: number; p: Pt } | null = null;
-    for (const f of roofTop(this.level.floor)) {
-      const [a, b, c] = [f[0], f[1], f.at(-1)!].map((p) => v().set(p[0] * M, p[1] * M + y0, p[2] * M)), n = b.sub(a).cross(c.sub(a)), k = n.dot(direction);
+  /** Altura, em cm, do topo das paredes embaixo de um telhado. */
+  private roofY(l: RoofLevel) { const k = this.levels.find((n) => n.floor.id === l.floor.id); return (k?.y ?? 0) + l.floor.height; }
+  /** Ponto do telhado sob o dedo, mesmo com uma peça na frente. Com dois níveis, vale o que está mais perto dos olhos. */
+  private onRoof(e: PointerEvent): RoofPoint | null {
+    // Uma parede na frente esconde o telhado de trás dela.
+    const wall = this.cast(e, this.levels.map((l) => l.walls))[0]?.distance ?? Infinity;
+    const { origin, direction } = this.ray.ray, v = () => new THREE.Vector3();
+    let best: { t: number; p: RoofPoint } | null = null;
+    for (const l of this.tops) for (const f of l.top) {
+      const y0 = this.roofY(l) * M, whole = f.base ?? f, [a, b, c] = [whole[0], whole[1], whole.at(-1)!].map((p) => v().set(p[0] * M, p[1] * M + y0, p[2] * M)), n = b.sub(a).cross(c.sub(a)), k = n.dot(direction);
       const t = Math.abs(k) < 1e-9 ? -1 : n.dot(a.sub(origin)) / k;
-      if (t <= 0 || (best && t >= best.t)) continue;
-      const p = { x: (origin.x + direction.x * t) / M, y: (origin.z + direction.z * t) / M };
-      if (inside(p, f.map((q) => ({ x: q[0], y: q[2] })))) best = { t, p };
+      if (t <= 0 || t > wall + 0.3 || (best && t >= best.t)) continue;
+      const p = { x: (origin.x + direction.x * t) / M, y: (origin.z + direction.z * t) / M, floor: l.floor.id };
+      if (onFace(p, f)) best = { t, p };
     }
     return best && best.p;
   }
   /** Peça do telhado sob o dedo. No toque vale também a que estiver bem perto, porque muitas são pequenas. */
   private pieceAt(e: PointerEvent): string | null {
-    for (let o: THREE.Object3D | null = this.cast(e, [this.level.root])[0]?.object ?? null; o; o = o.parent) if (o.userData.extra) return o.userData.extra as string;
+    for (let o: THREE.Object3D | null = this.cast(e, this.look.roofing ? this.levels.map((l) => l.root) : [this.level.root])[0]?.object ?? null; o; o = o.parent) if (o.userData.extra) return o.userData.extra as string;
     if (e.pointerType === 'mouse' || !this.look.roofing) return null;
     const r = this.canvas.getBoundingClientRect(), cam = this.eye(this.camera.aspect);
     let best: string | null = null, near = 24;
-    for (const k of this.level.roof.children) if (k.userData.extra) {
+    for (const k of this.levels.flatMap((l) => l.roof.children)) if (k.userData.extra) {
       const p = k.getWorldPosition(new THREE.Vector3()).project(cam), d = Math.hypot(((p.x + 1) / 2) * r.width + r.left - e.clientX, ((1 - p.y) / 2) * r.height + r.top - e.clientY);
       if (d < near) { near = d; best = k.userData.extra as string; }
     }
@@ -590,7 +600,7 @@ export class HouseScene {
       this.draw();
     } else if (d.piece) {
       const p = this.onRoof(e);
-      if (p) this.ev.onRoofMove(d.piece, { x: Math.round((p.x + d.off.x) / 5) * 5, y: Math.round((p.y + d.off.y) / 5) * 5 });
+      if (p) this.ev.onRoofMove(d.piece, { x: Math.round((p.x + d.off.x) / 5) * 5, y: Math.round((p.y + d.off.y) / 5) * 5, floor: p.floor });
     } else if (d.drag) {
       const p = this.onFloor(e, (this.level.y + d.drag.elev) * M);
       if (!p) return;

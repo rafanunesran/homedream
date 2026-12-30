@@ -830,15 +830,15 @@ function shafts(floor: Floor, extras: { e: RoofExtra; at: Spot }[], q: Quads) {
   }
 }
 
-/** Telhado de um andar. Num andar de baixo, `roof` vem do último e `over` traz os andares de cima. */
-export function buildRoof(floor: Floor, roof = floor.roof, over: Floor[] = []) {
+/** Telhado de um andar. Num andar de baixo, `roof` vem do último e `over` traz os andares de cima. `pieces` são as peças deste nível. */
+export function buildRoof(floor: Floor, roof = floor.roof, over: Floor[] = [], pieces = roof?.extras ?? []) {
   const g = new THREE.Group();
   if (!roof) return g;
   const { top, gable } = roofFaces(floor, roof, over), q = new Quads();
   const slab = mat(roof.color, roof.kind === 'plana' ? 'liso' : 't:telha'), soffit = mat('#e9e2d4');
   // As mesmas faces de `top`: o recorte das claraboias compara uma por uma.
   const surface = roof.kind === 'plana' ? top.filter((f) => f.every((p) => p[1] === 14)) : top;
-  const extras = (over.length ? [] : roof.extras ?? []).flatMap((e) => { const at = roofAt(surface, e.x, e.y); return at && fitsKind(roof, e.kind) ? [{ e, at }] : []; });
+  const extras = pieces.flatMap((e) => { const at = roofAt(surface, e.x, e.y); return at && fitsKind(roof, e.kind) ? [{ e, at }] : []; });
   for (const f of top) {
     // A telha corre da cumeeira para o beiral: u ao longo do beiral, v pela inclinação.
     const whole = f.base ?? f, [a, b] = whole, L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, u = [(b[0] - a[0]) / L, (b[2] - a[2]) / L];

@@ -4,9 +4,9 @@ import type { Area, AreaKind, Dim, Floor, Item, Label, Line, LineKind, Note, Ope
 import { PREFS, ROOF, uid } from './model/types';
 import { addWall, lerp, project as onto, roomFaces, syncRooms, unit } from './model/geometry';
 import { itemDef } from './model/catalog';
-import { turn } from './model/arrange';
+import { transformFloor, transformPieces, turn } from './model/arrange';
 import { fitHeight } from './model/beams';
-import { besideOnRoof, placeOnRoof, ROOF_EXTRAS, roofTop, settleRoof } from './model/roof';
+import { besideOnRoof, levelOf, piecesOf, placeOnRoof, ROOF_EXTRAS, roofLevels, settleRoof } from './model/roof';
 import { setUnits } from './ui/format';
 import { chosenWalls, editCopy, itemsInRoom, removeRoom, takeChosen } from './model/edit';
 import { facing, linkAligned, type LinkMode, linkWalls, syncLinks, unlink } from './model/links';
@@ -467,6 +467,9 @@ export function pasteLook() {
 
 /* ---------- Telhado ---------- */
 
+/** Ponto tocado no telhado do andar `floor`. */
+export type RoofPoint = Pt & { floor?: string };
+
 /** Abre a vista do telhado. Com `kind`, o próximo toque coloca essa peça. */
 export function openRoof(kind: RoofExtraKind | null = null, id?: string) {
   const s = get();
@@ -488,7 +491,7 @@ export function editRoof(v: Partial<Roof> | null) {
     const f = p.floors.at(-1)!;
     if (!v) { delete f.roof; return; }
     f.roof = { ...ROOF, ...f.roof, ...v };
-    settleRoof(f);
+    settleRoof(p.floors);
   });
 }
 /** Põe ou tira o telhado de cima de um cômodo. */
@@ -497,15 +500,17 @@ export function roofRoom(floorId: string, roomId: string, on: boolean) {
     const r = p.floors.find((f) => f.id === floorId)?.rooms.find((k) => k.id === roomId);
     if (!r) return;
     r.roof = on;
-    settleRoof(p.floors.at(-1)!);
+    settleRoof(p.floors);
   });
 }
-/** Coloca a peça no lugar livre mais perto do ponto. Diz se coube. */
-export function addRoofExtra(kind: RoofExtraKind, at: Pt): boolean {
+/** Coloca a peça no lugar livre mais perto do ponto. `at.floor` diz em qual telhado. Diz se coube. */
+export function addRoofExtra(kind: RoofExtraKind, at: RoofPoint): boolean {
   const { project } = get(), f = project!.floors.at(-1)!, { w, d, h } = ROOF_EXTRAS[kind], north = project!.sun?.north ?? 0;
   // Na laje, as placas já entram viradas para o norte, onde bate mais sol no Brasil.
   const rot = f.roof?.kind === 'plana' && (kind === 'solar' || kind === 'aquecedor') ? (Math.round((north + 180) / 90) * 90) % 360 : 0;
-  const e: RoofExtra = { id: uid(), kind, x: Math.round(at.x), y: Math.round(at.y), w, d, h, ...(rot ? { rot } : {}) }, spot = placeOnRoof(roofTop(f), e);
+  const levels = roofLevels(project!.floors), level = levels.find((l) => l.floor.id === at.floor) ?? levelOf(levels, at) ?? levels[0];
+  if (!level) return false;
+  const e: RoofExtra = { id: uid(), kind, x: Math.round(at.x), y: Math.round(at.y), w, d, h, ...(rot ? { rot } : {}), floor: level.floor.id }, spot = placeOnRoof(level.top, e);
   if (!spot) return false;
   editProject((p) => { const r = p.floors.at(-1)!.roof!; (r.extras ??= []).push({ ...e, ...spot }); });
   placed({ type: 'roof', id: e.id });
@@ -514,24 +519,33 @@ export function addRoofExtra(kind: RoofExtraKind, at: Pt): boolean {
 }
 /** Muda uma peça e a mantém dentro da água. Se a mudança não couber em lugar nenhum, nada muda. */
 export function editRoofExtra(id: string, fn: (e: RoofExtra) => void): boolean {
-  const f = get().project!.floors.at(-1)!, old = f.roof?.extras?.find((k) => k.id === id);
+  const { floors } = get().project!, old = floors.at(-1)!.roof?.extras?.find((k) => k.id === id);
   if (!old) return false;
-  const e = { ...old };
+  const levels = roofLevels(floors), e = { ...old, floor: levelOf(levels, old)?.floor.id };
   fn(e);
-  const spot = placeOnRoof(roofTop(f), e);
+  const level = levels.find((l) => l.floor.id === e.floor) ?? levels[0], spot = level && placeOnRoof(level.top, e);
   if (!spot) return false;
   editProject((p) => { Object.assign(p.floors.at(-1)!.roof!.extras!.find((k) => k.id === id)!, e, spot); });
   return true;
 }
 function duplicateRoof(id: string) {
-  const f = get().project!.floors.at(-1)!, all = f.roof?.extras ?? [], e = all.find((k) => k.id === id);
-  if (!e) return;
-  const top = roofTop(f), n = { ...e, id: uid(), ...(besideOnRoof(top, e, all) ?? placeOnRoof(top, { ...e, x: e.x + 40, y: e.y + 40 }) ?? {}) };
+  const { floors } = get().project!, levels = roofLevels(floors), extras = floors.at(-1)!.roof?.extras ?? [], e = extras.find((k) => k.id === id), level = e && levelOf(levels, e);
+  if (!e || !level) return;
+  const { top } = level, all = extras.filter((k) => levelOf(levels, k) === level), n = { ...e, floor: level.floor.id, id: uid(), ...(besideOnRoof(top, e, all) ?? placeOnRoof(top, { ...e, x: e.x + 40, y: e.y + 40 }) ?? {}) };
   editProject((p) => { p.floors.at(-1)!.roof!.extras!.push(n); });
   set((s) => ({ selection: { type: 'roof', id: n.id }, shopping: s.shopping && n.id }));
 }
 
 /* ---------- Andares ---------- */
+
+/** Gira ou espelha o andar aberto em volta de `c`. As peças do telhado dele vão junto; as dos outros níveis ficam. */
+export function turnFloor(how: 'girar' | 'espelhar', c: Pt) {
+  const { floors } = get().project!, { id } = currentFloor(get());
+  const mine = new Set(piecesOf(roofLevels(floors), floors.at(-1)!.roof?.extras).get(id)?.map((e) => e.id));
+  beginGesture();
+  if (editFloor((f) => { transformFloor(f, how, c); syncRooms(f); }) && mine.size) editProject((p) => { transformPieces(p.floors.at(-1)!.roof!.extras!.filter((e) => mine.has(e.id)), how, c); });
+  endGesture();
+}
 
 const goTo = (id: string) => set({ floorId: id, selection: null });
 export function addBasement() {

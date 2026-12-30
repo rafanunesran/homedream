@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp, Copy, Grid2x2Check, Palette, RotateCw, Trash2, X } from 'lucide-react';
 import { ROOF_COLORS } from '../model/catalog';
-import { facing, fitsKind, overlapsRoof, PANEL, panelGrid, ROOF_EXTRAS, ROOF_KINDS, ROOF_SETS, roofAt, roofTop } from '../model/roof';
+import { facing, fitsKind, levelOf, overlapsRoof, PANEL, panelGrid, ROOF_EXTRAS, ROOF_KINDS, ROOF_SETS, roofAt, roofLevels } from '../model/roof';
 import { roofArea } from '../model/roofArea';
 import { wallShape } from '../model/geometry';
 import { floorBounds } from '../editor/Plan2D';
@@ -72,7 +72,8 @@ export function RoofCheck({ floorId, room }: { floorId: string; room: Room }) {
 export function RoofPanel() {
   const floor = useEditor((s) => s.project!.floors.at(-1)!), kind = useEditor((s) => s.roofKind);
   const tab = useEditor((s) => s.roofTab), roof = floor.roof;
-  const empty = !!roof && !floor.rooms.length;
+  const floors = useEditor((s) => s.project!.floors), levels = useMemo(() => roofLevels(floors), [floors]);
+  const empty = !!roof && floors.every((f) => !f.rooms.length);
   const row = useRef<HTMLDivElement>(null);
   // Traz para a vista a peça que já veio escolhida do catálogo.
   useEffect(() => { row.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [kind]);
@@ -81,7 +82,7 @@ export function RoofPanel() {
   const open = (k: 'tipo' | 'onde') => { useEditor.setState({ roofKind: null, roofTab: tab === k ? 'pecas' : k }); };
   if (!roof || empty) return <section className="panel roofpanel" aria-label="Telhado">
     <Bar title={empty ? 'Telhado' : 'A casa está sem telhado'}><button className="btn icon" aria-label="Sair do telhado" onClick={closeRoof}><X size={18} /></button></Bar>
-    {empty ? <p className="quiet how">Os itens ficam no telhado do último andar, e “{floor.name}” ainda não tem um cômodo fechado. Desenhe um e volte aqui.</p>
+    {empty ? <p className="quiet how">A casa ainda não tem um cômodo fechado. Desenhe um e volte aqui.</p>
       : <><p className="quiet how">Escolha um tipo para ver o telhado e colocar itens nele.</p>
         <div className="roofkinds">{(['duas', 'quatro', 'uma', 'plana', 'mansarda'] as const).map((k) => <button key={k} className="btn" onClick={() => editRoof({ kind: k, ...(k === 'plana' ? { color: '#cfc3ae' } : {}) })}>{KINDS[k]}</button>)}</div></>}
   </section>;
@@ -91,11 +92,12 @@ export function RoofPanel() {
       <button className="btn" aria-label="Tipo e cor" aria-pressed={tab === 'tipo'} onClick={() => open('tipo')}><Palette size={17} />Tipo</button>
     </Bar>
     {tab === 'tipo' ? <div className="fields"><RoofFields /></div> : tab === 'onde' ? <Where /> : <>
+      {levels.length > 1 && <p className="quiet how">Dá para tocar em qualquer nível: {levels.map((l) => l.floor.name).join(' ou ')}.</p>}
       <div className="chips" role="group" aria-label="Filtrar">{ROOF_SETS.filter((g) => ROOF_KINDS.some((k) => ROOF_EXTRAS[k].set === g && fitsKind(roof, k))).map((g) => <button key={g} aria-pressed={set === g} onClick={() => { setSet(set === g ? '' : g); row.current!.scrollLeft = 0; }}>{g}</button>)}</div>
       <div className="rooftiles" ref={row}>
         {ROOF_KINDS.filter((k) => fitsKind(roof, k) && (!set || ROOF_EXTRAS[k].set === set)).map((k) => <button key={k} aria-pressed={kind === k} onClick={() => useEditor.setState({ roofKind: kind === k ? null : k, selection: null })}><RoofThumb kind={k} />{ROOF_EXTRAS[k].name}</button>)}
       </div>
-      {list.length > 0 && <div className="chips" role="group" aria-label="Já no telhado"><span className="quiet">Já no telhado:</span>{list.map((e, n) => <button key={e.id} disabled={!fitsKind(roof, e.kind)} onClick={() => select({ type: 'roof', id: e.id })}>{n + 1}. {ROOF_EXTRAS[e.kind].name}</button>)}</div>}
+      {list.length > 0 && <div className="chips" role="group" aria-label="Já no telhado"><span className="quiet">Já no telhado:</span>{list.map((e, n) => <button key={e.id} disabled={!fitsKind(roof, e.kind)} onClick={() => select({ type: 'roof', id: e.id })}>{n + 1}. {ROOF_EXTRAS[e.kind].name}{levels.length > 1 && ` (${levelOf(levels, e)?.floor.name ?? 'fora do telhado'})`}</button>)}</div>}
     </>}
   </section>;
 }
@@ -104,10 +106,11 @@ const SIZES = { w: 'Largura', d: 'Comprimento', h: 'Altura' };
 
 /** Ajustes da peça escolhida no telhado. */
 export function RoofInspector({ id }: { id: string }) {
-  const project = useEditor((s) => s.project!), floor = project.floors.at(-1)!, list = floor.roof?.extras ?? [], e = list.find((k) => k.id === id);
+  const project = useEditor((s) => s.project!), all = project.floors.at(-1)!.roof?.extras ?? [], e = all.find((k) => k.id === id);
   const [open, setOpen] = useState(false);
-  const top = useMemo(() => roofTop(floor), [floor.walls, floor.roof]);
+  const levels = useMemo(() => roofLevels(project.floors), [project.floors]);
   if (!e) return null;
+  const level = levelOf(levels, e), top = level?.top ?? [], list = all.filter((k) => levelOf(levels, k) === level);
   const def = ROOF_EXTRAS[e.kind], at = roofAt(top, e.x, e.y), sun = e.kind === 'solar' || e.kind === 'aquecedor', { cols, rows } = panelGrid(e);
   // Peça redonda tem uma medida só para os dois lados.
   const round = !def.size.includes('d') && e.w === e.d;
@@ -122,7 +125,7 @@ export function RoofInspector({ id }: { id: string }) {
       <button className="btn icon" aria-label="Excluir" onClick={removeSelected}><Trash2 size={18} /></button>
       <button className="btn icon" aria-label="Fechar ajustes" onClick={closeSelected}><X size={18} /></button>
     </div>
-    <p className="quiet how">{full ? 'Está em cima de outra peça. Arraste para um lugar livre.' : sun ? `Virado para o ${side}. No Brasil, o lado norte recebe mais sol.` : 'Arraste a peça para mudar de lugar.'}</p>
+    <p className="quiet how">{full ? 'Está em cima de outra peça. Arraste para um lugar livre.' : sun ? `Virado para o ${side}. No Brasil, o lado norte recebe mais sol.` : levels.length > 1 ? 'Arraste a peça para mudar de lugar ou de nível.' : 'Arraste a peça para mudar de lugar.'}{levels.length > 1 && level ? ` Nível: ${level.floor.name}.` : ''}</p>
     <div className="fields">
       {e.kind === 'solar' && <>
         <NumField label="Placas por fileira" unit="un" min={1} max={12} value={cols} onChange={(n) => set({ w: n * PANEL.w })} />

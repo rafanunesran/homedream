@@ -43,7 +43,7 @@ export default function View3D() {
         onRoof: (id, at) => {
           const kind = useEditor.getState().roofKind;
           if (!kind) { select(id ? { type: 'roof', id } : null); return; }
-          if (!at) flash('Toque em cima do telhado.');
+          if (!at) flash('Toque em cima do telhado. Para cobrir outra parte da casa, use Onde.');
           else if (!fitsKind(useEditor.getState().project!.floors.at(-1)!.roof!, kind)) flash(wrongRoof(kind));
           else if (!addRoofExtra(kind, at)) flash(`Não há espaço para ${ROOF_EXTRAS[kind].the} em nenhum lado deste telhado.`);
         },
