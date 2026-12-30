@@ -11,20 +11,20 @@ const NOIR = '#1b1c1e', PINK = '#d99a94';
 type Hue = (c: string) => string;
 /** Passa um ponto do bicho (z para cima) para o pincel (y para cima). */
 const up = (p: V): V => [p[0], p[2], p[1]];
-const shade = (c: string, k: number) => { const [r, g, b] = ink(c), f = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v * k) ** (1 / 2.2))).toString(16).padStart(2, '0'); return `#${f(r)}${f(g)}${f(b)}`; };
+export const shade = (c: string, k: number) => { const [r, g, b] = ink(c), f = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v * k) ** (1 / 2.2))).toString(16).padStart(2, '0'); return `#${f(r)}${f(g)}${f(b)}`; };
 const blend = (a: string, b: string, t: number) => { const p = ink(a), q = ink(b), f = (v: number) => Math.round(255 * v ** (1 / 2.2)).toString(16).padStart(2, '0'); return `#${[0, 1, 2].map((e) => f(lerp(p[e], q[e], t))).join('')}`; };
 const slope = (l: Prim[], p: V, e: number): V => norm([field(l, p[0] + e, p[1], p[2]) - field(l, p[0] - e, p[1], p[2]), field(l, p[0], p[1] + e, p[2]) - field(l, p[0], p[1] - e, p[2]), field(l, p[0], p[1], p[2] + e) - field(l, p[0], p[1], p[2] - e)]);
 /** Leva o ponto até a pele, com `deep` para dentro. */
-const settle = (l: Prim[], p: V, deep: number, e: number): [V, V] => { let q = p, n: V = [0, 1, 0]; for (let k = 0; k < 6; k++) { n = slope(l, q, e); q = add(q, n, -(field(l, ...q) + deep)); } return [q, n]; };
+export const settle = (l: Prim[], p: V, deep: number, e: number): [V, V] => { let q = p, n: V = [0, 1, 0]; for (let k = 0; k < 6; k++) { n = slope(l, q, e); q = add(q, n, -(field(l, ...q) + deep)); } return [q, n]; };
 
 /** Olho com íris, pupila e brilho, virado para `d`. */
-function eye(b: Brush, p: V, d: V, r: number, iris: string, slit = false, white = '#e9e4da') {
+export function eye(b: Brush, p: V, d: V, r: number, iris: string, slit = false, white = '#e9e4da') {
   const n = norm(up(d)), a = norm(cross([0, 1, 0], n)), t = cross(n, a), at = up(p), dark = iris === NOIR || ink(iris).slice(0, 3).every((v) => v < 0.03), o = dark ? '#3b2415' : iris;
   b.grid(16, 9, (u, v) => { const g = u * Math.PI * 2, h = v * Math.PI * 0.62, s = Math.sin(h) * r, c = Math.cos(h) * r; return add(add(add(at, a, Math.cos(g) * s), t, Math.sin(g) * s), n, c); }, (u, v) => { const g = u * Math.PI * 2, q = v * (slit ? 1 + 1.4 * Math.abs(Math.cos(g)) : 1); return q < (slit ? 0.4 : dark ? 0.42 : 0.26) ? '#08080a' : v < 0.62 ? (v > 0.54 ? shade(o, 0.35) : o) : dark || slit ? shade(o, 0.4) : white; }, 0.06);
   b.ball(add(add(add(at, n, r * 0.92), a, r * 0.28), [0, 1, 0], r * 0.36), r * 0.3, r * 0.3, r * 0.3, '#ffffff', 6, 0.1);
 }
 /** Pálpebra e sombra em volta do olho. */
-const lid = (p: V, r: number, c: string, k = 1.5): Paint => ({ c, at: (q) => step(r * k, r * (k - 0.35), Math.hypot(q[0] - p[0], q[1] - p[1], (q[2] - p[2]) * 1.15)) * 0.85 });
+export const lid = (p: V, r: number, c: string, k = 1.5): Paint => ({ c, at: (q) => step(r * k, r * (k - 0.35), Math.hypot(q[0] - p[0], q[1] - p[1], (q[2] - p[2]) * 1.15)) * 0.85 });
 /** Orelha em concha: duas folhas, a de trás com a cor do pelo e a da frente rosada. */
 function ear(b: Brush, base: V, dir: V, face: V, w: number, len: number, round: number, out: string, inn: string, n = 8) {
   const d = norm(up(dir)), s = norm(cross(d, up(face))), f = cross(s, d), at = up(base);
@@ -196,6 +196,7 @@ function other(type: string, parts: Part[], hue: Hue, b: Brush, q: number, size:
   const dull = (c: string) => hue(c);
   for (const p of swim) {
     const c = dull(p.c), m = Math.min(p.w, p.d, p.h), z: V = [p.x, p.y, p.z + p.h / 2];
+    if (plush && p.c === '#26292c') { if (p.x) eyes.push(p); else late.push(() => solid(b, p, c, 0.3)); continue; }
     if (p.as === 'fora') rest.push(p);
     else if (p.as === 'olho') eyes.push(p);
     else if (p.as === 'nada') continue;
@@ -247,4 +248,5 @@ export function animal(type: string, parts: Part[], size: number, hue: Hue, q: n
   if (body) { four(type, body, hue, b, q, size); return { b, rest: [] }; }
   return { b, rest: other(type, parts, hue, b, q, size) };
 }
+export { step };
 export type { Tone };

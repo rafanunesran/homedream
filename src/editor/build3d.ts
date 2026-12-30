@@ -19,7 +19,7 @@ import { partColor } from './ItemSymbol';
 import { SIMPLE } from './batch';
 import { pack, packMesh } from './pack';
 import { detail, type Piece } from './forms';
-import { dress, EDGE, finishOf, glass, glossOf, reliefOf, trim, TRIM_BANDS, wallRelief, type Finish } from './surface';
+import { dress, EDGE, finishOf, glass, glossOf, isCloth, reliefOf, softDepth, trim, TRIM_BANDS, wallRelief, type Finish } from './surface';
 
 export const M = 0.01;
 export { SLAB };
@@ -127,6 +127,12 @@ function edged(g: THREE.BufferGeometry, axis: 1 | 2) {
 const lying = (g: THREE.BufferGeometry, axis: 3 | 4) => { const k = axis === 3 ? g.clone().rotateZ(Math.PI / 2) : g.clone().rotateX(Math.PI / 2), uv = k.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + EDGE * (axis - 2)); return k; };
 const BOX = edged(new THREE.BoxGeometry(1, 1, 1), 1);
 const CYL = edged(new THREE.CylinderGeometry(0.5, 0.5, 1, 32), 2);
+/** Almofada: caixa com quadros a mais, que o shader arredonda. */
+const SOFT = (() => {
+  const cuts = [-1, -0.75, -0.5, 0, 0.5, 0.75, 1], b = new THREE.BoxGeometry(1, 1, 1, 6, 6, 6), p = b.attributes.position, uv = b.attributes.uv, at = (v: number) => cuts[Math.round((v + 0.5) * 6)] / 2;
+  for (let i = 0; i < p.count; i++) { p.setXYZ(i, at(p.getX(i)), at(p.getY(i)), at(p.getZ(i))); uv.setX(i, uv.getX(i) + EDGE * 5); }
+  return b;
+})();
 const BALL = new THREE.SphereGeometry(0.5, 24, 16);
 const CONE = new THREE.ConeGeometry(0.5, 1, 28);
 /** Cunha que sobe da frente (+z) para o fundo. */
@@ -143,6 +149,7 @@ const GEO: Record<Part['s'], THREE.BufferGeometry> = {
 {
   const low: [THREE.BufferGeometry, THREE.BufferGeometry][] = [[CYL, new THREE.CylinderGeometry(0.5, 0.5, 1, 9)], [BALL, new THREE.SphereGeometry(0.5, 9, 6)], [CONE, new THREE.ConeGeometry(0.5, 1, 9)], [GEO.cupula, new THREE.CylinderGeometry(0.34, 0.5, 1, 9)], [GEO.taca, new THREE.CylinderGeometry(0.5, 0.33, 1, 9)]];
   low.push([GEO.tuboX, low[0][1].clone().rotateZ(Math.PI / 2)], [GEO.tuboY, low[0][1].clone().rotateX(Math.PI / 2)]);
+  low.push([SOFT, BOX]);
   for (const [a, b] of low) SIMPLE.set(a, b);
   for (const g of new Set([...Object.values(GEO), ...SIMPLE.values()])) half(g);
 }
@@ -167,6 +174,7 @@ function part(g: THREE.Group, geo: THREE.BufferGeometry, m: THREE.Material, x: n
   const [ux, uy, uz] = (geo.userData.unit as number[] | undefined) ?? [1, 1, 1];
   k.scale.set((w * M) / ux, (h * M) / uy, (d * M) / uz);
   k.castShadow = k.receiveShadow = !(m as THREE.MeshStandardMaterial).transparent;
+  if (geo === SOFT) k.customDepthMaterial = softDepth;
   g.add(k);
   return k;
 }
@@ -225,7 +233,9 @@ export function buildItem(i: Item, lit: boolean, from?: number[]) {
   const parts = partsOf(i), lamp = parts.some((p) => BRIGHT.has(p.c));
   const put = (to: THREE.Group, p: Piece, at: readonly [number, number, number] = [0, 0, 0]) => {
     const shade = glow && (lamp ? BRIGHT.has(p.c) : p.c === 'c'), c = shade && i.glow?.color ? i.glow.color : partColor(i, p.c);
-    const k = part(to, p.geo ?? GEO[p.s], mat(c, shade ? 'luz' : p.finish ? p.finish : (p.c === GLASS && (p.h > 40 || /vidro/i.test(i.type))) || (c === GLASS && i.type === 'terrario') ? 'vidro' : finishOf(c, i.type, p.c === 'c')), p.x - at[0], p.z - at[2], p.y - at[1], p.w, p.h, p.d);
+    const kind = shade ? 'luz' : p.finish ? p.finish : (p.c === GLASS && (p.h > 40 || /vidro/i.test(i.type))) || (c === GLASS && i.type === 'terrario') ? 'vidro' : finishOf(c, i.type, p.c === 'c');
+    const soft = p.s === 'caixa' && !p.geo && isCloth(kind as Finish) && kind !== 'pelo' && kind !== 'cortina' && Math.min(p.w, p.d, p.h) >= 4;
+    const k = part(to, soft ? SOFT : p.geo ?? GEO[p.s], mat(c, kind), p.x - at[0], p.z - at[2], p.y - at[1], p.w, p.h, p.d);
     // Primeiro inclina, depois gira no piso.
     k.rotation.set(((p.tilt ?? 0) * Math.PI) / 180, (-(p.r ?? 0) * Math.PI) / 180, 0, 'YXZ');
     if (shade) k.castShadow = false;

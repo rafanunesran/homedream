@@ -56,7 +56,7 @@ export class Batch {
       if (!lot || lot.hi.instanceMatrix.count < l.length) {
         if (lot) this.toss(lot);
         const cap = Math.ceil(l.length * 1.4), mat = tag ? lotMaterial(tag) : (first.material as THREE.Material), low = SIMPLE.get(first.geometry);
-        const make = (g: THREE.BufferGeometry) => { const n = new THREE.InstancedMesh(g, mat, cap); if (tag) n.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); n.receiveShadow = first.receiveShadow; n.frustumCulled = false; n.count = 0; this.group.add(n); return n; };
+        const make = (g: THREE.BufferGeometry) => { const n = new THREE.InstancedMesh(g, mat, cap); if (tag) n.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); n.receiveShadow = first.receiveShadow; if (first.customDepthMaterial) n.customDepthMaterial = first.customDepthMaterial; n.frustumCulled = false; n.count = 0; this.group.add(n); return n; };
         const hi = make(first.geometry), lo = low ? make(low) : null;
         lot = { hi, lo, n: 0, m: new Float32Array(cap * 16), c: new Float32Array(cap * 3), ball: new Float32Array(cap * 4), unit: [], far: (first.geometry.userData.far as number) ?? 22, now: new Uint8Array(cap), shown: 0 };
         // A sombra é de tudo, mesmo do que a câmera não vê: as peças escondidas ficam no fim da lista.

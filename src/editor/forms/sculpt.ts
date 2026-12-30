@@ -43,7 +43,7 @@ export interface Skin { pos: V[]; nor: V[]; col: [number, number, number][]; tri
  * Pele das peças. `cell` é o tamanho do quadro; dentro de `fine` (caixa do rosto) ele cai para `tiny`.
  * `bump` empurra a pele, para pelo enrolado ou escamas.
  */
-export function skin(l: Prim[], paints: Paint[], cell: number, fine?: [V, V], bump?: (p: V, n: V) => number, tiny = cell / 2): Skin {
+export function skin(l: Prim[], paints: Paint[], cell: number, fine?: [V, V], bump?: (p: V, n: V) => number, tiny = cell / 2, blur = 0.45): Skin {
   // Nada mais fino que o quadro: ponta de rabo e orelha sumiriam em pedaços.
   l = l.map((p) => { const [x, y, z] = p.sq ?? [1, 1, 1], m = cell * 0.62, r = Math.max(p.ra, p.rb), g = (v: number) => Math.max(v, Math.min(1.4, m / r)); return p.ra < m || p.rb < m || r * Math.min(x, y, z) < m ? { ...p, ra: Math.max(p.ra, m), rb: Math.max(p.rb, m), sq: p.sq && [g(x), g(y), g(z)] } : p; });
   const lo: V = [1e9, 1e9, 1e9], hi: V = [-1e9, -1e9, -1e9], boxes = l.map(reach);
@@ -87,7 +87,7 @@ export function skin(l: Prim[], paints: Paint[], cell: number, fine?: [V, V], bu
     const m = norm([field(near, p[0] + e, p[1], p[2]) - field(near, p[0] - e, p[1], p[2]), field(near, p[0], p[1] + e, p[2]) - field(near, p[0], p[1] - e, p[2]), field(near, p[0], p[1], p[2] + e) - field(near, p[0], p[1], p[2] - e)]);
     // Encosta o ponto na pele de verdade.
     const off = field(near, ...p); if (Math.abs(off) < cell) for (let q = 0; q < 3; q++) p[q] -= m[q] * off;
-    let r = 0, g = 0, b = 0, w = 0; near.forEach((q, i) => { const f = Math.exp(-Math.max(-2, far(q, ...p)) / (cell * 0.45)); r += nearC[i][0] * f; g += nearC[i][1] * f; b += nearC[i][2] * f; w += f; });
+    let r = 0, g = 0, b = 0, w = 0; near.forEach((q, i) => { const f = Math.exp(-Math.max(-2, far(q, ...p)) / (cell * blur)); r += nearC[i][0] * f; g += nearC[i][1] * f; b += nearC[i][2] * f; w += f; });
     const c: [number, number, number] = [r / w, g / w, b / w];
     paints.forEach((q, i) => { const f = q.at(p, m); if (f > 0) for (let h = 0; h < 3; h++) c[h] = lerp(c[h], sp[i][h], Math.min(1, f)); });
     nor.push(m); col.push(c);

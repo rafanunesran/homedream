@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { FloorMaterial, WallMaterial } from '../model/types';
 import { cloth, CLOTH_LOOK, clothOf, FABRICS, layerOf, type Fabric } from './fabric';
 
-const isCloth = (f: Finish): f is Fabric => (FABRICS as readonly string[]).includes(f);
+export const isCloth = (f: Finish): f is Fabric => (FABRICS as readonly string[]).includes(f);
 export type Finish = 'pintura' | 'madeira' | Fabric | 'metal' | 'folha' | 'louca' | 'chao' | 'mapa' | 'agua' | 'tela' | 'pelagem' | 'escama' | 'pele';
 /** `code` é o ramo no shader; `rough` e `metal` valem para o material inteiro. */
 const FINISH: Record<Exclude<Finish, Fabric>, { code: number; rough: number; metal: number }> = {
@@ -62,7 +62,15 @@ const VERT_EDGE = `
   hdS = vec3(length(hdM[0].xyz), length(hdM[1].xyz), length(hdM[2].xyz));
   if (uv.x > 500.) {
     int hdA = int(floor(uv.x / 512. + .1)); float hdB = min(hdEdge, .24 * min(hdS.x, min(hdS.y, hdS.z)));
-    if (hdA == 1) transformed -= sign(transformed) * (1. - abs(normal)) * hdB / hdS;
+    if (hdA == 5) {
+      // Almofada: canto redondo de raio real e barriga leve no meio de cada face.
+      vec3 H = hdS * .5; float mn = min(hdS.x, min(hdS.y, hdS.z)), R = min(.06, .44 * mn); vec3 s = abs(transformed) * 2., g = sign(transformed), q = min(s * 2., 1.), I = H - R, O = abs(normal);
+      vec3 u = mix(q, vec3(0.), O), D = g * max(s - .5, 0.) * 2.; float K = mn < .17 ? .2 : .07, b = K * min(mn, .3) * (1. - u.x * u.x) * (1. - u.y * u.y) * (1. - u.z * u.z);
+      vec3 N = normalize(D); transformed = (g * q * I + N * R + normal * b) / hdS;
+      N = normalize(N + g * u * 2. * K * min(mn, .3) / max(I, vec3(.01)));
+      HDNORMAL
+    }
+    else if (hdA == 1) transformed -= sign(transformed) * (1. - abs(normal)) * hdB / hdS;
     else {
       vec3 ax = hdA == 2 ? vec3(0., 1., 0.) : hdA == 3 ? vec3(1., 0., 0.) : vec3(0., 0., 1.);
       if (abs(dot(normal, ax)) > .97) transformed *= mix(1. - 2. * hdB / hdS, vec3(1.), ax);
@@ -71,7 +79,7 @@ const VERT_EDGE = `
   }`;
 // A posição da peça já na medida real, para o ruído não esticar junto com ela, e com o lado maior em x, que é o do veio.
 const VERT_MAIN = `
-  hdInk = hdC; hdP = transformed * hdS; hdN = normal; hdE = transformed; hdW = (hdM * vec4(transformed, 1.)).xyz;
+  hdInk = hdC; hdP = transformed * hdS; hdN = uv.x > 2500. ? normal * .98 : normal; hdE = transformed; hdW = (hdM * vec4(transformed, 1.)).xyz;
   if (hdKind == 1) { if (hdS.y > hdS.x && hdS.y >= hdS.z) { hdP = hdP.yxz; hdN = hdN.yxz; } else if (hdS.z > hdS.x) { hdP = hdP.zyx; hdN = hdN.zyx; } hdP += hdM[3].zxy * .37; }`;
 const FRAG = `
 varying vec4 hdInk; varying vec3 hdP; varying vec3 hdN; varying vec3 hdW; varying vec3 hdE; varying vec3 hdS;
@@ -170,7 +178,7 @@ export function dress<T extends THREE.MeshStandardMaterial>(m: T, finish: Finish
   m.metalness = m.metalnessMap ? 1 : metal;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, { hdKind: { value: code }, hdEdge: { value: fab ? 0.022 : EDGES[finish as keyof typeof EDGES] ?? 0.005 }, hdGloss: { value: gloss }, hdLayer: { value: layer }, hdWeft: { value: new THREE.Vector4(fab?.tile ?? 1, fab?.soft ?? 0, fab?.seam ?? 0, fab?.sheen ?? 0) } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform int hdKind; ${VERT}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_EDGE}`).replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_MAIN}`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform int hdKind; ${VERT}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_EDGE.replace('HDNORMAL', 'vNormal = normalize(mat3(viewMatrix) * (mat3(hdM[0].xyz / hdS.x, hdM[1].xyz / hdS.y, hdM[2].xyz / hdS.z) * N));')}`).replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_MAIN}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n#define HD`)
       .replace('void main() {', `${FRAG}\nvoid main() {`)
@@ -183,6 +191,10 @@ export function dress<T extends THREE.MeshStandardMaterial>(m: T, finish: Finish
   m.customProgramCacheKey = () => 'hd';
   return m;
 }
+
+/** Sombra da almofada: acompanha o canto redondo, senão a borda ficaria escura. */
+export const softDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+softDepth.onBeforeCompile = (s) => { s.uniforms.hdEdge = { value: 0.022 }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float hdEdge; vec3 hdS;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_EDGE.replace('HDNORMAL', '')}`); };
 
 /* ---------- Vidro ---------- */
 
