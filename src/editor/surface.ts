@@ -34,7 +34,7 @@ export function finishOf(color: string, type = '', own = false): Finish {
   if (l < 0.16 && SCREEN.test(type)) return 'tela';
   if (wood) return 'madeira';
   if (steel && !own) return 'metal';
-  if (h > 72 && h < 165 && s > 0.15 && l < 0.7) return 'folha';
+  if (h > 72 && h < 165 && s > 0.15 && l < 0.7 && !/^(ofi|art|esc[A-Z]|tanquePinceis|cadeiraEsc)/.test(type)) return 'folha';
   if (WET.test(type)) return 'louca';
   return 'pintura';
 }

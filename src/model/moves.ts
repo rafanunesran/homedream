@@ -67,6 +67,17 @@ rule('lavadora secadora torreLavanderia lavadoraRetro lavadoraPreta lavadorasDup
 rule('lavadoraTopo', { fill: 'tambor', kind: 'tampa', pick: (p) => p.c === '#8fa3b5' });
 rule('lavanderiaCompleta gabineteLavanderia', { fill: 'caixas', fillOf: (p) => (p.s === 'tuboY' ? 'tambor' : 'caixas') });
 rule('lavatorio lavatorioDuplo gabineteFlutuante torreBanheiro armarioEspelheira espelhoTriplo gabineteDuploGrande tanqueArmario armarioServico lavaPet rack painelTv homeTheater aquario rackRetro painelRipadoTv estanteBiblioteca secretaria churrasqueiraGas deposito casinhaFerramentas criado comoda trocador escrivaninha escrivaninhaL criadoSuspenso comodaAlta comodaEspelho gaveteiro arquivo camaBau camaEstante bercoMultifuncional closetSapatos closetL criadoRetro comodaRetro estacaoDupla carrinhoFerramentas', { fill: 'caixas' });
+rule('escMesaDiretor escMesaL escMesaDivisoria escArquivoLateral escGaveteiro escArmario escArmarioPastas artMesaAtelie ofiBancadaAco ofiArmario', { fill: 'caixas' });
+rule('escGuardaVolumes', { fill: 'caixas', kind: 'porta' });
+rule('escCofre', { fill: 'caixas', kind: 'porta', outer: true, pick: (p, i) => p.w === i.w - 8 && p.d === 3 });
+rule('escServidor', { fill: 'nada', kind: 'porta', solid: true, pick: (p) => p.c === GLASS });
+rule('escCabine', { fill: 'nada', kind: 'porta', solid: true, pick: (p) => p.c === GLASS });
+rule('escMultifuncional', { fill: 'nada', kind: 'gaveta', pick: (p, i) => p.w === i.w - 3 && p.d === 2 });
+rule('artMapoteca', { fill: 'nada', kind: 'gaveta', pick: (p, i) => p.w === i.w - 4 && p.d === 2 });
+rule('artAviamentos ofiParafusos', { fill: 'nada', kind: 'gaveta', pick: (p, i) => p.s === 'caixa' && p.y === i.d / 2 - 1 });
+rule('artOurives', { fill: 'nada', kind: 'gaveta', pick: (p) => p.w === 22 && p.d === 2 && p.h === 15 });
+rule('ofiCabineteAco', { fill: 'nada', kind: 'porta', solid: true, outer: true, pick: (p) => p.c === GLASS });
+rule('ofiLaser', { fill: 'nada', kind: 'tampa', solid: true, pick: (p, i) => p.z === 88 && p.w === i.w * 0.78, own: (p) => p.c === GLASS || p.z === 84 });
 rule('lareiraEstante', { fill: 'caixas', skip: panel });
 rule('bancadaGourmet', { fill: 'louca', skip: dark });
 rule('estanteLivrosVidro', { fill: 'nada' });

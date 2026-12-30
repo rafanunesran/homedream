@@ -110,6 +110,9 @@ function potted(p: Part): Piece {
 export function leafy(p: Piece, type = ''): Piece {
   if (p.s === 'esfera' && (GREENS.has(p.c) || type === 'guirlanda' && p.c === 'c') && Math.min(p.w, p.h) > 5 - (type === 'guirlanda' ? 3 : 0) && type !== 'papelParede') { const big = Math.max(p.w, p.h) > 70; return { ...p, geo: form(big ? 'copa' : 'moita', 60, (b, q) => moita(b, q, big)) }; }
   // Bola miúda (lâmpada de cordão, miçanga) não precisa de tantos lados.
-  if (p.s === 'esfera' && !p.geo && Math.max(p.w, p.d, p.h) < 9) return { ...p, geo: form('bolinha', 0, (b) => b.grid(14, 9, (u, v) => { const a = u * Math.PI * 2, t = v * Math.PI, r = Math.sin(t) * 0.5; return [Math.cos(a) * r, 0.5 - Math.cos(t) * 0.5, Math.sin(a) * r]; })) };
+  if (p.s === 'esfera' && !p.geo && Math.max(p.w, p.d, p.h) < (/^art/.test(type) ? 14 : 9)) return { ...p, geo: form('bolinha', 0, (b) => b.grid(14, 9, (u, v) => { const a = u * Math.PI * 2, t = v * Math.PI, r = Math.sin(t) * 0.5; return [Math.cos(a) * r, 0.5 - Math.cos(t) * 0.5, Math.sin(a) * r]; })) };
+  // Lata, pote e carretel aos montes: menos lados, mesma silhueta.
+  if (p.s === 'cilindro' && !p.geo && /^(art|ofi)/.test(type) && Math.max(p.w, p.d) < 9 && near(p.w, p.d)) return { ...p, geo: form('rolinho', 0, (b) => b.lathe([[0.001, 0], [0.47, 0], [0.47, 0], [0.5, 0.03], [0.5, 0.97], [0.47, 1], [0.47, 1], [0.001, 1]], 14)) };
   return p;
 }
+const near = (a: number, b: number) => Math.abs(a - b) < 0.1;

@@ -56,6 +56,8 @@ export const cup = (x: number, y: number, z: number, w: number, h: number, c = '
 export const tubeX = (x: number, y: number, z: number, len: number, dia: number, c = 'c'): Part => ({ s: 'tuboX', x, y, z, w: len, d: dia, h: dia, c });
 export const tubeY = (x: number, y: number, z: number, len: number, dia: number, c = 'c'): Part => ({ s: 'tuboY', x, y, z, w: dia, d: len, h: dia, c });
 export const tilted = (p: Part, tilt: number): Part => ({ ...p, tilt });
+/** Inclina um conjunto inteiro em volta do ponto (y, z), como um quadro apoiado no cavalete. */
+export const lean = (parts: Part[], y: number, z: number, deg: number): Part[] => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return parts.map((p) => { const v = p.y - y, u = p.z + p.h / 2 - z; return { ...p, y: y + v * c + u * s, z: z + u * c - v * s - p.h / 2, tilt: (p.tilt ?? 0) + deg }; }); };
 /** Repete n peças; k vai de 0 a n - 1. */
 export const rep = (n: number, f: (k: number) => Part | Part[]): Part[] => Array.from({ length: n }, (_, k) => f(k)).flat();
 /** Leva um conjunto de peças para outro ponto. */

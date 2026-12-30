@@ -79,6 +79,11 @@ const SPLIT: Draw = (b, q) => { const n = q < 1 ? 3 : 10, prof: [number, number]
 /** Ventilador da condensadora: grade de aros e hélice atrás. */
 const FAN: Draw = (b, q) => { const s = q < 1 ? 12 : 36, flat = (f: (r: Brush) => void, z: number, d: number) => { const r = new Brush(); f(r); const o = b.size; for (let i = 0; i < r.size; i++) { b.pos.push(r.pos[i * 3], r.pos[i * 3 + 2] + 0.5, z + r.pos[i * 3 + 1] * d); b.nor.push(r.nor[i * 3], r.nor[i * 3 + 2], r.nor[i * 3 + 1]); b.ink.push(...r.ink.slice(i * 4, i * 4 + 4)); } for (let i = 0; i < r.idx.length; i += 3) b.idx.push(o + r.idx[i], o + r.idx[i + 2], o + r.idx[i + 1]); }; flat((r) => r.lathe([[0.5, 0], [0.5, 0.3], [0.47, 0.35], [0.46, 0.02], [0.001, 0.02]], s, (k) => (k > 2 ? '#24282b' : '#d5d9db')), 0, 1); for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU; b.grid(4, 4, (u, v) => { const r = lerp(0.08, 0.44, v), g = a + (u - 0.5) * lerp(0.7, 1.25, v); return [Math.cos(g) * r, 0.5 + Math.sin(g) * r, 0.1 + (u - 0.5) * 0.14]; }, () => '#59636a'); } for (const r of q < 1 ? [0.2, 0.4] : [0.08, 0.14, 0.2, 0.26, 0.32, 0.38, 0.44]) { const p: V[] = []; for (let k = 0; k <= 16; k++) p.push([Math.cos((k / 16) * TAU) * r, 0.5 + Math.sin((k / 16) * TAU) * r, 0.92]); b.tube(p, () => 0.006, () => '#c3c9cd', 4, s); } for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI; b.tube([[-Math.cos(a) * 0.47, 0.5 - Math.sin(a) * 0.47, 0.86], [Math.cos(a) * 0.47, 0.5 + Math.sin(a) * 0.47, 0.86]], () => 0.007, () => '#c3c9cd', 4, 1); } };
 
+/** Busto de costura: quadril, cintura, peito, ombros e pescoço numa curva só. */
+const TORSO: Draw = (b, q) => {
+  const prof: [number, number, number][] = [[0.3, 0, 1], [0.4, 0.03, 1], [0.455, 0.14, 1], [0.45, 0.22, 1], [0.38, 0.34, 1], [0.315, 0.44, 1], [0.35, 0.54, 1.05], [0.41, 0.63, 1.16], [0.43, 0.7, 1.12], [0.47, 0.79, 0.86], [0.42, 0.84, 0.76], [0.24, 0.875, 0.72], [0.145, 0.91, 0.9], [0.14, 1, 0.9]];
+  b.grid(q < 1 ? 14 : 40, q < 1 ? 13 : 39, (u, v) => { const p = curve(prof as V[], v), a = -u * TAU, z = Math.sin(a); return [Math.cos(a) * p[0], p[1], z * p[0] * p[2] * (z > 0 ? 1 : 0.86)]; }, (u) => (Math.min(u % 0.25, 0.25 - (u % 0.25)) < 0.006 ? 0.78 : 1));
+};
 /* ---------- Curvas do tamanho da peça ---------- */
 /** Pano pregueado: `n` ondas ao longo da largura. */
 const waves = (n: number) => form(`onda:${n}`, 70, (b, q) => { const m = n * (q < 1 ? 4 : 10), h = q < 1 ? 1 : 5, z = (u: number, v: number) => Math.sin(u * TAU * n) * 0.36 * (0.72 + 0.28 * v) + Math.sin(u * TAU * n * 0.37 + 1) * 0.1; b.grid(m, h, (u, v) => [u - 0.5, v, z(u, 1 - v) + 0.04], (u) => 0.9 + 0.12 * Math.sin(u * TAU * n)); b.grid(m, h, (u, v) => [0.5 - u, v, z(1 - u, 1 - v) - 0.04], (u) => 0.9 - 0.12 * Math.sin((1 - u) * TAU * n)); });
@@ -192,7 +197,7 @@ export function refine(i: Item, parts: Part[]): Piece[] {
 }
 /** Uma peça só, reconhecida pela forma. */
 function one(i: Item, p: Part, all: Part[], front: number): Piece {
-  const t = i.type, decor = ['Decoração', 'Pet', 'Elétrica', 'Iluminação', 'Estrutura'].includes(itemDef(t).group), thin = Math.min(p.w, p.d), hard = HARD.has(p.c);
+  const t = i.type, decor = ['Decoração', 'Pet', 'Elétrica', 'Iluminação', 'Estrutura', 'Arte e ateliê', 'Oficina'].includes(itemDef(t).group), thin = Math.min(p.w, p.d), hard = HARD.has(p.c);
   if (p.s === 'caixa' && /^(skateBike|patinete|cortadorGrama|triciclo)/.test(t) && [p.w, p.d, p.h].filter((v) => v <= 6).length === 2) return { ...p, s: p.h > 6 ? 'cilindro' : p.d > 6 ? 'tuboY' : 'tuboX' };
   if (p.s === 'caixa' && /^(lavadora|secadora)$/.test(t) && p.c !== 'c' && p.d < 6 && p.h > 22 && p.w > 22) return swap(p, form('escotilha', 60, HATCH), { d: 6 });
   if (p.s === 'caixa' && !p.tilt) {
@@ -221,6 +226,7 @@ function one(i: Item, p: Part, all: Part[], front: number): Piece {
   if (/^interruptor(?!Smart)/.test(t) && p.s === 'caixa' && p.c !== 'c') return swap(p, form('tecla', 12, ROCKER), { y: p.y + p.d / 2 });
   if (t === 'ar' && p.c === 'c' && p.w > 40) return swap(p, form('split', 40, SPLIT));
   if (t === 'condensadora' && p.s === 'caixa' && p.c !== 'c') return swap(p, form('ventoinha', 50, FAN), { d: 5, y: p.y + 2.5 });
+  if (t === 'artManequim' && p.s === 'cupula') return swap(p, form('busto-costura', 50, TORSO));
   if (p.s === 'cone' && FIRE.test(t) && ['#e08a3c', '#f0cd5a', '#f7e6b8', '#f2e2b8'].includes(p.c)) return swap(p, form('chama', 16, FLAME));
   if (p.s === 'tuboX' && FIRE.test(t) && p.w > p.h * 2 && /^#(7a|8a|6b|a9|5b|4a)/.test(p.c)) return swap(p, form('lenha', 20, LOG));
   if (p.s === 'cupula' && LIGHTS.test(t) && p.h > 7 && p.w > 9) return swap(p, shadeForm(0.34, 0.5));

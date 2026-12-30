@@ -14,6 +14,18 @@ export const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/
 /** Nome da família, começo do nome dos itens (sem acento) e, quando a palavra é ambígua, os ambientes em que vale. A primeira que servir ganha. */
 const FAMILIES: [string, RegExp, Group[]?][] = [
   // Nomes que começam como os de outra família vêm antes.
+  // Escritório
+  ['Mesas de reunião', /^mesa de reuniao/], ['Balcões de recepção', /^balcao de recepcao/], ['Quadros de trabalho', /^(quadro (branco|de cortica|de planejamento)|cavalete com bloco)/], ['Cadeiras de escritório', /^cadeira (de visita|ergonomica)/], ['Arquivos e pastas', /^(arquivo horizontal|gaveteiro com rodizios|armario de (escritorio|pastas)|estante de pastas|armario guarda-volumes|cofre|carrinho de escritorio)/],
+  ['Coisas de mesa de escritório', /^(organizador de mesa|bandejas de documentos|telefone de mesa|triturador)/], ['Divisórias de escritório', /^(divisoria de escritorio|cabine acustica)/],
+  // Arte e ateliê
+  ['Cavaletes', /^cavalete (de (pintura|estudio|mesa))/], ['Telas e secagem', /^(telas em branco|estante (para guardar telas|de secagem))/], ['Tintas e pincéis', /^(carrinho de tintas|pote de pinceis|paleta de|caixa de tintas|prateleira de tinta)/], ['Mesas de desenho e ateliê', /^(mesa (de (desenho|luz|atelie|arte)|mapoteca)|mapoteca|bancada de ourives)/], ['Modelos de desenho', /^(boneco articulado|formas de gesso|tablado para modelo)/],
+  ['Cerâmica', /^(torno de (ceramica|mesa)|forno de ceramica|estante com pecas de ceramica|blocos de argila|potes de esmalte)/], ['Máquinas de costura', /^(maquina de costura|mesa com maquina de costura)/], ['Costura', /^(manequim de costura|mesa de corte|estante de rolos|painel de linhas|gaveteiro de aviamentos)/], ['Tear e lã', /^(tear|roca|estante de novelos|cesto de novelos)/], ['Impressão artística', /^(prensa de gravura|mesa de serigrafia)/],
+  ['Estúdio de foto', /^(fundo infinito|luz de estudio|camera fotografica)/], ['Bancos de trabalho', /^banqueta (giratoria de atelie|de oficina)/],
+  // Oficina
+  ['Bancadas de trabalho', /^bancada (de (marceneiro|oficina|cavaletes|eletronica|ferramentas)|dobravel de parede)/], ['Máquinas de marcenaria', /^(serra (circular|de fita|de esquadria|tico)|torno para madeira|plaina|lixadeira|coletor de po)/], ['Máquinas digitais', /^(fresadora|cortadora a laser|impressora 3d)/], ['Máquinas para metal', /^(furadeira de coluna|torno mecanico|esmeril|morsa|bigorna|forja|maquina de solda|mascara de solda|prensa hidraulica|serra policorte)/],
+  ['Guardar ferramentas', /^(painel de (ferramentas|caixinhas)|armario de (ferramentas|aco)|gaveteiro de parafusos|(caixa|torre de caixas|carrinho) de ferramentas|furadeira sem fio|suporte de grampos|estante de latas|kit de protecao)/], ['Madeiras e chapas', /^(suporte de madeiras|carrinho de chapas)/], ['Pneus', /^(suporte de pneus|pneus)/],
+  ['Mecânica', /^(elevador de carros|macaco|par de cavaletes|guincho|esteira de mecanico|tambor de oleo|lavadora de pecas|suporte de conserto|carregador de bateria)/],
+
   ['Secadores de toalha', /^(secador de toalhas|toalheiro termico)/],
   ['Luzes decorativas', /^(luz decorativa|letreiro neon|placa luminosa)/], ['Luzes de jardim', /^(tocha de jardim|luz de degrau|lanterna japonesa|varal de luzes)/],
   ['Penicos e tapetes higiênicos', /^(penico|tapete higienico|lixeira de dejetos)/], ['Caixas de areia', /^caixa de areia/, ['Serviço', 'Pet']], ['Bebedouros para pet', /^bebedouro/, ['Pet']], ['Comedouros', /^(comedouro|porta-racao)/],

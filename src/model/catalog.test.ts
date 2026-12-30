@@ -24,6 +24,9 @@ import { BICHOS } from './catalog/bichos';
 import { SECADORES } from './catalog/secadores';
 import { PET } from './catalog/pet';
 import { DESEJOS } from './catalog/desejos';
+import { ESCRITORIO } from './catalog/escritorio';
+import { ARTE } from './catalog/arte';
+import { OFICINA } from './catalog/oficina';
 import { CAFES, ELETROS, LAVA_LOUCAS } from './catalog/eletros';
 import { COBOGOS, cobogoGrid, cobogoPath } from './cobogo';
 import { earthTube, tubeHeights, tubeNotes } from './earthTube';
@@ -34,7 +37,7 @@ import { inFace, roomFaces, SLAB } from './geometry';
 import { roofFaces } from './roof';
 
 const NEW = { SALA, QUARTO, COZINHA, BANHEIRO, SERVICO, DECORACAO, ESTRUTURA, ELETRICA, EXTERNO,
-  SALA2, QUARTO2, COZINHA2, BANHEIRO2, SERVICO2, DECORACAO2, ESTRUTURA2, ELETRICA2, EXTERNO2, PET, LUZ };
+  SALA2, QUARTO2, COZINHA2, BANHEIRO2, SERVICO2, DECORACAO2, ESTRUTURA2, ELETRICA2, EXTERNO2, PET, LUZ, ESCRITORIO, ARTE, OFICINA };
 
 describe('catálogo', () => {
   it('tem os bichos pedidos: 15 raças de cachorro, 15 de gato e 8 outros com 5 variações', () => {
@@ -66,6 +69,10 @@ describe('catálogo', () => {
     expect(tab).toEqual(expect.arrayContaining(['Luminária de piso', 'Abajur', 'Lustre clássico', 'Poste de jardim', 'Interruptor']));
     expect(CATALOG.filter((c) => c.light && /lumin[aá]ria|abajur|pendente|lustre|arandela|plafon|spot|poste|led|\bluz(es)?\b/i.test(c.name) && !tab.includes(c.name) && !/cristaleira|criado/i.test(c.name)).map((c) => c.name)).toEqual([]);
     for (const c of LUZ) expect(c.light, c.name).toBe(true);
+  });
+  it('escritório, ateliê e oficina juntam os itens de outras abas e todos têm com o que trocar', () => {
+    for (const [g, t] of [['Escritório', 'escrivaninha'], ['Arte e ateliê', 'cavaletePintura'], ['Oficina', 'bancadaFerramentas']]) expect(CATALOG.find((c) => c.type === t)!.also).toBe(g);
+    expect([...ESCRITORIO, ...ARTE, ...OFICINA].filter((c) => !variantsOf({ type: c.type })).map((c) => c.name)).toEqual([]);
   });
   it('tem as coleções pedidas', () => {
     const n = (r: RegExp) => CATALOG.filter((c) => r.test(c.name)).length;

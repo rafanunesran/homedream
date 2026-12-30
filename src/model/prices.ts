@@ -99,6 +99,7 @@ tanque:550 aquecedor:1900 pontoCanadense:450 captacaoAr:1600 caixaCondensado:350
 caixaAgua:900 caixaAguaTorre:9500 filtroEntrada:450
 petCanil:4500
 luzPlafonFino:120 luzCeu:900 luzSpotSobrepor:110 luzSpotTrio:260 luzPosteDuplo:950 luzPosteAntigo:1400 luzPosteSolar:650 luzDegrau:90
+tanquePinceis:850
 boiserie:900 painel3d:1100 papelParede:750`);
 
 /** Itens que são decoração: móveis, eletros, luminárias, enfeites e jardim. */
@@ -148,7 +149,18 @@ petBebedouroParede:70 petBebedouroCeramica:60 petBebedouroQuintal:320 petBebedou
 petCasinhaVaranda:950 petCasinhaMadeira:550 petCasinhaGato:380 petJanela:120 petCasaCoelho:750 petCercado:320 petPortao:240 petTransporte:180 petGuias:120 petEscadinha:180 petRampa:220 petBanheira:1200 petArranhadorTorre:550 petArranhadorPoste:120 petArranhadorCacto:180 petArranhadorPapelao:60 petTunel:80 petRoda:1100
 petBrinquedos:140 petAgility:220 petHamster:220 petViveiro:950 petPoleiro:260 petAquarioRedondo:120 petAquarioBancada:550 petTerrario:750
 luzCogumelo:260 luzGlobo:160 luzBanqueiro:280 luzTripeMesa:180 luzConcreto:180 luzGarrafa:320 luzArticulada:180 luzMesaLed:160 luzPapel:220 luzCanto:260 luzEstante:320 luzMesinha:420 luzLeituraPiso:280 luzTocheiro:320 luzBola:280 luzGalhos:480 luzTambor:480 luzGaiola:180 luzMadeiraRipas:380 luzCascata:1900
-luzConeTrio:420 luzBalao:220 luzFume:260 luzLustreModerno:1100 luzPlafonNuvem:220 luzPlafonAros:480 luzArandelaGlobo:220 luzArandelaMeia:180 luzArandelaTubo:240 luzArandelaPalha:200 luzArandelaLeitura:220 luzSolarEstaca:60 luzTocha:90 luzPedra:550 luzHexagonos:320 luzLava:140 luzLua:90 luzCordao:80 luzCinema:110 luzEstrelas:140 luzSal:90 luzVelasLed:120`);
+luzConeTrio:420 luzBalao:220 luzFume:260 luzLustreModerno:1100 luzPlafonNuvem:220 luzPlafonAros:480 luzArandelaGlobo:220 luzArandelaMeia:180 luzArandelaTubo:240 luzArandelaPalha:200 luzArandelaLeitura:220 luzSolarEstaca:60 luzTocha:90 luzPedra:550 luzHexagonos:320 luzLava:140 luzLua:90 luzCordao:80 luzCinema:110 luzEstrelas:140 luzSal:90 luzVelasLed:120
+escMesaDiretor:3200 escMesaL:1400 escMesaCanto:950 escMesaDivisoria:1300 escMesaQuatro:4200 escMesaEsteira:4800 escMesaVidro:1100 escReuniao6:5200 escReuniao10:12000 escReuniaoRedonda:3200 escRecepcao:2800 escRecepcaoCurva:6500 cadeiraEscDiretor:1600 cadeiraEscSimples:380
+cadeiraEscVisita:380 cadeiraEscAlta:650 cadeiraEscJoelhos:550 cadeiraEscBola:320 escLongarina:850 escArquivoLateral:1300 escGaveteiro:420 escArmario:950 escArmarioPastas:1300 escEstantePastas:750 escGuardaVolumes:1400 escCofre:900 escServidor:4500 escQuadroBranco:280
+escQuadroRodas:750 escQuadroCortica:120 escQuadroPlano:220 escFlipchart:280 computadorDuplo:5200 computadorTudo:4500 computadorCurvo:6500 notebookSuporte:4200 escMultifuncional:9500 escTriturador:480 escTelefone:180 escOrganizador:80 escBandejas:90 escLuminaria:180
+escLixeira:60 escDivisoria:750 escCabine:18000 escCarrinho:380 artCavaleteEstudio:950 artCavaleteMesa:140 artCavaleteInfantil:320 artTelas:260 artEstanteTelas:1400 artSecador:1500 artCarrinho:380 artPinceis:90 artPaleta:70 artTintas:320
+artPrateleiraTintas:750 artSpray:900 artPrancheta:950 artMesaLuz:1100 artMesaAtelie:2400 artMesaInfantil:380 artMapoteca:3200 artManequimDesenho:60 artGesso:220 artTorno:4200 artTornoMesa:120 fornoCeramica:9500 artEstanteCeramica:1300 artArgila:120
+artEsmaltes:380 artPedestal:1400 artMarmore:6500 artMobile:1800 artManequim:380 artMaquinaIndustrial:2800 artOverloque:1800 artMaquinaPortatil:1100 artMaquinaPedal:900 artMesaCorte:1600 artTecidos:2400 artLinhas:380 artAviamentos:450 artTear:4500
+artTearParede:280 artRoca:900 artLas:650 artCestoLas:160 artPrensa:7500 artSerigrafia:3200 artOurives:2600 artBanqueta:280 artModelo:950 artFundoFoto:650 artSoftbox:420 artRingLight:220 artCamera:5500 ofiMarceneiro:2200
+ofiBancadaAco:3800 ofiBancadaDobravel:480 ofiCavaletes:350 ofiEletronica:2600 ofiSerraMesa:3200 ofiSerraFita:4800 ofiSerraEsquadria:2400 ofiSerraTico:1300 ofiTornoMadeira:2600 ofiPlaina:5500 ofiLixadeira:950 ofiColetor:2600 ofiCnc:14000 ofiLaser:18000
+ofiImpressora3d:2200 ofiFuradeiraColuna:2800 ofiTornoMetal:38000 ofiEsmeril:380 ofiMorsa:280 ofiBigorna:1500 fornoForja:3200 ofiSolda:2800 ofiMascara:220 ofiPrensa:2200 ofiSerraMetal:1100 ofiPainel:1200 ofiArmario:1800 ofiCabineteAco:1500
+ofiParafusos:180 ofiCaixinhas:480 ofiCaixa:160 ofiCaixaRodas:750 ofiFuradeira:650 ofiGrampos:480 ofiMadeiras:850 ofiChapas:750 ofiLatas:900 ofiEpi:320 ofiBanqueta:260 ofiElevador:13000 ofiMacaco:450 ofiCavaletesCarro:220
+ofiPneus:900 ofiPilhaPneus:1200 ofiGuincho:1900 ofiEsteira:280 ofiTambor:950 ofiLavadoraPecas:1600 ofiSuporteBike:1500 ofiCarregadorBateria:750`);
 
 /** Não entram na conta: pessoas, animais, veículos e formas livres. O resto do ar-condicionado já está no preço dele. */
 export const OUT = new Set(`pessoa crianca mulher cachorro gato idoso cadeirante bebe carro moto bicicleta carroHatch carroSuv picape van trailer barco patinete carroConversivel carroFusca carroEletrico motorhome quadriciclo trator skateBike caiaque
@@ -156,7 +168,7 @@ bloco cilindro esfera coneLivre tuboLivre molduraLivre cupulaLivre cuboVazado pi
 caoLabrador caoGolden caoPastor caoHusky caoDalmata caoRottweiler caoBorder caoBeagle caoBulldog caoPug caoPoodle caoShihTzu caoYorkshire caoDachshund caoLulu caoCaramelo gatoSiames gatoPersa gatoMaineCoon gatoSphynx gatoBengal gatoRagdoll gatoBritish gatoFold gatoAzulRusso gatoAbissinio gatoAngora gatoMunchkin gatoBobtail gatoNoruegues gatoBombaim gatoTricolor coelhoAngora coelhoLop coelhoLeao coelhoHolandes coelhoGigante hamsterSirio hamsterRusso hamsterChines hamsterRoborovski hamsterAngora porquinhoIngles porquinhoAbissinio porquinhoPeruano porquinhoSkinny porquinhoCoroado aveCalopsita avePeriquito avePapagaio aveCanario aveArara peixeBetta peixePalhaco peixeDourado peixeDisco peixeNeon tartarugaJabuti tartarugaTigreDagua tartarugaCaixa tartarugaCascoMole tartarugaSulcata lagartoIguana lagartoCamaleao lagartoGecko lagartoTeiu lagartoDragao galinhaCaipira galinhaCarijo galinhaSedosa galinhaPolonesa galinhaGalo`.trim().split(/\s+/));
 
 /** Item novo no catálogo, ainda sem preço aqui: valor típico do ambiente dele para 1 m³ de tamanho. */
-const TYPICAL: Record<string, number> = { Sala: 1200, Quarto: 1300, Cozinha: 1800, Banheiro: 1500, Serviço: 900, Decoração: 500, Pet: 900, Iluminação: 1200, Estrutura: 1500, Elétrica: 900, Externo: 600 };
+const TYPICAL: Record<string, number> = { Sala: 1200, Quarto: 1300, Cozinha: 1800, Banheiro: 1500, Serviço: 900, 'Escritório': 1200, 'Arte e ateliê': 900, Oficina: 1200, Decoração: 500, Pet: 900, Iluminação: 1200, Estrutura: 1500, Elétrica: 900, Externo: 600 };
 
 export type Side = 'obra' | 'decor' | 'fora';
 export function itemPrice(d: { type: string; group: string; w: number; d: number; h: number }): { side: Side; price: number; point?: boolean; known: boolean } {
