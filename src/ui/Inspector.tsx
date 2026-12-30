@@ -3,7 +3,7 @@ import { ArrowLeftRight, Bookmark, Brush, Grid3x3, Utensils, Scissors, ChevronDo
 import type { Floor, FloorMaterial, Gear, Item, Opening, OpeningKind, Room, Soffit, SoffitKind } from '../model/types';
 import { clampOpening, dist, inFace, lerp, resizeWall, roomFaces, unit, wallLen, type Face } from '../model/geometry';
 import { chosenWalls, cutWall, itemsInRoom, type Chosen, junctions, resizeRoom, roomSize, splitWall } from '../model/edit';
-import { curveWall, fitItem, support, wallCurve } from '../model/arrange';
+import { climbs, curveWall, fitItem, hasSides, mirrorItem, support, wallCurve } from '../model/arrange';
 import { applyStyle, furnishRoom, KINDS, kindOf, STYLES, type Kind } from '../model/generate';
 import { COBOGOS, COBOGO_COLORS, cobogoGrid } from '../model/cobogo';
 import { canOpen, openingName, openness, STYLES as MODELS, styleKey, styleOf } from '../model/openings';
@@ -245,7 +245,7 @@ function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
       <NumField label="Inclinação" unit="°" min={-90} max={90} value={item.tilt ?? 0} onChange={(v) => set({ tilt: v || undefined })} />
       <button className="btn" onClick={() => fit('w')}><ArrowLeftRight size={17} />Encaixar largura</button>
       <button className="btn" onClick={() => fit('d')}><ArrowLeftRight size={17} />Encaixar fundo</button>
-      <button className="btn" onClick={() => set({ flip: !item.flip || undefined })}><FlipHorizontal2 size={17} />Espelhar</button>
+      {!climbs(item) && <button className="btn" onClick={() => set({ flip: !item.flip || undefined })}><FlipVertical2 size={17} />Espelhar</button>}
       <button className="btn" onClick={() => set({ elev: support(floor, item) })}>Apoiar no de baixo</button>
       <button className="btn" onClick={() => show('repetir')}><Grid3x3 size={17} />Repetir</button>
       <button className="btn" onClick={() => saveSet([item])}><Bookmark size={17} />Guardar nos meus</button>
@@ -257,6 +257,15 @@ function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
       {same > 0 && <button className="btn wide" onClick={() => editFloor((f) => { for (const i of f.items) if (i.type === item.type) Object.assign(i, { color: item.color, tint: item.tint, w: item.w, d: item.d, h: item.h }); })}>Aplicar cor e tamanho aos outros {same} iguais</button>}
     </Fold>
   </>;
+}
+
+/** Espelhar a escada fica à vista, sem abrir os ajustes. */
+function StairFlip({ item }: { item: Item }) {
+  const go = (how: 'lados' | 'subida') => editFloor((f) => mirrorItem(f.items.find((i) => i.id === item.id)!, how));
+  return <div className="pair stairflip">
+    {hasSides(item) && <button className="btn" onClick={() => go('lados')}><FlipVertical2 size={17} />Espelhar lados</button>}
+    <button className="btn" onClick={() => go('subida')}><FlipHorizontal2 size={17} />Inverter subida</button>
+  </div>;
 }
 
 export function Inspector() {
@@ -293,12 +302,13 @@ export function Inspector() {
         {item && view === '3d' && opened(item) && <button className="btn leafbtn" title={isOpen(item) ? 'Fechar' : 'Abrir'} onClick={() => toggleLeaf(item.id)}>{isOpen(item) ? <DoorClosed size={18} /> : <DoorOpen size={18} />}<span>{isOpen(item) ? 'Fechar' : 'Abrir'}</span></button>}
         {(item || many) && <button className="btn icon" aria-label="Girar 45 graus" onClick={() => rotateSelected(45)}><RotateCw size={18} /></button>}
         {(item || many || sel.type === 'area') && <button className="btn icon" aria-label="Duplicar" onClick={duplicateSelected}><Copy size={18} /></button>}
-        {op && op.kind !== 'vao' && <><button className="btn icon" aria-label="Trocar o lado da dobradiça" onClick={() => setOp({ flipHinge: !op.flipHinge })}><FlipHorizontal2 size={18} /></button>
-          <button className="btn icon" aria-label="Abrir para o outro lado" onClick={() => setOp({ flipSide: !op.flipSide })}><FlipVertical2 size={18} /></button></>}
+        {op && op.kind !== 'vao' && <><button className="btn icon" aria-label="Trocar o lado da dobradiça" onClick={() => setOp({ flipHinge: !op.flipHinge })}><FlipVertical2 size={18} /></button>
+          <button className="btn icon" aria-label="Abrir para o outro lado" onClick={() => setOp({ flipSide: !op.flipSide })}><FlipHorizontal2 size={18} /></button></>}
         {room || wall ? <button className="btn delete" onClick={() => (inRoom ? setAsk(true) : removeSelected())}><Trash2 size={17} />Excluir</button>
           : <button className="btn icon" aria-label="Excluir" onClick={removeSelected}><Trash2 size={18} /></button>}
         <button className="btn icon" aria-label="Fechar ajustes" onClick={closeSelected}><X size={18} /></button>
       </div>
+      {item && climbs(item) && <StairFlip item={item} />}
       {item && <ItemVariants key={`v${item.id}`} item={item} />}
       {op && <OpeningVariants key={`v${op.id}`} op={op} />}
       {how && <p className="quiet how">{how}</p>}

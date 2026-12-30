@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BRIEF, furnishRoom, generateHouse, addRoom, shapePoints, SHAPES, applyStyle, STYLES, type Shape } from './generate';
 import { newFloor, newItem } from './templates';
 import { roomFaces } from './geometry';
-import { align, arcPoints, clearance, corners, distribute, fitItem, overlap, transformFloor } from './arrange';
-import { itemDef } from './catalog';
+import { align, arcPoints, clearance, corners, climbs, distribute, fitItem, hasSides, mirrorItem, overlap, transformFloor } from './arrange';
+import { CATALOG, itemDef, partsOf } from './catalog';
 import { coverRects, roofFaces } from './roof';
 import { csv, dxf, quantities } from './report';
 import { inside } from './geometry';
@@ -69,6 +69,17 @@ describe('formas, móveis e contas', () => {
     const f = generateHouse('x', BRIEF).floors[0], g = structuredClone(f);
     for (let i = 0; i < 4; i++) transformFloor(g, 'girar', { x: 10, y: 20 });
     expect(g.walls[3].a.x).toBeCloseTo(f.walls[3].a.x); expect(g.items[2].rot).toBe(f.items[2].rot);
+  });
+  it('espelha escadas no lugar, e duas vezes volta ao começo', () => {
+    const has = (t: string) => hasSides(newItem(t, 0, 0));
+    expect([has('escada'), has('escadaL'), has('escadaU'), has('escadaVidro'), has('escadaCaracol')]).toEqual([false, true, true, true, true]);
+    const low = (i: ReturnType<typeof newItem>) => { const p = partsOf(i).reduce((a, b) => (b.h < a.h ? b : a)), t = (i.rot * Math.PI) / 180; return { x: p.x * Math.cos(t) - p.y * Math.sin(t), y: p.x * Math.sin(t) + p.y * Math.cos(t) }; };
+    const a = newItem('escadaL', 0, 0), l = structuredClone(a), s = structuredClone(a);
+    mirrorItem(l, 'lados'); mirrorItem(s, 'subida');
+    expect(low(l).x).toBeCloseTo(-low(a).x); expect(low(l).y).toBeCloseTo(low(a).y);
+    expect(low(s).x).toBeCloseTo(low(a).x); expect(low(s).y).toBeCloseTo(-low(a).y);
+    mirrorItem(s, 'subida'); expect([s.rot, s.flip]).toEqual([a.rot, a.flip]);
+    expect(CATALOG.filter(climbs).map((c) => c.type)).toEqual(expect.arrayContaining(['escada', 'escadaCurva', 'escadaEntrada', 'rampa', 'rampaL']));
   });
   it('arco passa pela flecha pedida', () => {
     const l = arcPoints({ x: 0, y: 0 }, { x: 200, y: 0 }, 60);
