@@ -16,12 +16,17 @@ import { getBlob } from '../storage/blobs';
 import { buildEarthTube } from './earthTube3d';
 import type { TubeHeights } from '../model/earthTube';
 import { partColor } from './ItemSymbol';
+import { SIMPLE } from './batch';
+import { pack, packMesh } from './pack';
+import { dress, finishOf, glass, glossOf, reliefOf, trim, TRIM_BANDS, wallRelief, type Finish } from './surface';
 
 export const M = 0.01;
 export { SLAB };
 export type Rooms = { room: Room; face: Face }[];
 export type WallMode = 'cheias' | 'baixas' | 'auto' | 'raiox';
 
+/** Os desenhos do 3D têm o dobro da definição dos da planta. */
+const FINE = 2;
 const tex = (cv: HTMLCanvasElement) => {
   const map = new THREE.CanvasTexture(cv);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
@@ -31,15 +36,23 @@ const tex = (cv: HTMLCanvasElement) => {
 };
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
-export function mat(color: string, kind: 'liso' | 'vidro' | 'luz' | 'raiox' | `t:${WallMaterial | 'telha'}` = 'liso') {
-  const k = color + kind;
+/** Brilho das lâmpadas acesas: passa do branco, para o bloom pegar. */
+export const LAMP = 3;
+export function mat(color: string, kind: 'liso' | 'vidro' | 'luz' | 'raiox' | 'moldura' | Finish | `t:${WallMaterial | 'telha'}` = 'liso') {
+  const finish = kind === 'liso' ? finishOf(color) : kind, k = color + finish;
   let m = mats.get(k);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide });
-    if (kind === 'vidro') Object.assign(m, { transparent: true, opacity: 0.32, roughness: 0.08, depthWrite: false });
-    if (kind === 'raiox') Object.assign(m, { transparent: true, opacity: 0.16, depthWrite: false });
-    if (kind === 'luz') { m.emissive.set(color); m.emissiveIntensity = 1.6; }
-    if (kind.startsWith('t:')) m.map = tex(kind === 't:telha' ? tileCanvas() : wallCanvas(kind.slice(2) as WallMaterial));
+    if (finish === 'vidro') m = glass(color);
+    else if (finish === 'moldura') m = trim(color);
+    else if (finish.startsWith('t:')) {
+      const id = finish.slice(2) as WallMaterial | 'telha', cv = id === 'telha' ? tileCanvas() : wallCanvas(id, FINE);
+      m = dress(new THREE.MeshStandardMaterial({ color, map: tex(cv), ...wallRelief(id, cv), side: THREE.DoubleSide }), 'mapa');
+    } else {
+      m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide });
+      if (finish === 'raiox') Object.assign(m, { transparent: true, opacity: 0.16, depthWrite: false });
+      else if (finish === 'luz') { m.emissive.set(color); m.emissiveIntensity = LAMP; }
+      else { dress(m, finish as Finish); m.userData.lot = finish; }
+    }
     mats.set(k, m);
   }
   return m;
@@ -67,7 +80,7 @@ function paperMat(src: string, size: number) {
     const map = new THREE.TextureLoader().load(src, (t) => { const i = t.image as HTMLImageElement; t.repeat.set(TILE_CM / size, (TILE_CM / size) * (i.width / i.height)); dispatchEvent(new Event('homedream:3d')); });
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.colorSpace = THREE.SRGBColorSpace;
-    m = new THREE.MeshStandardMaterial({ map, roughness: 0.85, side: THREE.DoubleSide });
+    m = dress(new THREE.MeshStandardMaterial({ map, roughness: 0.85, side: THREE.DoubleSide }), 'mapa');
     paperMats.set(k, m);
   }
   return m;
@@ -77,12 +90,15 @@ function floorMat(id: FloorMaterial, r?: Room) {
   const k = `${id}|${r?.floorAngle ?? 0}|${r?.floorScale ?? 1}|${r?.floorImg ?? ''}`;
   let m = floorMats.get(k);
   if (!m) {
-    const map = r?.floorImg ? new THREE.TextureLoader().load(r.floorImg, () => dispatchEvent(new Event('homedream:3d'))) : tex(floorCanvas(id));
+    const map = r?.floorImg ? new THREE.TextureLoader().load(r.floorImg, () => dispatchEvent(new Event('homedream:3d'))) : tex(floorCanvas(id, FINE));
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.colorSpace = THREE.SRGBColorSpace;
     map.repeat.setScalar(1 / (TILE_CM * M * (r?.floorScale ?? 1)));
     map.rotation = ((r?.floorAngle ?? 0) * Math.PI) / 180;
-    m = new THREE.MeshStandardMaterial({ map, roughness: 0.75, side: THREE.DoubleSide });
+    // Cada piso tem cópia própria dos mapas, porque a escala e o giro são dele.
+    const pbr = (normalMap: THREE.Texture, orm: THREE.Texture) => ({ normalMap, roughnessMap: orm, aoMap: orm, metalnessMap: orm });
+    const relief = r?.floorImg ? null : reliefOf(id, floorCanvas(id, FINE)), own = (t: THREE.Texture) => { const c = t.clone(); c.repeat.copy(map.repeat); c.rotation = map.rotation; c.needsUpdate = true; return c; };
+    m = dress(new THREE.MeshStandardMaterial({ map, roughness: relief ? 1 : 0.45, ...(relief && pbr(own(relief.normalMap), own(relief.roughnessMap))), side: THREE.DoubleSide }), 'mapa', r?.floorImg ? 0.4 : glossOf(id));
     floorMats.set(k, m);
   }
   return m;
@@ -102,6 +118,23 @@ const GEO: Record<Part['s'], THREE.BufferGeometry> = {
   cupula: new THREE.CylinderGeometry(0.34, 0.5, 1, 28), taca: new THREE.CylinderGeometry(0.5, 0.33, 1, 28),
   tuboX: CYL.clone().rotateZ(Math.PI / 2), tuboY: CYL.clone().rotateX(Math.PI / 2),
 };
+// Malhas compartilhadas em formato compacto, com uma versão simples para quando ficam pequenas na tela.
+{
+  const low: [THREE.BufferGeometry, THREE.BufferGeometry][] = [[CYL, new THREE.CylinderGeometry(0.5, 0.5, 1, 9)], [BALL, new THREE.SphereGeometry(0.5, 9, 6)], [CONE, new THREE.ConeGeometry(0.5, 1, 9)], [GEO.cupula, new THREE.CylinderGeometry(0.34, 0.5, 1, 9)], [GEO.taca, new THREE.CylinderGeometry(0.5, 0.33, 1, 9)]];
+  low.push([GEO.tuboX, low[0][1].clone().rotateZ(Math.PI / 2)], [GEO.tuboY, low[0][1].clone().rotateX(Math.PI / 2)]);
+  for (const [a, b] of low) SIMPLE.set(a, b);
+  for (const g of new Set([...Object.values(GEO), ...SIMPLE.values()])) half(g);
+}
+/** Compacta sem mudar o tamanho: estas formas já cabem entre -1 e 1. */
+function half(g: THREE.BufferGeometry) { pack(g, 1); }
+/** Barra de moldura: o desenho da folha corre pela face, no sentido do comprimento. */
+const bar = (band: keyof typeof TRIM_BANDS, up: boolean) => {
+  const g = new THREE.BoxGeometry(1, 1, 1), uv = g.attributes.uv, [a, b] = TRIM_BANDS[band];
+  for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i), across = up ? u : v; uv.setXY(i, up ? v : u, a + (b - a) * (0.02 + 0.96 * across)); }
+  half(g);
+  return g;
+};
+const JAMB = bar('batente', true), HEAD = bar('batente', false), RAIL_V = bar('perfil', true), RAIL_H = bar('perfil', false);
 const GLASS = '#bcdbe6';
 /** Cores que só aparecem em lâmpada, vela e fogo. */
 const BRIGHT = new Set(['#f7f2e2', '#f2e2b8', '#f7e6b8', '#e08a3c', '#f0cd5a']);
@@ -169,7 +202,7 @@ export function buildItem(i: Item, lit: boolean, from?: number[]) {
   const parts = partsOf(i), lamp = parts.some((p) => BRIGHT.has(p.c));
   const add = (to: THREE.Group, p: Part, at: readonly [number, number, number] = [0, 0, 0]) => {
     const shade = glow && (lamp ? BRIGHT.has(p.c) : p.c === 'c'), c = shade && i.glow?.color ? i.glow.color : partColor(i, p.c);
-    const k = part(to, GEO[p.s], mat(c, shade ? 'luz' : p.c === GLASS && p.h > 40 ? 'vidro' : 'liso'), p.x - at[0], p.z - at[2], p.y - at[1], p.w, p.h, p.d);
+    const k = part(to, GEO[p.s], mat(c, shade ? 'luz' : p.c === GLASS && (p.h > 40 || /vidro/i.test(i.type)) ? 'vidro' : finishOf(c, i.type, p.c === 'c')), p.x - at[0], p.z - at[2], p.y - at[1], p.w, p.h, p.d);
     // Primeiro inclina, depois gira no piso.
     k.rotation.set(((p.tilt ?? 0) * Math.PI) / 180, (-(p.r ?? 0) * Math.PI) / 180, 0, 'YXZ');
     if (shade) k.castShadow = false;
@@ -229,7 +262,7 @@ class Quads {
       const k = new THREE.Mesh(geo, m);
       k.castShadow = k.receiveShadow = !m.transparent;
       k.userData.own = true;
-      g.add(k);
+      g.add(packMesh(k));
     }
   }
 }
@@ -244,7 +277,7 @@ function plate(pts: XY[], holes: XY[][], y: number, d: number, m: THREE.Material
   k.position.z = (y - d / 2) * M;
   k.castShadow = k.receiveShadow = !m.transparent;
   k.userData.own = true;
-  return k;
+  return packMesh(k);
 }
 
 const pieces = new Map<string, THREE.ExtrudeGeometry>();
@@ -255,6 +288,7 @@ export function cobogoPanel(c: Cobogo, w: number, h: number, d: number, cut = In
     const v = (l: XY[]) => l.map(([x, y]) => new THREE.Vector2(x, y)), s = new THREE.Shape(v([[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]));
     s.holes.push(...(COBOGOS[c.model] ?? COBOGOS.quadrado).holes.map((l) => new THREE.Path(v(l))));
     geo = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5);
+    half(geo);
     pieces.set(c.model, geo);
   }
   const g = cobogoGrid(w, h, c), rows = Array.from({ length: g.nz }, (_, k) => k).filter((k) => (k + 0.5) * g.h < cut);
@@ -321,7 +355,7 @@ export function buildOpening(o: Opening, w: Pick<Wall, 'thickness'>, top: number
   if (s) return buildStyled(o, s, w.thickness, top, faceA, faceB);
   const g = new THREE.Group();
   const W = o.width, H = Math.min(o.height, top - o.sill), t = w.thickness, f = 5;
-  const frame = mat(TRIM);
+  const frame = mat(TRIM, 'moldura');
   const box = (x: number, y: number, z: number, a: number, h: number, d: number, m: THREE.Material = frame) => h > 0 && part(g, BOX, m, x, y, z, a, h, d);
   if (H <= 0) return g;
   if ((o.kind === 'arco' || o.kind === 'redonda') && o.sill + o.height <= top) {
@@ -341,8 +375,9 @@ export function buildOpening(o: Opening, w: Pick<Wall, 'thickness'>, top: number
     return g;
   }
   if (o.kind !== 'vao' && o.kind !== 'arco') {
-    box(-W / 2 + f / 2, 0, 0, f, H, t + 3); box(W / 2 - f / 2, 0, 0, f, H, t + 3);
-    if (o.sill + o.height <= top) box(0, H - f, 0, W, f, t + 3);
+    // Batentes e vergas usam a folha única de molduras.
+    for (const x of [-1, 1]) part(g, JAMB, frame, x * (W / 2 - f / 2), 0, 0, f, H, t + 3);
+    if (o.sill + o.height <= top) part(g, HEAD, frame, 0, H - f, 0, W, f, t + 3);
   }
   const side = o.flipSide ? 1 : -1, wide = o.open ?? 0.8, wood = mat(o.color ?? '#b58a63');
   const door = (hinge: number, width: number) => {
@@ -364,20 +399,20 @@ export function buildOpening(o: Opening, w: Pick<Wall, 'thickness'>, top: number
   if (o.kind === 'celeiro') { box(-h * wide * W * -1, 0, side * (t / 2 + 4), W + 6, H, 4, wood); box((h * W) / 2, H + 2, side * (t / 2 + 4), W * 2 + 10, 4, 2, mat('#33383d')); }
   if (o.kind === 'sanfonada') { const n = 8, pw = ((W - 2 * f) * (1 - wide * 0.8)) / n; for (let k = 0; k < n; k++) { const l = box(h * (W / 2 - f - pw * (k + 0.5)), 0, 0, (W - 2 * f) / n, H - f, 1.6, mat(o.color ?? '#e6e3dc')); if (l) l.rotation.y = (k % 2 ? 1 : -1) * Math.acos(Math.min(1, pw / ((W - 2 * f) / n))); } }
   if (['correr', 'janela', 'basculante', 'fixa', 'veneziana'].includes(o.kind)) {
-    const n = o.kind === 'basculante' || o.kind === 'fixa' ? 1 : 2, pw = (W - 2 * f) / n, rim = o.color ? mat(o.color) : frame;
+    const n = o.kind === 'basculante' || o.kind === 'fixa' ? 1 : 2, pw = (W - 2 * f) / n, rim = mat(o.color ?? TRIM, 'moldura');
     // O basculante gira pela borda de cima; as outras folhas correm.
     const tilt = o.kind === 'basculante' ? new THREE.Group() : null;
     if (tilt) { tilt.position.y = (H - f) * M; tilt.rotation.x = side * openness(o) * 0.8; g.add(tilt); }
-    const box = (x: number, y: number, z: number, a: number, h: number, d: number, m: THREE.Material) => h > 0 && part(tilt ?? g, BOX, m, x, tilt ? y - H + f : y, z, a, h, d);
+    const box = (x: number, y: number, z: number, a: number, h: number, d: number, m: THREE.Material, geo: THREE.BufferGeometry = BOX) => h > 0 && part(tilt ?? g, geo, m, x, tilt ? y - H + f : y, z, a, h, d);
     for (let k = 0; k < n; k++) {
       const slide = ['correr', 'janela', 'veneziana'].includes(o.kind) && k === 0 ? pw * openness(o) : 0;
       const x = -W / 2 + f + pw * (k + 0.5) + slide, z = n > 1 ? (k ? 2 : -2) : 0;
       if (o.kind === 'veneziana') for (let q = 0; q < Math.floor((H - 2 * f) / 7); q++) { const l = box(x, f + 1 + q * 7, z, pw - 6, 1.2, 5, rim); if (l) l.rotation.x = 0.6; }
       else box(x, f, z, pw, H - 2 * f, 1, mat(GLASS, 'vidro'));
-      box(x - pw / 2 + 1.5, f, z, 3, H - 2 * f, 3, rim); box(x + pw / 2 - 1.5, f, z, 3, H - 2 * f, 3, rim);
-      box(x, f, z, pw, 3, 3, rim);
+      for (const s of [-1, 1]) box(x + s * (pw / 2 - 1.5), f, z, 3, H - 2 * f, 3, rim, RAIL_V);
+      box(x, f, z, pw, 3, 3, rim, RAIL_H);
     }
-    if (o.sill > 20) part(g, BOX, frame, 0, -3, 0, W + 6, 3, t + 8);
+    if (o.sill > 20) part(g, HEAD, frame, 0, -3, 0, W + 6, 3, t + 8);
   }
   return g;
 }
@@ -473,13 +508,13 @@ export function buildWalls(floor: Floor, rooms: Rooms, cut: number, mode: WallMo
             const lo = Math.max(z0, b0), hi = Math.min(z1, b1), ta = Math.min(hi, t0), tb = Math.min(hi, t1);
             if (Math.max(ta, tb) > lo) q.quad(m, a, b, lo, Math.max(lo, ta), Math.max(lo, tb), u0, u1);
           }
-          const strip = (z: number, h: number, color: string) => {
-            const o0 = at(u0, side, 1.4), o1 = at(u1, side, 1.4);
-            q.quad(mat(color), o0, o1, z, z + h);
-            for (const k of [z, z + h]) q.poly(mat(color), [[a.x, k, a.y], [b.x, k, b.y], [o1.x, k, o1.y], [o0.x, k, o0.y]]);
+          const strip = (z: number, h: number, color: string, band: 'rodape' | 'rodateto') => {
+            const o0 = at(u0, side, 1.4), o1 = at(u1, side, 1.4), m = mat(color, 'moldura'), [v0, v1] = TRIM_BANDS[band].map((v, n) => (v + (n ? -0.004 : 0.004)) * TILE_CM);
+            q.poly(m, [[o0.x, z, o0.y], [o1.x, z, o1.y], [o1.x, z + h, o1.y], [o0.x, z + h, o0.y]], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+            for (const k of [z, z + h]) q.poly(m, [[a.x, k, a.y], [b.x, k, b.y], [o1.x, k, o1.y], [o0.x, k, o0.y]]);
           };
-          if (mode !== 'raiox' && !w.glass && room?.baseboard && z0 === 0) strip(0, Math.min(room.baseboard.h, z1, high), room.baseboard.color);
-          if (mode !== 'raiox' && !w.glass && room?.crown && z1 === Infinity && Math.min(t0, t1) >= floor.height) strip(floor.height - room.crown.h, room.crown.h, room.crown.color);
+          if (mode !== 'raiox' && !w.glass && room?.baseboard && z0 === 0) strip(0, Math.min(room.baseboard.h, z1, high), room.baseboard.color, 'rodape');
+          if (mode !== 'raiox' && !w.glass && room?.crown && z1 === Infinity && Math.min(t0, t1) >= floor.height) strip(floor.height - room.crown.h, room.crown.h, room.crown.color, 'rodateto');
         }
       }
       const a1 = at(u0, 1), b1 = at(u1, 1), a2 = at(u0, -1), b2 = at(u1, -1);
@@ -588,8 +623,8 @@ export function buildTopSlab(rooms: Rooms, h: number, holes: Pt[][], roofed: Mul
 /** Tetos do andar, com o forro de cada cômodo. `lit` acende as fitas e os pontos de luz. */
 export function buildCeiling(rooms: Rooms, h: number, holes: Pt[][], lit: boolean) {
   const g = new THREE.Group();
-  const flat = (shape: THREE.Shape, y: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), m); k.position.y = y * M; k.userData.own = true; g.add(k); };
-  const solid = (shape: THREE.Shape, y: number, thick: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: thick * M, bevelEnabled: false }).rotateX(Math.PI / 2), m); k.position.y = (y + thick) * M; k.userData.own = true; g.add(k); };
+  const flat = (shape: THREE.Shape, y: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), m); k.position.y = y * M; k.castShadow = k.receiveShadow = k.userData.own = true; g.add(k); };
+  const solid = (shape: THREE.Shape, y: number, thick: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: thick * M, bevelEnabled: false }).rotateX(Math.PI / 2), m); k.position.y = (y + thick) * M; k.receiveShadow = k.userData.own = true; g.add(k); };
   const ring = (out: Pt[], inn: Pt[]) => { const s = new THREE.Shape(v2(out)); s.holes.push(new THREE.Path(v2(inn))); return s; };
   for (const { room, face } of rooms) {
     if (room.noCeiling) continue;
@@ -834,7 +869,7 @@ function buildArea(a: Area) {
   const shape = new THREE.Shape(v2(a.pts));
   const top = new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2).translate(0, h * M, 0);
   if (a.slope) lift(top, -1);
-  const surface = pool ? new THREE.MeshStandardMaterial({ color, roughness: 0.12, metalness: 0.1, side: THREE.DoubleSide }) : a.kind === 'marca' ? mat(color, 'raiox') : def.floor && !a.color ? floorMat(def.floor) : mat(color);
+  const surface = pool ? mat(color, 'agua') : a.kind === 'marca' ? mat(color, 'raiox') : def.floor && !a.color ? floorMat(def.floor) : mat(color);
   const m = new THREE.Mesh(top, surface);
   m.receiveShadow = true;
   m.userData = { own: true, ground: true };

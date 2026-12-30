@@ -4,7 +4,7 @@ import { FLOORS } from './catalog';
 /** Lado do ladrilho de textura, em centímetros. A mesma imagem serve à planta e ao 3D. */
 export const TILE_CM = 240;
 const PX = 256;
-const cache = new Map<FloorMaterial, HTMLCanvasElement>();
+const cache = new Map<string, HTMLCanvasElement>();
 const urls = new Map<FloorMaterial, string>();
 
 function rng(seed: number) {
@@ -22,14 +22,15 @@ function bricks(g: CanvasRenderingContext2D, r: () => number, shade: (a: number)
   }
 }
 
-const walls = new Map<WallMaterial, HTMLCanvasElement>();
+const walls = new Map<string, HTMLCanvasElement>();
 /** Textura de parede em tons de cinza claro: a cor escolhida para a parede entra por multiplicação. */
-export function wallCanvas(m: WallMaterial) {
-  const hit = walls.get(m);
+export function wallCanvas(m: WallMaterial, fine = 1) {
+  const hit = walls.get(m + fine);
   if (hit) return hit;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = PX;
+  cv.width = cv.height = PX * fine;
   const g = cv.getContext('2d')!, r = rng(m.length * 577 + 3);
+  g.scale(fine, fine);
   const shade = (a: number) => (a > 0 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${-a})`);
   g.fillStyle = '#e8e8e8';
   g.fillRect(0, 0, PX, PX);
@@ -39,16 +40,18 @@ export function wallCanvas(m: WallMaterial) {
   if (m === 'listras') { const n = 12, s = PX / n; g.fillStyle = shade(-0.13); for (let i = 0; i < n; i += 2) g.fillRect(i * s, 0, s, PX); }
   if (m === 'pedra') { const n = 10, h = PX / n; for (let j = 0; j < n; j++) { let x = 0; while (x < PX) { const w = 20 + r() * 40; g.fillStyle = shade(-0.05 - r() * 0.3); g.fillRect(x, j * h, w - 1.5, h - 1.5); x += w; } } }
   if (m === 'cimento') for (let i = 0; i < 260; i++) { g.fillStyle = shade((r() - 0.5) * 0.07); g.beginPath(); g.arc(r() * PX, r() * PX, 8 + r() * 30, 0, 7); g.fill(); }
-  walls.set(m, cv);
+  walls.set(m + fine, cv);
   return cv;
 }
 
-export function floorCanvas(m: FloorMaterial) {
-  const hit = cache.get(m);
+/** `fine` multiplica a definição do mesmo desenho. */
+export function floorCanvas(m: FloorMaterial, fine = 1) {
+  const hit = cache.get(m + fine);
   if (hit) return hit;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = PX;
+  cv.width = cv.height = PX * fine;
   const g = cv.getContext('2d')!;
+  g.scale(fine, fine);
   const r = rng(m.length * 971 + m.charCodeAt(0));
   g.fillStyle = FLOORS[m].color;
   g.fillRect(0, 0, PX, PX);
@@ -130,7 +133,7 @@ export function floorCanvas(m: FloorMaterial) {
       g.fillRect(r() * PX, r() * PX, 2, m === 'grama' ? 4 : 2);
     }
   }
-  cache.set(m, cv);
+  cache.set(m + fine, cv);
   return cv;
 }
 

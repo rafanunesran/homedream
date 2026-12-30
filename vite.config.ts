@@ -38,4 +38,12 @@ const legal = (): Plugin => ({
   generateBundle() { for (const [fileName, source] of Object.entries(PAGES)) this.emitFile({ type: 'asset', fileName, source }); },
 });
 
-export default defineConfig({ plugins: [react(), offline(), legal()], build: { chunkSizeWarningLimit: 900 } });
+export default defineConfig({ plugins: [react(), offline(), legal()], build: {
+  chunkSizeWarningLimit: 900,
+  rolldownOptions: {
+    // Tree shaking: o que ninguém usa sai do app, inclusive leituras de propriedade sem efeito.
+    treeshake: { propertyReadSideEffects: false, unknownGlobalSideEffects: false },
+    // O React muda pouco: em arquivo próprio, uma versão nova do app não obriga a baixar de novo.
+    output: { codeSplitting: { groups: [{ name: 'react', test: /node_modules\/(react|react-dom|scheduler)\// }] } },
+  },
+} });

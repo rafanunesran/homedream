@@ -8,6 +8,7 @@ import { addRoom, applyStyle, furnishFloor, KINDS, SHAPES, shapePoints, STYLES, 
 import { dxf } from '../model/report';
 import { syncRooms } from '../model/geometry';
 import { floorBounds } from '../editor/Plan2D';
+import { pickLevel, setFx, useQuality, type Level } from '../editor/quality';
 import { setLook, stage, useLook, type Flat, type Look } from '../editor/look';
 import { useAccount } from '../storage/sync';
 import { openAll, addBasement, copyFloor, editFloor, editProject, editQuiet, moveFloor, openRoof, removeFloor, select, setPrefs, setTool, showFloor, useEditor, useFloor, usePrefs } from '../store';
@@ -198,6 +199,29 @@ function RealWorld() {
   </Fold>;
 }
 
+const LEVELS: Record<Level, string> = { leve: 'Leve', medio: 'Médio', alto: 'Alto' };
+const ABOUT: Record<Level, string> = {
+  leve: 'Só luz, sombra e materiais básicos. Para celular simples ou para poupar bateria.',
+  medio: 'Leve enquanto você se move. Reflexo, vidro e foco aparecem quando a câmera para.',
+  alto: 'Reflexo e refração o tempo todo, e sombra das luminárias.',
+};
+function Realism() {
+  const { pick, level, fx } = useQuality(), low = level === 'leve';
+  return <Fold title="Realismo" open>
+    <Segment label="Qualidade do 3D" value={pick} options={{ auto: 'Automática', ...LEVELS }} onChange={pickLevel} />
+    <p className="quiet wide">{pick === 'auto' ? `Usando ${LEVELS[level].toLowerCase()} neste aparelho. ` : ''}{ABOUT[level]}</p>
+    {!low && <>
+      <Segment label="Cor" value={fx.tone} options={{ natural: 'Natural', quente: 'Quente', frio: 'Fria', cinema: 'Cinema' }} onChange={(tone) => setFx({ tone })} />
+      <Slider label="Desfoque do fundo" min={0} max={1} step={0.05} value={fx.focus} text={!fx.focus ? 'desligado' : fx.focus < 0.4 ? 'suave' : fx.focus < 0.75 ? 'médio' : 'forte'} onChange={(focus) => setFx({ focus })} />
+      <Check label="Reflexo nos pisos lisos" value={fx.mirror} onChange={(mirror) => setFx({ mirror })} />
+      <Check label="Vidro com refração" value={fx.glass} onChange={(glass) => setFx({ glass })} />
+      <Check label="Raios de luz e poeira no ar" value={fx.rays} onChange={(rays) => setFx({ rays })} />
+      <Check label="Brilho em volta das luzes" value={fx.bloom} onChange={(bloom) => setFx({ bloom })} />
+      <Check label="Desfoque ao mover a câmera" value={fx.blur} onChange={(blur) => setFx({ blur })} />
+    </>}
+  </Fold>;
+}
+
 export function ScenePanel() {
   const p = useEditor((s) => s.project!);
   const look = useLook(), roofing = useEditor((s) => s.roofing);
@@ -228,6 +252,7 @@ export function ScenePanel() {
       <Slider label="Altura dos olhos no passeio" min={60} max={220} step={5} value={look.eye} text={`${(look.eye / 100).toFixed(2).replace('.', ',')} m`} onChange={(eye) => setLook({ eye })} />
       <Slider label="Zoom da lente" min={25} max={95} step={1} value={120 - look.fov} text={look.fov > 62 ? 'aberta' : look.fov < 38 ? 'fechada' : 'normal'} onChange={(v) => setLook({ fov: 120 - v })} />
     </Fold>}
+    <Realism />
     <RealWorld />
     <Fold title="Câmeras salvas" open={cams.length > 0}>
       <button className="btn wide" disabled={!!look.flat} onClick={save}><Plus size={17} />Salvar a vista atual</button>
