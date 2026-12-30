@@ -6,7 +6,8 @@ import { styleOf } from '../model/openings';
 import { newItem, newOpening } from '../model/templates';
 import { ROOF_EXTRAS, type P3 } from '../model/roof';
 import type { OpeningKind, RoofExtraKind } from '../model/types';
-import { buildItem, buildOpening, mat, roofPiece } from './build3d';
+import { buildItem, buildOpening, LAMP, mat, roofPiece } from './build3d';
+import { studioLight } from './sky';
 
 const SIDE = 176;
 const done = new Map<string, string>();
@@ -22,7 +23,9 @@ function open() {
   const scene = new THREE.Scene(), sun = new THREE.DirectionalLight('#fff3df', 2.6), fill = new THREE.DirectionalLight('#eaf2ff', 0.7);
   sun.position.set(-2.5, 5, 4);
   fill.position.set(4, 1, 1);
-  scene.add(sun, fill, new THREE.HemisphereLight('#f3f8ff', '#b9b3a3', 1.7));
+  scene.add(sun, fill, new THREE.HemisphereLight('#f3f8ff', '#b9b3a3', 1.1));
+  scene.environment = studioLight(renderer);
+  scene.environmentIntensity = 0.5;
   return { renderer, scene, camera: new THREE.OrthographicCamera() };
 }
 
@@ -51,7 +54,7 @@ function draw(o: THREE.Object3D, from: THREE.Vector3) {
   o.traverse((k) => { if (k instanceof THREE.Mesh && k.material instanceof THREE.MeshStandardMaterial && k.material.emissiveIntensity > 1.5) lit.add(k.material); });
   lit.forEach((m) => { m.emissiveIntensity = 0.22; });
   renderer.render(scene, camera);
-  lit.forEach((m) => { m.emissiveIntensity = 1.6; });
+  lit.forEach((m) => { m.emissiveIntensity = LAMP; });
   scene.remove(o);
   if (renderer.getContext().isContextLost()) throw new Error('3D interrompido');
   return renderer.domElement.toDataURL('image/webp', 0.85);

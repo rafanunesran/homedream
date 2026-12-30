@@ -41,6 +41,8 @@ Um andar novo nasce das paredes do andar de baixo (`src/model/newFloor.ts`): con
 - Dutos do poço canadense: `tubeHeights` em `src/model/earthTube.ts` leva a saída (e, se pedido, a captação) até passar do telhado do último andar.
 - Modelos de portas e janelas: `src/model/openings.ts`. Cobogós: `src/model/cobogo.ts`. Poço canadense: `src/model/earthTube.ts` (contas, só estimativa) e `src/editor/earthTube3d.ts`. Miniaturas 3D do catálogo: `src/editor/thumbs.ts`.
 - Fundo em PDF e DXF: `src/ui/planFile.ts` e `src/model/dxfIn.ts`. O leitor de PDF (pdf.js) só é baixado quando alguém abre um PDF.
+- Realismo do 3D: `src/editor/surface.ts` (acabamento de cada material: ruído, relevo, mapas PBR, vidro, folha de frisos), `sky.ts` (céu HDR feito por código e a luz que sai dele) e `fx.ts` (oclusão, luz no ar, brilho, cor, desfoque, reflexo do piso e poeira). Em movimento sai um quadro simples; com a câmera parada, a cena soma amostras e depois para de desenhar.
+- Leveza do 3D: `src/editor/batch.ts` (junta peças iguais, corta o que está fora da vista, simplifica o que está longe), `impostor.ts` (item distante vira foto), `pack.ts` (malhas compactadas), `src/model/sight.ts` (no passeio, esconde cômodos que nenhuma porta ou janela deixa ver) e `quality.ts` (níveis leve, médio e alto; o automático mede e desce sozinho). Material novo passa por `mat()` em `build3d.ts`, ou não entra nos lotes.
 - Realidade aumentada: `ar()` em `scene.ts`, por WebXR. O botão só aparece em aparelhos compatíveis.
 - Fotos, versões e modelos GLB ficam no IndexedDB do aparelho (`src/storage/blobs.ts`). O link compartilhado leva a planta comprimida no próprio endereço (`share.ts`), sem servidor.
 

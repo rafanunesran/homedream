@@ -6,11 +6,19 @@ import { inFace, inside, roomFaces, snapItemToWall } from '../model/geometry';
 import { roofAt, roofTop, skyHoles } from '../model/roof';
 import { roofArea } from '../model/roofArea';
 import { itemDef } from '../model/catalog';
+import { corners } from '../model/arrange';
 import { ajar, opened } from '../model/moves';
 import { canOpen, openness } from '../model/openings';
 import { tubeHeights } from '../model/earthTube';
 import { buildCeiling, buildFloors, ceilingLights, buildItem, buildOutside, buildRoof, buildTopSlab, buildWalls, leavesIn, roofHalo, drop, swing, M, placeItem, SLAB, slabHoles, sunAt } from './build3d';
 import { LOOK, type Look } from './look';
+import { Batch, HIDDEN } from './batch';
+import { Pipeline } from './fx';
+import { unpack } from './pack';
+import { measure, useQuality, type Level as Detail } from './quality';
+import { Sky, unmap } from './sky';
+import { dress, refract, shared } from './surface';
+import { gaps, inSight, OUT } from '../model/sight';
 
 const LOW = 110;
 const GROUND = { grama: '#a9bd94', areia: '#dccba4', cimento: '#bfc1bf', branco: '#f1f1ee' };
@@ -26,6 +34,13 @@ const onlyOpen = (a: Opening[], b: Opening[]) => a.length === b.length && a.ever
 const GEOMETRY = ['w', 'd', 'h', 'color', 'type', 'tint', 'flip', 'img', 'asset', 'off', 'glow'] as const;
 const sameShape = (a: Item, b: Item) => GEOMETRY.every((c) => a[c] === b[c]) && (a.gear === b.gear || JSON.stringify(a.gear) === JSON.stringify(b.gear)) && (a.mod === b.mod || JSON.stringify({ ...a.mod, open: 0 }) === JSON.stringify({ ...b.mod, open: 0 }));
 const SWING_MS = 450;
+/** Amostras somadas com a câmera parada e quanto esperar antes de começar, em ms. */
+const STILL: Record<Detail, number> = { leve: 0, medio: 20, alto: 32 }, CALM = 140;
+/** Por quantos segundos a poeira continua no ar depois do último toque. */
+const DRIFT = 25;
+const RATIO: Record<Detail, number> = { leve: 1.5, medio: 1.75, alto: 2 }, LAMPS: Record<Detail, number> = { leve: 5, medio: 8, alto: 12 };
+/** Sequência de Halton: cobre a área por igual com poucas amostras. */
+const halton = (n: number, b: number) => { let f = 1, r = 0; for (let k = n + 1; k > 0; k = Math.floor(k / b)) { f /= b; r += f * (k % b); } return r; };
 
 export class HouseScene {
   private renderer: THREE.WebGLRenderer;
@@ -65,25 +80,49 @@ export class HouseScene {
   private down: { x: number; y: number; id: number; drag: Item | null; piece: string | null; off: Pt; moved: boolean } | null = null;
   private fingers = 0;
   private off: (() => void)[] = [];
+  private batch = new Batch();
+  private fx: Pipeline | null = null;
+  private sky: Sky;
+  private env: THREE.Texture | null = null;
+  /** Cor do horizonte como deve aparecer na tela. */
+  private haze = new THREE.Color('#dfeaf1');
+  private night = false;
+  private plain = false;
+  /** Algo na cena mudou de lugar ou de forma: refaz os lotes antes do próximo quadro. */
+  private dirty = true;
+  private moving = true;
+  private sample = 0;
+  private calm = 0;
+  private lastMove = 0;
+  private stamp = 0;
+  private focus = 5;
+  private sunAt0 = new THREE.Vector3();
+  private shifted = false;
+  private bulbs: THREE.PointLight[] = [];
+  private view: { floor: Floor; faces: ReturnType<typeof roomFaces>; gaps: ReturnType<typeof gaps>; holes: boolean } | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement, private ev: SceneEvents) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
-    this.scene.background = new THREE.Color('#dfeaf1');
-    this.scene.fog = new THREE.Fog('#dfeaf1', 60, 190);
+    // O vidro com refração usa uma cópia da cena em resolução menor.
+    this.renderer.transmissionResolutionScale = 0.6;
+    // As posições são recalculadas só quando algo muda, e não a cada quadro.
+    this.scene.matrixWorldAutoUpdate = false;
+    this.sky = new Sky(this.renderer);
+    this.scene.add(this.sky.dome, this.batch.group);
     this.scene.add(this.hemi, this.sun, this.sun.target, this.lamps);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
-    const ground = this.ground = new THREE.Mesh(new THREE.CircleGeometry(200, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a9bd94', roughness: 1 }));
+    this.sun.shadow.normalBias = 0.06;
+    const ground = this.ground = new THREE.Mesh(new THREE.CircleGeometry(200, 48).rotateX(-Math.PI / 2), dress(new THREE.MeshStandardMaterial({ color: '#a9bd94' }), 'chao'));
     ground.position.y = -0.02;
     ground.receiveShadow = true;
+    ground.userData.own = true;
     ground.userData.ground = true;
     this.scene.add(ground, this.outline, this.halo);
     this.outline.visible = false;
@@ -105,15 +144,34 @@ export class HouseScene {
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { this.keys.add(k); this.target = null; e.preventDefault(); this.draw(); }
     });
     on(window, 'keyup', (e) => { this.keys.delete(e.key.toLowerCase()); });
-    on(window, 'homedream:3d' as keyof HTMLElementEventMap, () => { this.renderer.shadowMap.needsUpdate = true; this.draw(); });
+    on(window, 'homedream:3d' as keyof HTMLElementEventMap, () => { this.stale(); this.draw(); });
     // O celular pode tomar a memória do 3D com o app em segundo plano; na volta, desenha de novo.
-    on(canvas, 'webglcontextrestored' as keyof HTMLElementEventMap, () => { this.renderer.shadowMap.needsUpdate = true; this.draw(); });
+    on(canvas, 'webglcontextrestored' as keyof HTMLElementEventMap, () => { this.batch.cards.reset(); this.stale(); this.draw(); });
     on(window, 'blur', () => { this.keys.clear(); });
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(canvas.parentElement!);
     this.off.push(() => ro.disconnect());
+    this.off.push(useQuality.subscribe((q, p) => { if (q.level !== p.level) this.setLevel(); else if (q.fx !== p.fx) this.draw(); }));
+    this.setLevel();
+  }
+
+  private get detail() { return useQuality.getState().level; }
+  /** Liga e desliga o que o nível pede. */
+  private setLevel() {
+    const d = this.detail;
+    if (d === 'leve') { this.fx?.dispose(); this.fx = null; }
+    else this.fx ??= new Pipeline(this.renderer);
+    shared.hdDetail.value = d === 'leve' ? 0 : 1;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, RATIO[d]));
+    const s = d === 'leve' ? 1024 : 2048;
+    if (this.sun.shadow.mapSize.x !== s) { this.sun.shadow.mapSize.set(s, s); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    this.sun.shadow.radius = d === 'leve' ? 1 : 1.6;
+    if (this.levels.length) { this.lightLamps(); this.paintSky(); }
+    this.stale();
     this.resize();
   }
+  /** A cena mudou: sombras e lotes precisam ser refeitos. */
+  private stale() { this.dirty = true; this.renderer.shadowMap.needsUpdate = true; for (const b of this.bulbs) b.shadow.needsUpdate = true; }
 
   private resize() {
     const p = this.canvas.parentElement!;
@@ -209,8 +267,11 @@ export class HouseScene {
     if (first || raised || (wider && !this.walking)) this.home();
     else if (switched && !this.walking) { const dy = this.level.y * M - this.orbit.target.y + 0.8; this.orbit.target.y += dy; this.camera.position.y += dy; this.orbit.update(); }
     this.orbit.enabled = !this.walking && !look.flat;
+    this.view = null;
+    this.dirty = true;
     this.aimSun(shadows);
     this.lightLamps();
+    if (shadows) this.stale();
     this.mark();
     this.draw();
   }
@@ -219,7 +280,7 @@ export class HouseScene {
   private move(o: THREE.Object3D, set: (v: number) => void, from: number, to: number) {
     this.swings = this.swings.filter((s) => s.o !== o);
     if (from === to) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { set(to); this.renderer.shadowMap.needsUpdate = true; this.draw(); return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { set(to); this.stale(); this.draw(); return; }
     this.swings.push({ o, set, from, to, t0: 0 });
     this.draw();
   }
@@ -233,7 +294,7 @@ export class HouseScene {
       s.set(s.from + (s.to - s.from) * k * k * (3 - 2 * k));
       return k < 1;
     });
-    this.renderer.shadowMap.needsUpdate = true;
+    this.stale();
     if (!this.swings.length) this.mark();
     return this.swings.length > 0;
   }
@@ -267,21 +328,26 @@ export class HouseScene {
     this.renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(c.axis === 'x' ? -1 : 0, 0, c.axis === 'z' ? -1 : 0), v)];
   }
 
-  /** Até 12 luminárias acesas: mais que isso pesa demais no celular. */
+  /** Luzes práticas: as luminárias da casa iluminam de verdade. As duas primeiras fazem sombra no nível alto. */
   private lightLamps() {
-    this.lamps.clear();
-    if (!this.lit) return;
-    const l = this.level, on = l.floor.items.filter((i) => itemDef(i.type).light && !i.off && !i.hidden).slice(0, 12);
-    for (const i of on) {
-      const p = new THREE.PointLight(i.glow?.color ?? '#ffd9a0', (itemDef(i.type).tech ? 3 : 6) * (i.glow?.power ?? 1), 9, 1.8);
-      p.position.set(i.x * M, (l.y + i.elev + (i.elev > 150 ? -8 : i.h + 6)) * M, i.y * M);
-      this.lamps.add(p);
+    const l = this.level, max = LAMPS[this.detail], want: { color: string; power: number; far: number; at: [number, number, number] }[] = [];
+    if (this.lit) {
+      for (const i of l.floor.items.filter((i) => itemDef(i.type).light && !i.off && !i.hidden).slice(0, max)) want.push({ color: i.glow?.color ?? '#ffd9a0', power: (itemDef(i.type).tech ? 3 : 6) * (i.glow?.power ?? 1), far: 9, at: [i.x * M, (l.y + i.elev + (i.elev > 150 ? -8 : i.h + 6)) * M, i.y * M] });
+      for (const c of ceilingLights(roomFaces(l.floor), l.floor.height).slice(0, max - want.length)) want.push({ color: c.color, power: c.power, far: 8, at: [c.x * M, (l.y + c.z) * M, c.y * M] });
     }
-    for (const c of ceilingLights(roomFaces(l.floor), l.floor.height).slice(0, 12 - on.length)) {
-      const p = new THREE.PointLight(c.color, c.power, 8, 1.8);
-      p.position.set(c.x * M, (l.y + c.z) * M, c.y * M);
-      this.lamps.add(p);
-    }
+    while (this.bulbs.length > want.length) { const b = this.bulbs.pop()!; b.removeFromParent(); b.dispose(); }
+    want.forEach((w, n) => {
+      let b = this.bulbs[n];
+      if (!b) {
+        b = this.bulbs[n] = new THREE.PointLight('#ffffff', 1, 9, 1.8);
+        b.shadow.mapSize.set(512, 512); b.shadow.radius = 3; b.shadow.bias = -0.002; b.shadow.normalBias = 0.03; b.shadow.camera.near = 0.3; b.shadow.autoUpdate = false; b.shadow.needsUpdate = true;
+        this.lamps.add(b);
+      }
+      const cast = this.detail === 'alto' && n < 2;
+      if (b.castShadow !== cast || b.position.distanceToSquared(new THREE.Vector3(...w.at)) > 1e-8) b.shadow.needsUpdate = true;
+      b.castShadow = cast; b.color.set(w.color); b.intensity = w.power; b.distance = w.far; b.position.set(...w.at);
+    });
+    if (this.bulbs.some((b) => b.castShadow && b.shadow.needsUpdate)) this.renderer.shadowMap.needsUpdate = true;
   }
 
   private get level() { return this.levels.find((l) => l.floor.id === this.active) ?? this.levels.at(-1)!; }
@@ -302,28 +368,47 @@ export class HouseScene {
     const from = night ? new THREE.Vector3(-0.4, 1, 0.3).normalize() : dir.clone().setY(Math.max(0.09, dir.y)).normalize();
     this.sun.color.set(night ? '#8fa8d8' : '#ffb066').lerp(new THREE.Color('#fff3df'), night ? 0 : k);
     this.sun.intensity = night ? 0.25 : 1 + 1.5 * k;
-    this.hemi.intensity = night ? 0.28 : 0.9 + 1.0 * k;
+    // Quase toda a luz do ambiente vem do céu HDR; esta só levanta um pouco as sombras.
+    this.hemi.intensity = night ? 0.12 : 0.3 + 0.25 * k;
     const cloud = night ? 0 : this.sunSet.clouds ?? 0;
     this.sun.intensity *= 1 - 0.85 * cloud;
     this.hemi.intensity *= 1 + 0.25 * cloud;
     for (const l of [this.sun, this.dome]) {
       l.target.position.copy(c);
       l.position.copy(c).add(from.clone().multiplyScalar(r * 2.2));
+      l.updateMatrixWorld(); l.target.updateMatrixWorld();
       const s = l.shadow.camera;
       Object.assign(s, { left: -r, right: r, top: r, bottom: -r, near: 0.5, far: r * 4.4 });
       s.updateProjectionMatrix();
     }
+    this.sunAt0.copy(this.sun.position); this.shifted = false;
     const day = new THREE.Color('#f0c39a').lerp(new THREE.Color('#dfeaf1'), k), sky = this.sunSet.sky;
     const color = sky === 'claro' ? new THREE.Color('#ffffff') : sky === 'estudio' ? new THREE.Color('#d9d8d3') : night ? new THREE.Color('#141c2b') : day.lerp(new THREE.Color('#c3c9cd'), cloud);
-    this.scene.fog = new THREE.Fog(color, 60, 190);
+    this.haze = color; this.night = night; this.plain = sky === 'claro' || sky === 'estudio';
+    this.paintSky();
     if (sky === 'foto' && this.sunSet.skyImg) {
       if (this.skyImg?.src !== this.sunSet.skyImg) { const t = new THREE.TextureLoader().load(this.sunSet.skyImg, () => this.draw()); t.colorSpace = THREE.SRGBColorSpace; this.skyImg = { src: this.sunSet.skyImg, t }; }
-      this.scene.background = this.skyImg!.t;
-    } else this.scene.background = color;
-    if (shadows || moved) this.renderer.shadowMap.needsUpdate = true;
+    }
+    if (shadows || moved) this.stale();
+  }
+
+  /** Fundo, neblina e luz do ambiente. As cores passam pela curva de tons quando há pós-processamento. */
+  private paintSky() {
+    const k = Math.max(0, Math.min(1, sunAt(this.sunSet).alt / 0.5)), s = this.sunSet, photo = s.sky === 'foto' && this.skyImg && s.skyImg, flat = !!this.look.flat && !this.walking, color = this.fx ? unmap(this.haze) : this.haze;
+    this.env = this.sky.set({ color: this.haze, dir: this.sunDir, alt: sunAt(s).alt, clouds: this.night ? 0.3 : s.clouds ?? 0, soil: new THREE.Color(GROUND[s.ground]), plain: this.plain });
+    this.scene.environment = this.env;
+    // Dentro de casa entra menos luz do céu; os olhos (a exposição) compensam.
+    this.scene.environmentIntensity = this.night ? 1.5 : (0.62 + 0.13 * k) * (this.walking ? 0.95 : 1);
+    this.renderer.toneMappingExposure = 1.05 * (this.walking ? 1.22 : 1);
+    this.sky.dome.visible = !this.plain && !photo && !flat;
+    this.scene.background = photo ? this.skyImg!.t : this.sky.dome.visible ? null : color;
+    this.scene.backgroundIntensity = this.fx ? 1.7 : 1;
+    this.scene.fog = flat ? null : new THREE.Fog(color, 60, 190);
+    this.batch.cards.reset();
   }
 
   home() {
+    this.fx?.jump();
     const b = this.bounds();
     if (this.level.roof.visible && this.level.roof.children.length) b.union(new THREE.Box3().setFromObject(this.level.roof));
     const c = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3());
@@ -338,6 +423,7 @@ export class HouseScene {
 
   private mark() {
     drop(this.halo); this.halo = new THREE.Group(); this.scene.add(this.halo);
+    this.dirty = true;
     const f = this.level?.floor, e = this.look.roofing && !this.walking && f?.roof?.extras?.find((k) => k.id === this.selected), at = e && roofAt(roofTop(f), e.x, e.y);
     if (e && at) { this.halo.add(roofHalo(e, at, '#c8481a')); this.halo.position.y = (this.level.y + f.height) * M; }
     const k = this.selected && this.level?.items.get(this.selected);
@@ -375,6 +461,10 @@ export class HouseScene {
     }
     this.camera.updateProjectionMatrix();
     this.levels.forEach((l) => { l.ceiling.visible = on || !!this.look.cut; });
+    this.fx?.jump();
+    // O forro passa a fazer sombra, para o sol entrar só pelas janelas.
+    this.stale();
+    this.paintSky();
     this.mark();
     this.draw();
   }
@@ -383,12 +473,14 @@ export class HouseScene {
   jump(p: Pt) {
     if (!this.walking) return;
     this.target = null;
+    this.fx?.jump();
     this.camera.position.set(p.x * M, (this.level.y + this.look.eye) * M, p.y * M);
     this.draw();
   }
 
   private cast(e: PointerEvent, objs: THREE.Object3D[]) {
     const r = this.canvas.getBoundingClientRect();
+    this.ray.layers.enable(HIDDEN);
     this.ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.eye(this.camera.aspect));
     // O raio também acerta o que está escondido (forro, telhado) ou cortado; isso não conta como toque.
     const seen = (o: THREE.Object3D | null): boolean => !o || (o.visible && seen(o.parent));
@@ -427,6 +519,7 @@ export class HouseScene {
   }
   /** Enquadra o telhado: reto, de cima, ou inclinado. */
   roofView(above: boolean) {
+    this.fx?.jump();
     const b = new THREE.Box3();
     for (const l of this.levels) if (l.roof.visible && l.roof.children.length) b.union(new THREE.Box3().setFromObject(l.roof));
     if (b.isEmpty()) b.copy(this.bounds());
@@ -550,7 +643,9 @@ export class HouseScene {
     if (this.look.walls !== 'auto' || this.walking || this.look.flat) return;
     for (const g of this.level.walls.children) {
       const o = g.userData.out as { n: Pt; c: Pt } | undefined;
-      if (o) g.visible = (this.camera.position.x - o.c.x) * o.n.x + (this.camera.position.z - o.c.y) * o.n.y < 0;
+      if (!o) continue;
+      const seen = (this.camera.position.x - o.c.x) * o.n.x + (this.camera.position.z - o.c.y) * o.n.y < 0;
+      if (seen !== g.visible) { g.visible = seen; this.dirty = true; }
     }
   }
   /** Câmera em uso: a comum ou a das vistas retas (fachadas e vista de cima), sem perspectiva. */
@@ -579,26 +674,126 @@ export class HouseScene {
     this.ortho.updateProjectionMatrix();
     return this.ortho;
   }
-  private render(aspect = this.camera.aspect) {
-    this.hideNear();
-    const r = this.renderer, cam = this.eye(aspect), clip = r.clippingPlanes;
-    if (!clip.length) { r.render(this.scene, cam); return; }
-    // O corte vale só para a casa: o terreno é desenhado antes, inteiro.
-    const back = this.scene.background, on = this.levels.map((l) => l.root.visible);
-    this.levels.forEach((l) => { l.root.visible = false; });
-    r.clippingPlanes = [];
-    r.render(this.scene, cam);
-    this.levels.forEach((l, i) => { l.root.visible = on[i]; });
-    r.clippingPlanes = clip;
-    this.ground.visible = false; this.scene.background = null; r.autoClear = false;
-    r.render(this.scene, cam);
-    r.autoClear = true; this.scene.background = back; this.ground.visible = true;
+  /** Cômodo de cada móvel, para saber o que as paredes escondem. */
+  private cells(i: Item): number[] {
+    this.view ??= this.plan();
+    const at = [{ x: i.x, y: i.y }, ...corners(i)], out = new Set(at.map((p) => this.view!.faces.findIndex((f) => inFace(p, f.face))));
+    return [...out];
+  }
+  private plan() { const floor = this.level.floor, faces = roomFaces(floor), n = this.levels.indexOf(this.level); return { floor, faces, gaps: gaps(floor, faces.map((f) => f.face)), holes: slabHoles(floor, this.levels[n - 1]?.floor).length > 0 || (!!this.levels[n + 1] && slabHoles(this.levels[n + 1].floor, floor).length > 0) }; }
+  /** Refaz os lotes se algo mudou e escolhe o que desenhar para a câmera. */
+  private sort(cam: THREE.Camera, mirror?: number) {
+    if (this.dirty) {
+      this.dirty = false;
+      this.scene.updateMatrixWorld();
+      this.batch.sync(this.levels.map((l) => l.root), (id) => {
+        const n = this.levels.findIndex((l) => l.items.has(id)), i = this.levels[n]?.items.get(id)?.i;
+        return { level: n, cells: i && this.levels[n] === this.level ? this.cells(i) : null, still: !!i && id !== this.selected && !this.swings.length, key: i ? JSON.stringify({ ...i, id: 0, x: 0, y: 0, elev: 0, group: 0 }) : id };
+      });
+    }
+    let hidden: ((u: { cells: number[] | null }) => boolean) | undefined;
+    if (this.walking && cam === this.camera && !this.swings.length) {
+      this.view ??= this.plan();
+      const p = this.camera.position, eye = { x: p.x / M, y: p.z / M }, faces = this.view.faces.map((f) => f.face);
+      // Fora de um cômodo, ou no alto (câmera salva), não há parede para confiar.
+      if (faces.some((f) => inFace(eye, f)) && p.y < (this.level.y + this.level.floor.height) * M) {
+        const seen = inSight(eye, faces, this.view.gaps), others = this.view.holes || seen.has(OUT);
+        hidden = (u) => (u.cells ? !u.cells.some((c) => seen.has(c)) : !others);
+      }
+    }
+    this.batch.cull({ cam, height: this.renderer.domElement.height, hidden, cards: true, mirror });
+    if (this.batch.cards.waiting) this.batch.cards.shoot(this.renderer, { sun: this.sun, hemi: this.hemi, env: this.env, envK: this.scene.environmentIntensity });
   }
 
-  draw() {
+  private paint(cam: THREE.Camera) {
+    const r = this.renderer, clip = r.clippingPlanes;
+    if (!clip.length) { r.render(this.scene, cam); return; }
+    // O corte vale só para a casa: o terreno é desenhado antes, inteiro.
+    const back = this.scene.background, on = this.levels.map((l) => l.root.visible), dome = this.sky.dome.visible;
+    const house = (v: boolean) => { this.levels.forEach((l, i) => { l.root.visible = v && on[i]; }); this.batch.group.visible = v; };
+    house(false);
+    r.clippingPlanes = [];
+    r.render(this.scene, cam);
+    house(true);
+    r.clippingPlanes = clip;
+    this.ground.visible = false; this.scene.background = null; this.sky.dome.visible = false; r.autoClear = false;
+    r.render(this.scene, cam);
+    r.autoClear = true; this.scene.background = back; this.ground.visible = true; this.sky.dome.visible = dome;
+  }
+
+  /** Desenha um quadro. `sample` 0 é o de movimento; os outros afinam a imagem parada. */
+  private render(aspect = this.camera.aspect, sample = 0, blur = false) {
+    const { level, fx, scale } = useQuality.getState();
+    this.hideNear();
+    const cam = this.eye(aspect) as THREE.PerspectiveCamera | THREE.OrthographicCamera, rest = sample > 0;
+    if (!rest) { this.settle(); this.sort(cam, this.fx && fx.mirror ? this.level.y * M : undefined); }
+    if (!this.fx) { if (!this.busy) this.sharp(this.moving || blur ? scale : 1); this.paint(cam); return; }
+    const flat = cam !== this.camera, rich = level === 'alto' || rest;
+    refract(rich && fx.glass && !flat);
+    const undo = rest ? this.jitter(cam, sample, fx.focus) : null;
+    if (rich && fx.mirror && !flat && !this.renderer.clippingPlanes.length) {
+      const lines = [this.outline.visible, this.halo.visible];
+      this.fx.reflect(this.scene, this.camera, (this.level.y + 1.2) * M, () => { this.outline.visible = this.halo.visible = false; }, () => { [this.outline.visible, this.halo.visible] = lines; });
+    } else shared.hdMirrorOn.value = 0;
+    this.fx.render({ cam, draw: () => this.paint(cam), sun: this.sun, lamps: this.near(), level, fx, inside: this.walking, night: this.night, exposure: this.renderer.toneMappingExposure, sample, blur: blur && fx.blur && !flat, scale });
+    undo?.();
+  }
+  /** No nível leve, o aparelho lento desenha com menos pontos só enquanto a câmera anda. */
+  private sharp(k: number) {
+    const v = Math.min(devicePixelRatio, RATIO[this.detail]) * k;
+    if (Math.abs(this.renderer.getPixelRatio() - v) > 0.01) this.renderer.setPixelRatio(v);
+  }
+  /** Lâmpadas mais perto da câmera, para o brilho no ar. */
+  private near() { const p = this.camera.position; return [...this.bulbs].sort((a, b) => a.position.distanceToSquared(p) - b.position.distanceToSquared(p)).slice(0, 6); }
+
+  /** Desloca um pouco a câmera (foco e bordas) e o sol (penumbra) para uma amostra. Devolve como desfazer a câmera. */
+  private jitter(cam: THREE.PerspectiveCamera | THREE.OrthographicCamera, n: number, focus: number) {
+    const e = cam.projectionMatrix.elements, w = this.canvas.width, h = this.canvas.height, back = cam.position.clone(), persp = cam === this.camera;
+    const jx = (2 * (halton(n, 2) - 0.5)) / w, jy = (2 * (halton(n, 3) - 0.5)) / h;
+    // Com um item escolhido a pessoa está editando: tudo fica em foco.
+    if (persp && focus > 0 && (!this.selected || this.walking)) {
+      const a = halton(n, 5) * Math.PI * 2, r = Math.sqrt(halton(n, 7)) * focus * (this.walking ? 0.016 : this.focus * 0.0035), dx = Math.cos(a) * r, dy = Math.sin(a) * r;
+      const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+      cam.position.addScaledVector(right, dx).addScaledVector(up, dy);
+      e[8] -= (e[0] * dx) / this.focus; e[9] -= (e[5] * dy) / this.focus;
+    }
+    if (persp) { e[8] += jx; e[9] += jy; } else { e[12] += jx; e[13] += jy; }
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    cam.updateMatrixWorld();
+    const c = this.sun.target.position, R = this.sunAt0.distanceTo(c), a = halton(n, 3) * Math.PI * 2, q = Math.sqrt(halton(n, 2)) * R * 0.022, dir = this.sunAt0.clone().sub(c).normalize(), x = new THREE.Vector3(0, 1, 0.01).cross(dir).normalize(), y = new THREE.Vector3().crossVectors(dir, x);
+    this.sun.position.copy(this.sunAt0).addScaledVector(x, Math.cos(a) * q).addScaledVector(y, Math.sin(a) * q);
+    this.sun.updateMatrixWorld();
+    this.shifted = true;
+    this.renderer.shadowMap.needsUpdate = true;
+    return () => { cam.position.copy(back); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); };
+  }
+  /** Devolve o sol ao lugar depois das amostras. */
+  private settle() {
+    if (!this.shifted) return;
+    this.shifted = false;
+    this.sun.position.copy(this.sunAt0);
+    this.sun.updateMatrixWorld();
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+  /** Distância do que está no meio da tela, que é onde fica o foco. */
+  private measureFocus() {
+    this.ray.layers.enable(HIDDEN);
+    this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    const hit = this.ray.intersectObjects(this.levels.map((l) => l.root), true).find((k) => { for (let o: THREE.Object3D | null = k.object; o; o = o.parent) if (!o.visible) return false; return true; });
+    this.focus = Math.max(0.5, hit?.distance ?? (this.walking ? 5 : this.camera.position.distanceTo(this.orbit.target)));
+  }
+
+  /** Algo mudou: desenha de novo e, quando tudo parar, afina a imagem. */
+  draw() { this.moving = true; this.sample = 0; this.wake(); }
+  private wake() {
+    clearTimeout(this.calm);
     if (this.frame || this.busy) return;
-    this.frame = requestAnimationFrame((t) => {
-      this.frame = 0;
+    this.frame = requestAnimationFrame(this.tick);
+  }
+  private tick = (t: number) => {
+    this.frame = 0;
+    if (this.moving) {
+      this.moving = false;
       let more = false;
       if (this.walking) {
         more = this.step(this.last ? Math.min(0.05, (t - this.last) / 1000) : 0.016);
@@ -608,10 +803,25 @@ export class HouseScene {
       }
       this.last = more ? t : 0;
       if (this.swingStep(t)) more = true;
-      this.render();
+      if (this.stamp) measure(t - this.stamp);
+      this.stamp = t;
+      this.lastMove = t;
+      this.render(this.camera.aspect, 0, true);
+      this.dust(t);
       if (more) this.draw();
-    });
-  }
+      else if (!this.moving) { clearTimeout(this.calm); this.calm = window.setTimeout(() => { this.stamp = 0; if (this.moving) return; if (this.fx) { this.measureFocus(); this.wake(); } else if (useQuality.getState().scale < 1) this.render(); }, CALM); }
+      return;
+    }
+    if (!this.fx) return;
+    if (this.sample < STILL[this.detail]) { this.render(this.camera.aspect, ++this.sample); this.dust(t); this.wake(); return; }
+    // Imagem pronta: daqui em diante só a poeira se mexe, por cima dela, e por pouco tempo.
+    if (this.dusty && t - this.lastMove < DRIFT * 1000) { this.fx.show(); this.dust(t); this.wake(); }
+  };
+  private get dusty() { return this.walking && !this.night && useQuality.getState().fx.rays && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  private dust(t: number) { if (this.fx && this.dusty) this.fx.motes(this.camera, this.sun, t / 1000); }
+
+  /** Números do último quadro, para medir o desempenho. */
+  get stats() { return { ...this.batch.stats, calls: this.renderer.info.render.calls, level: this.detail, sample: this.sample }; }
 
   /* ---------- Câmeras, fotos e vídeo ---------- */
 
@@ -624,6 +834,7 @@ export class HouseScene {
   goCam(c: Pick<Cam, 'p' | 't' | 'fov'>) {
     const p = new THREE.Vector3(...c.p), t = new THREE.Vector3(...c.t);
     this.target = null;
+    this.fx?.jump();
     this.camera.position.copy(p);
     this.camera.fov = c.fov;
     this.camera.updateProjectionMatrix();
@@ -639,8 +850,11 @@ export class HouseScene {
 
   private async offscreen<T>(w: number, h: number, fn: () => Promise<T>): Promise<T> {
     cancelAnimationFrame(this.frame);
+    clearTimeout(this.calm);
     this.frame = 0;
     this.busy = true;
+    this.stamp = 0;
+    this.dirty = true;
     this.outline.visible = this.halo.visible = false;
     const ratio = this.renderer.getPixelRatio();
     try {
@@ -659,7 +873,15 @@ export class HouseScene {
   private blob = () => new Promise<Blob | null>((ok) => this.canvas.toBlob(ok, 'image/png'));
 
   photo(w: number, h: number): Promise<Blob | null> {
-    return this.offscreen(w, h, () => { this.render(w / h); return this.blob(); });
+    return this.offscreen(w, h, async () => {
+      this.measureFocus();
+      this.render(w / h);
+      // Um respiro a cada amostra, para o celular não travar numa foto grande.
+      for (let i = 1; this.fx && i <= 24; i++) { await new Promise((ok) => setTimeout(ok)); this.render(w / h, i); }
+      this.fx?.show();
+      this.dust(performance.now());
+      return this.blob();
+    });
   }
 
   /**
@@ -671,20 +893,20 @@ export class HouseScene {
       const sum = new Uint32Array(w * h * 3), cv = document.createElement('canvas');
       cv.width = w; cv.height = h;
       const g = cv.getContext('2d', { willReadFrequently: true })!, base = this.sun.position.clone(), c = this.sun.target.position, R = base.distanceTo(c);
-      const hemi = this.hemi.intensity, cam = this.eye(w / h) as THREE.PerspectiveCamera;
+      const hemi = this.hemi.intensity, env = this.scene.environmentIntensity, cam = this.eye(w / h) as THREE.PerspectiveCamera;
       this.scene.add(this.dome, this.dome.target);
       this.dome.castShadow = true;
       this.dome.shadow.mapSize.set(1024, 1024); this.dome.shadow.bias = -0.0006; this.dome.shadow.normalBias = 0.04;
-      this.dome.intensity = hemi * 1.15;
-      this.hemi.intensity = hemi * 0.45;
+      // Parte da luz do céu passa a vir de um ponto por vez, com sombra.
+      this.dome.intensity = env * 1.9;
+      this.scene.environmentIntensity = env * 0.45;
       try {
         for (let i = 0; i < passes; i++) {
-          // Sequência de Halton: cobre o céu por igual com poucas amostras.
-          const hal = (n: number, b: number) => { let f = 1, r = 0; for (let k = n + 1; k > 0; k = Math.floor(k / b)) { f /= b; r += f * (k % b); } return r; };
-          const u = hal(i, 2), v = hal(i, 3), a = u * Math.PI * 2, y = Math.sqrt(1 - v * 0.96), q = Math.sqrt(1 - y * y);
+          const u = halton(i, 2), v = halton(i, 3), a = u * Math.PI * 2, y = Math.sqrt(1 - v * 0.96), q = Math.sqrt(1 - y * y);
           this.dome.position.set(c.x + Math.cos(a) * q * R, c.y + y * R, c.z + Math.sin(a) * q * R);
-          this.sun.position.copy(base).add(new THREE.Vector3(hal(i, 5) - 0.5, hal(i, 7) - 0.5, u - 0.5).multiplyScalar(R * 0.05));
-          cam.setViewOffset(w, h, hal(i, 5) - 0.5, v - 0.5, w, h);
+          this.sun.position.copy(base).add(new THREE.Vector3(halton(i, 5) - 0.5, halton(i, 7) - 0.5, u - 0.5).multiplyScalar(R * 0.05));
+          cam.setViewOffset(w, h, halton(i, 5) - 0.5, v - 0.5, w, h);
+          this.dome.updateMatrixWorld(); this.sun.updateMatrixWorld();
           this.renderer.shadowMap.needsUpdate = true;
           this.render(w / h);
           g.drawImage(this.canvas, 0, 0);
@@ -697,9 +919,9 @@ export class HouseScene {
         cam.clearViewOffset();
         this.dome.removeFromParent(); this.dome.target.removeFromParent();
         this.dome.intensity = 0;
-        this.hemi.intensity = hemi;
-        this.sun.position.copy(base);
-        this.renderer.shadowMap.needsUpdate = true;
+        this.hemi.intensity = hemi; this.scene.environmentIntensity = env;
+        this.sun.position.copy(base); this.sun.updateMatrixWorld();
+        this.stale();
       }
       const out = g.createImageData(w, h);
       for (let k = 0, m = 0; k < out.data.length; k += 4, m += 3) { out.data[k] = sum[m] / passes; out.data[k + 1] = sum[m + 1] / passes; out.data[k + 2] = sum[m + 2] / passes; out.data[k + 3] = 255; }
@@ -717,7 +939,14 @@ export class HouseScene {
       else { const r = roomFaces(this.level.floor).sort((a, b) => b.face.area - a.face.area)[0]?.room; cube.position.set((r?.x ?? 0) * M, (this.level.y + this.look.eye) * M, (r?.y ?? 0) * M); }
       const tops = this.levels.map((l) => l.ceiling.visible);
       this.levels.forEach((l) => { l.ceiling.visible = true; });
+      // Seis vistas, para todos os lados: nada pode ficar de fora.
+      this.settle(); refract(false); shared.hdMirrorOn.value = 0;
+      this.dirty = true; this.sort(this.camera); this.batch.cull(null);
+      const bg = this.scene.background, fog = this.scene.fog;
+      if (this.fx && !this.sky.dome.visible && bg instanceof THREE.Color) this.scene.background = unmap(this.haze);
+      cube.updateMatrixWorld();
       cube.update(this.renderer, this.scene);
+      this.scene.background = bg; this.scene.fog = fog; this.dirty = true;
       this.levels.forEach((l, i) => { l.ceiling.visible = tops[i]; });
       const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
         uniforms: { t: { value: rt.texture } }, depthTest: false,
@@ -764,9 +993,9 @@ export class HouseScene {
             // Por dentro da casa a câmera vê o forro; por fora ele atrapalharia.
             const top = this.levels.at(-1)!;
             const inside = this.camera.position.y < (top.y + top.floor.height) * M;
-            this.levels.forEach((l) => { l.ceiling.visible = inside; });
+            if (this.levels.some((l) => l.ceiling.visible !== inside)) { this.levels.forEach((l) => { l.ceiling.visible = inside; }); this.stale(); }
           } else { this.camera.position.copy(back.t).add(off.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), e * Math.PI * 2)); this.camera.lookAt(back.t); }
-          this.render();
+          this.render(this.camera.aspect, 0, true);
           progress(k);
           if (k >= 1) break;
           await new Promise((ok) => requestAnimationFrame(ok));
@@ -788,7 +1017,7 @@ export class HouseScene {
     const root = new THREE.Group();
     for (const l of this.levels) { const c = l.root.clone(true); root.add(c); }
     root.updateMatrixWorld(true);
-    root.traverse((o) => { if (o.userData.out) o.visible = true; o.userData = {}; });
+    root.traverse((o) => { if (o.userData.out) o.visible = true; o.userData = {}; const m = o as THREE.Mesh; if (m.isMesh) m.geometry = unpack(m.geometry); });
     if (kind === 'glb') { const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js'); return new Blob([await new GLTFExporter().parseAsync(root, { binary: true }) as ArrayBuffer], { type: 'model/gltf-binary' }); }
     if (kind === 'obj') { const { OBJExporter } = await import('three/addons/exporters/OBJExporter.js'); return new Blob([new OBJExporter().parse(root)], { type: 'text/plain' }); }
     const { STLExporter } = await import('three/addons/exporters/STLExporter.js');
@@ -803,6 +1032,8 @@ export class HouseScene {
     const xr = this.renderer.xr, session = await navigator.xr!.requestSession('immersive-ar', { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay'], domOverlay: { root: overlay } } as XRSessionInit);
     cancelAnimationFrame(this.frame); this.frame = 0;
     this.busy = true;
+    // A câmera do celular desenha direto, sem lotes nem pós-processamento.
+    clearTimeout(this.calm); this.settle(); this.batch.clear(); refract(false); shared.hdMirrorOn.value = 0; this.scene.matrixWorldAutoUpdate = true; this.sky.dome.visible = false;
     const b = this.bounds(), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), k = size === 'real' ? 1 : 0.6 / Math.max(s.x, s.z);
     // A casa inteira vira filha de um grupo que é encolhido e levado ao ponto tocado.
     const home = new THREE.Group(), place = new THREE.Group();
@@ -823,7 +1054,7 @@ export class HouseScene {
       for (const l of this.levels) this.scene.add(l.root);
       place.removeFromParent(); ring.removeFromParent(); ring.geometry.dispose();
       this.scene.background = back; this.scene.fog = fog; this.ground.visible = true; this.sun.castShadow = shadow;
-      this.renderer.shadowMap.needsUpdate = true;
+      this.scene.matrixWorldAutoUpdate = false; this.paintSky(); this.stale();
       this.busy = false;
       this.setCut(); this.mark(); this.resize();
       onEnd();
@@ -846,7 +1077,8 @@ export class HouseScene {
   }
 
   dispose() {
-    cancelAnimationFrame(this.frame);
+    cancelAnimationFrame(this.frame); clearTimeout(this.calm);
+    this.batch.dispose(); this.fx?.dispose(); this.sky.dispose(); this.bulbs.forEach((b) => b.dispose()); refract(false);
     this.off.forEach((f) => f());
     this.orbit.dispose();
     this.levels.forEach((l) => drop(l.root));

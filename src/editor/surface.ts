@@ -1,0 +1,253 @@
+/**
+ * Acabamento das superfícies do 3D: relevo, rugosidade e ruído procedural.
+ * Tudo é calculado no aparelho; nenhum arquivo de textura é baixado.
+ */
+import * as THREE from 'three';
+import type { FloorMaterial, WallMaterial } from '../model/types';
+
+export type Finish = 'pintura' | 'madeira' | 'tecido' | 'metal' | 'folha' | 'louca' | 'chao' | 'mapa' | 'agua' | 'tela';
+/** `code` é o ramo no shader; `rough` e `metal` valem para o material inteiro. */
+const FINISH: Record<Finish, { code: number; rough: number; metal: number }> = {
+  pintura: { code: 0, rough: 0.82, metal: 0 }, madeira: { code: 1, rough: 0.55, metal: 0 }, tecido: { code: 2, rough: 0.96, metal: 0 }, metal: { code: 3, rough: 0.36, metal: 0.7 },
+  folha: { code: 4, rough: 0.62, metal: 0 }, louca: { code: 5, rough: 0.2, metal: 0 }, chao: { code: 6, rough: 1, metal: 0 }, mapa: { code: 7, rough: 1, metal: 0 }, agua: { code: 8, rough: 0.06, metal: 0 }, tela: { code: 5, rough: 0.12, metal: 0 },
+};
+
+const CLOTH = /^(sofa|poltrona|pufe|puff|cama|cortina|tapete|chaise|namoradeira|recamier|daybed|dayBed|berco|moises|almofadas|manta|cabeceira|passadeira$|capacho|tapecaria|macrame|rede|conversadeira|toalheiro|bebeTapete|ursoPelucia|treliche|beliche|tenda|cadeiraEstofada|ombrelone|guardaSol|espreguicadeira|sofaVaranda|pufeBanheiro|cesto)/;
+const WET = /^(vaso(Suspenso|CaixaAlta|Acessivel|Infantil|Inteligente|Monobloco|Preto|Turco)?$|lavatorio|cuba|banheira|bide|mictorio|pia|tanque|geladeira|freezer|frigobar|fogao|lava|microondas|cooktop|secadora|hidromassagem|jacuzzi|carro|moto|van|picape|piano)/;
+const SCREEN = /^(tv|computador|notebook|homeTheater|fliperama|mesaGamer|estacaoDupla|cooktop)/;
+/** Barro e pele: têm tom de madeira, mas não são. */
+const CLAY = new Set(['#c98b6b', '#d9a983', '#b5694a', '#e8c7bd', '#b87345']);
+
+const hsl = { h: 0, s: 0, l: 0 }, tmp = new THREE.Color();
+/** O catálogo guarda só a cor de cada peça; o acabamento sai dela e do tipo do móvel. */
+export function finishOf(color: string, type = '', own = false): Finish {
+  tmp.set(color).getHSL(hsl, THREE.SRGBColorSpace);
+  const { s, l } = hsl, h = hsl.h * 360, n = parseInt(color.slice(1), 16), cool = (n & 255) >= n >> 16;
+  if (own && CLOTH.test(type)) return 'tecido';
+  if (l < 0.16 && SCREEN.test(type)) return 'tela';
+  if (!CLAY.has(color) && h >= 17 && h <= 43 && s >= 0.18 && s <= 0.64 && l > 0.14 && l < 0.72) return 'madeira';
+  if (cool && s < 0.2 && l > 0.42 && l < 0.92 && !own) return 'metal';
+  if (h > 72 && h < 165 && s > 0.15 && l < 0.7) return 'folha';
+  if (WET.test(type)) return 'louca';
+  if (CLOTH.test(type)) return 'tecido';
+  return 'pintura';
+}
+
+/* ---------- Ruído no shader ---------- */
+
+/** Valores comuns a todos os materiais, trocados pela cena a cada quadro. */
+export const shared = {
+  hdDetail: { value: 1 }, hdMirror: { value: null as THREE.Texture | null }, hdMirrorAt: { value: new THREE.Matrix4() }, hdMirrorOn: { value: 0 }, hdPlane: { value: 0 },
+};
+const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+black.needsUpdate = true;
+shared.hdMirror.value = black;
+export const noMirror = black;
+
+const VERT = `varying vec3 hdP; varying vec3 hdN; varying vec3 hdW;`;
+// A posição da peça já na medida real, para o ruído não esticar junto com ela, e com o lado maior em x, que é o do veio.
+const VERT_MAIN = `
+  mat4 hdM = modelMatrix;
+  #ifdef USE_INSTANCING
+    hdM = modelMatrix * instanceMatrix;
+  #endif
+  vec3 hdS = vec3(length(hdM[0].xyz), length(hdM[1].xyz), length(hdM[2].xyz));
+  hdP = position * hdS; hdN = normal; hdW = (hdM * vec4(position, 1.)).xyz;
+  if (hdKind == 1) { if (hdS.y > hdS.x && hdS.y >= hdS.z) { hdP = hdP.yxz; hdN = hdN.yxz; } else if (hdS.z > hdS.x) { hdP = hdP.zyx; hdN = hdN.zyx; } hdP += hdM[3].zxy * .37; }`;
+const FRAG = `
+varying vec3 hdP; varying vec3 hdN; varying vec3 hdW;
+uniform int hdKind; uniform float hdDetail; uniform float hdMirrorOn; uniform float hdPlane; uniform float hdGloss; uniform sampler2D hdMirror; uniform mat4 hdMirrorAt;
+float hdHash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float hdNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(hdHash(i), hdHash(i + vec3(1,0,0)), f.x), mix(hdHash(i + vec3(0,1,0)), hdHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hdHash(i + vec3(0,0,1)), hdHash(i + vec3(1,0,1)), f.x), mix(hdHash(i + vec3(0,1,1)), hdHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+// Some com a distância, antes de virar chuvisco.
+float hdFade(float size) { return 1. - smoothstep(.25, .8, length(fwidth(hdW)) / size); }
+// Relevo por altura, em metros (bump mapping sem textura).
+vec3 hdBump(vec3 n, float h) {
+  vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1);
+  return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+}
+float hdH = 0.; float hdR = 0.;
+`;
+const COLOR = `
+if (hdDetail > .5) {
+  float big = hdNoise(hdP * 1.7), f;
+  if (hdKind == 0) { f = hdFade(.006); diffuseColor.rgb *= .97 + .05 * big; hdR = (big - .5) * .12; if (f > 0.) hdH = hdNoise(hdP * 170.) * .00022 * f; }
+  else if (hdKind == 1) {
+    vec3 q = hdP * vec3(1.6, 26., 26.); float w = hdNoise(q * vec3(1., .3, .3)), ring = .5 + .5 * sin((hdP.y + hdP.z) * 95. + w * 9.);
+    f = hdFade(.012); float pore = f > 0. ? hdNoise(hdP * vec3(14., 420., 420.)) * f : .5 * f;
+    diffuseColor.rgb *= .84 + .16 * w + .1 * ring * hdFade(.04) + .07 * pore; hdR = (w - .5) * .22 + pore * .08; hdH = pore * .00016 + ring * .0001 * f;
+  }
+  else if (hdKind == 2) {
+    vec3 a = abs(hdN); vec2 t = (a.y > a.x && a.y > a.z ? hdP.xz : a.x > a.z ? hdP.zy : hdP.xy) * 700.; f = hdFade(.009);
+    float weave = sin(t.x) * sin(t.y); diffuseColor.rgb *= .93 + .09 * big + .1 * weave * f; hdH = weave * .0005 * f + hdNoise(hdP * 9.) * .004;
+  }
+  else if (hdKind == 3) { f = hdFade(.01); float b = hdNoise(hdP * vec3(9., 9., 500.)); hdR = (b - .5) * .16 * f + (big - .5) * .1; }
+  else if (hdKind == 4) { float m = hdNoise(hdP * 34.); f = hdFade(.03); diffuseColor.rgb *= .74 + .3 * m + .2 * big; hdH = m * .006 * f; hdR = (m - .5) * .2; }
+  else if (hdKind == 5) hdR = (big - .5) * .06;
+  else if (hdKind == 6) {
+    float a = hdNoise(hdW * .35), b = hdNoise(hdW * 3.1); f = hdFade(.03); float c = f > 0. ? hdNoise(hdW * vec3(90., 20., 90.)) : .5;
+    float e = hdNoise(hdW * 11.) * hdFade(.12); diffuseColor.rgb *= .78 + .12 * a + .08 * b + .08 * e + .24 * mix(.5, c, f); hdH = c * .012 * f;
+  }
+  else if (hdKind == 7) { diffuseColor.rgb *= .95 + .08 * hdNoise(hdW * 1.3); hdR = (hdNoise(hdW * 5.) - .5) * .07; }
+  else if (hdKind == 8) hdH = (hdNoise(hdW * 2.3) + .4 * hdNoise(hdW * 6.7 + 4.)) * .012;
+}`;
+// O piso liso mostra a casa refletida no lugar do céu; quanto mais áspero, mais borrada.
+const MIRROR = `
+#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+if (hdMirrorOn > .5 && hdGloss > 0. && abs(hdW.y - hdPlane) < .06) {
+  vec4 mc = hdMirrorAt * vec4(hdW, 1.); vec2 muv = mc.xy / mc.w + (normal - nonPerturbedNormal).xy * .06;
+  float lod = clamp(material.roughness * 9., 0., 5.);
+  vec3 seen = textureLod(hdMirror, muv, lod).rgb;
+  radiance = mix(radiance, min(seen, vec3(12.)) * 1.7, hdMirrorOn * step(0., mc.w) * hdGloss);
+}
+#endif`;
+
+// Superfície áspera não mostra reflexo: a luz ambiente já lida serve, e poupa duas leituras do céu por ponto.
+const MAPS = THREE.ShaderChunk.lights_fragment_maps
+  .replace('irradiance += getIBLIrradiance( geometryNormal );', 'hdSoft = getIBLIrradiance(geometryNormal); irradiance += hdSoft;')
+  .replace('vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'vec3 iblRadiance; if (material.roughness > .6) iblRadiance = hdSoft * RECIPROCAL_PI; else iblRadiance = getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);');
+/** Aplica o acabamento a um material. `gloss` liga o reflexo da casa, de 0 a 1. */
+export function dress<T extends THREE.MeshStandardMaterial>(m: T, finish: Finish, gloss = 0): T {
+  const { code, rough, metal } = FINISH[finish];
+  if (finish !== 'mapa') m.roughness = rough;
+  // Com mapa, quem diz onde há metal é o canal azul dele.
+  m.metalness = m.metalnessMap ? 1 : metal;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, shared, { hdKind: { value: code }, hdGloss: { value: gloss } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform int hdKind; ${VERT}`).replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_MAIN}`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\n#define HD`)
+      .replace('void main() {', `${FRAG}\nvoid main() {`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + hdR, .04, 1.);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (hdH != 0.) normal = hdBump(normal, hdH);')
+      .replace('#include <lights_fragment_maps>', `vec3 hdSoft = vec3(0.);\n${MAPS}\n${MIRROR}`);
+  };
+  m.customProgramCacheKey = () => 'hd';
+  return m;
+}
+
+/* ---------- Vidro ---------- */
+
+const glasses = new Set<THREE.MeshPhysicalMaterial>();
+/** Vidro: transparente simples, ou com refração e dispersão das cores quando a cena pede. */
+export function glass(color: string) {
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.06, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, ior: 1.5, envMapIntensity: 1.4 });
+  if (refracting) bend(m, true);
+  glasses.add(m);
+  return m;
+}
+let refracting = false;
+function bend(m: THREE.MeshPhysicalMaterial, on: boolean) {
+  // De um lado só: com os dois, o three desenharia cada vidro três vezes.
+  Object.assign(m, on ? { transmission: 0.96, opacity: 1, roughness: 0, thickness: 0.05, dispersion: 6, side: THREE.FrontSide } : { transmission: 0, opacity: 0.3, roughness: 0.06, thickness: 0, dispersion: 0, side: THREE.DoubleSide });
+  m.color.set(m.userData.tint ??= `#${m.color.getHexString()}`);
+  if (on) m.color.lerp(new THREE.Color('#ffffff'), 0.75);
+  m.needsUpdate = true;
+}
+export function refract(on: boolean) {
+  if (on === refracting) return;
+  refracting = on;
+  glasses.forEach((m) => bend(m, on));
+}
+export const showGlass = (on: boolean) => glasses.forEach((m) => { m.visible = on; });
+
+/* ---------- Mapas de normais e de rugosidade ---------- */
+
+/** Mapa numa tela, e não em bytes soltos, para também sair no arquivo GLB. */
+function sheetOf(a: Uint8Array, w: number, h: number) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  cv.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(a), w, h), 0, 0);
+  return Object.assign(new THREE.CanvasTexture(cv), { flipY: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
+}
+/** Relevo de cada desenho: força, polimento da peça e se a junta é mais clara que ela. */
+const RELIEF: Record<string, { k: number; rough: number; light?: boolean; gloss?: number }> = {
+  madeira: { k: 1.4, rough: 0.34, gloss: 0.55 }, madeiraEscura: { k: 1.4, rough: 0.32, gloss: 0.55 }, espinha: { k: 1.4, rough: 0.36, gloss: 0.5 }, deck: { k: 3, rough: 0.72 },
+  porcelanato: { k: 1.2, rough: 0.1, gloss: 1 }, marmore: { k: 0.5, rough: 0.07, gloss: 1 }, granito: { k: 0, rough: 0.14, gloss: 1 }, ladrilho: { k: 1.6, rough: 0.22, gloss: 0.8 }, xadrez: { k: 0, rough: 0.14, gloss: 1 }, hexagonal: { k: 1.6, rough: 0.26, gloss: 0.7 },
+  cimento: { k: 0.8, rough: 0.6, gloss: 0.25 }, carpete: { k: 2.6, rough: 1 }, grama: { k: 3, rough: 1 }, areia: { k: 2, rough: 1 }, tijolo: { k: 2.6, rough: 0.88, light: true }, pedra: { k: 3, rough: 0.78 },
+  'p:tijolo': { k: 2.8, rough: 0.9, light: true }, 'p:azulejo': { k: 1.6, rough: 0.14 }, 'p:ripado': { k: 4, rough: 0.55 }, 'p:listras': { k: 0, rough: 0.8 }, 'p:pedra': { k: 3.2, rough: 0.85 }, 'p:cimento': { k: 0.8, rough: 0.62 }, 'p:telha': { k: 4, rough: 0.8 },
+};
+export const glossOf = (id: FloorMaterial) => RELIEF[id].gloss ?? 0;
+
+/**
+ * Textura PBR completa a partir da cor: normais, e um mapa só com oclusão (R), rugosidade (G) e metal (B).
+ * A claridade do desenho faz as vezes da altura.
+ */
+export function reliefData(px: Uint8ClampedArray, w: number, h: number, o: { k: number; rough: number; light?: boolean }) {
+  const H = new Float32Array(w * h), normal = new Uint8Array(w * h * 4), rough = new Uint8Array(w * h * 4);
+  let sum = 0;
+  for (let i = 0; i < H.length; i++) { H[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) / 255; sum += H[i]; }
+  const mean = sum / H.length;
+  // Só o que foge do tom comum conta como junta; a diferença de cor entre as peças vira um degrau leve.
+  for (let i = 0; i < H.length; i++) { const d = (H[i] - mean) * (o.light ? -1 : 1); H[i] = d < 0 ? Math.max(-0.3, d) : d * 0.35; }
+  const at = (x: number, y: number) => H[((y + h) % h) * w + ((x + w) % w)];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, dx = (at(x - 1, y) - at(x + 1, y)) * o.k, dy = (at(x, y + 1) - at(x, y - 1)) * o.k, l = Math.hypot(dx, dy, 1);
+    normal[i] = (dx / l * 0.5 + 0.5) * 255; normal[i + 1] = (-dy / l * 0.5 + 0.5) * 255; normal[i + 2] = (1 / l * 0.5 + 0.5) * 255; normal[i + 3] = 255;
+    const joint = o.k ? Math.min(1, Math.max(0, -H[y * w + x] * 7 - 0.25)) : 0;
+    rough[i] = rough[i + 2] = 0; rough[i + 1] = (o.rough + (0.95 - o.rough) * joint) * 255; rough[i + 3] = 255;
+  }
+  // Oclusão: o ponto mais fundo que a vizinhança recebe menos luz do ambiente.
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let up = 0;
+    for (const [a, b] of [[-3, 0], [3, 0], [0, -3], [0, 3], [-2, -2], [2, 2], [-2, 2], [2, -2]]) up += Math.max(0, at(x + a, y + b) - at(x, y));
+    rough[(y * w + x) * 4] = 255 * (1 - (o.k ? Math.min(0.55, up * 0.45) : 0));
+  }
+  return { normal, rough };
+}
+const reliefs = new Map<string, { normalMap: THREE.Texture; roughnessMap: THREE.Texture; aoMap: THREE.Texture; metalnessMap: THREE.Texture }>();
+/** Mapas prontos para um piso (`madeira`) ou parede (`p:tijolo`). */
+export function reliefOf(id: string, cv: HTMLCanvasElement) {
+  let r = reliefs.get(id);
+  if (!r) {
+    // As linhas da tela vêm de cima para baixo e as da textura, de baixo para cima.
+    const flip = document.createElement('canvas'); flip.width = cv.width; flip.height = cv.height;
+    const g = flip.getContext('2d')!; g.scale(1, -1); g.drawImage(cv, 0, -cv.height);
+    const d = reliefData(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, RELIEF[id]);
+    const make = (a: Uint8Array) => sheetOf(a, cv.width, cv.height);
+    const orm = make(d.rough);
+    r = { normalMap: make(d.normal), roughnessMap: orm, aoMap: orm, metalnessMap: orm };
+    reliefs.set(id, r);
+  }
+  return r;
+}
+/** Rugosidade única de um piso feito de foto, que não tem relevo conhecido. */
+export const wallRelief = (m: WallMaterial | 'telha', cv: HTMLCanvasElement) => reliefOf(`p:${m}`, cv);
+
+/* ---------- Trim sheet ---------- */
+
+/** Faixas da folha única de molduras, de baixo para cima. Rodapés, rodatetos, batentes e esquadrias usam só ela. */
+export const TRIM_BANDS = { rodape: [0, 0.25], rodateto: [0.25, 0.5], batente: [0.5, 0.75], perfil: [0.75, 1] } as const;
+export type TrimBand = keyof typeof TRIM_BANDS;
+const ease = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+/** Perfil de cada moldura: altura do relevo ao longo da largura, de 0 a 1. */
+export const PROFILE: Record<TrimBand, (v: number) => number> = {
+  rodape: (v) => 1 - 0.55 * ease(0.72, 0.8, v) + 0.25 * ease(0.8, 0.86, v) - 0.7 * ease(0.93, 1, v),
+  rodateto: (v) => ease(0, 0.12, v) * 0.35 + 0.3 * ease(0.2, 0.5, v) - 0.2 * ease(0.55, 0.6, v) + 0.45 * ease(0.62, 0.9, v),
+  batente: (v) => { const e = Math.min(v, 1 - v); return ease(0, 0.08, e) * 0.7 - 0.45 * ease(0.16, 0.22, e) + 0.35 * ease(0.26, 0.34, e); },
+  perfil: (v) => { const e = Math.min(v, 1 - v); return ease(0, 0.14, e); },
+};
+let sheet: { normalMap: THREE.Texture; roughnessMap: THREE.Texture } | null = null;
+function trimSheet() {
+  if (sheet) return sheet;
+  const H = 256, W = 4, n = new Uint8Array(W * H * 4), r = new Uint8Array(W * H * 4), names = Object.keys(TRIM_BANDS) as TrimBand[];
+  for (let y = 0; y < H; y++) {
+    const band = Math.min(3, Math.floor((y / H) * 4)), v = ((y + 0.5) / H) * 4 - band, f = PROFILE[names[band]], d = (f(Math.min(1, v + 0.02)) - f(Math.max(0, v - 0.02))) * 3.2, l = Math.hypot(1, d);
+    for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; n.set([127.5, (-d / l) * 127.5 + 127.5, (1 / l) * 127.5 + 127.5, 255], i); r.set([0, (0.42 + Math.min(0.35, Math.abs(d) * 0.3)) * 255, 0, 255], i); }
+  }
+  const make = (a: Uint8Array) => sheetOf(a, W, H);
+  return (sheet = { normalMap: make(n), roughnessMap: make(r) });
+}
+export const trim = (color: string) => { const m = dress(new THREE.MeshStandardMaterial({ color, ...trimSheet(), side: THREE.DoubleSide }), 'mapa'); m.userData.lot = 'trim'; return m; };
+
+const lots = new Map<string, THREE.MeshStandardMaterial>();
+/** Material branco de cada acabamento, usado pelos lotes: a cor vem de cada instância. */
+export function lotMaterial(id: string) {
+  let m = lots.get(id);
+  if (!m) { m = id === 'trim' ? trim('#ffffff') : dress(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), id as Finish); lots.set(id, m); }
+  return m;
+}
