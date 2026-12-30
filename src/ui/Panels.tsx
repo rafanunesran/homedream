@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DoorClosed, DoorOpen, FileUp, Fullscreen, LayoutList, Lightbulb, ListChecks, ScanEye, Smartphone, TriangleAlert, Utensils, ArrowDown, ArrowUp, BoxSelect, Camera as CameraIcon, Clapperboard, Download, FileJson, FlipHorizontal2, History, House, Image as ImageIcon, Images, Keyboard, Link as LinkIcon, MapPin, Move, Plus, Printer, Receipt, RotateCw, Ruler, Scaling, Sofa, Sparkles, Trash2, Type, UserRound, X, type LucideIcon } from 'lucide-react';
+import { DoorClosed, DoorOpen, FileUp, Fullscreen, LayoutList, Lightbulb, ListChecks, ScanEye, Smartphone, TriangleAlert, Utensils, ArrowDown, ArrowUp, BoxSelect, Camera as CameraIcon, Clapperboard, Download, FileJson, FlipVertical2, History, House, Image as ImageIcon, Images, Keyboard, Link as LinkIcon, MapPin, Move, Plus, Printer, Receipt, RotateCw, Ruler, Scaling, Sofa, Sparkles, Trash2, Type, UserRound, X, type LucideIcon } from 'lucide-react';
 import type { AreaKind, Backdrop, Layer, LineKind, Prefs, Sun } from '../model/types';
 import { SUN, uid } from '../model/types';
 import { AREAS, LINES, WALL_COLORS } from '../model/catalog';
@@ -148,7 +148,7 @@ export function MorePanel() {
     <BackdropFields b={floor.backdrop} />
     <Fold title="Girar ou espelhar o andar">
       <button className="btn" onClick={() => editFloor((f) => { const b = floorBounds(f); transformFloor(f, 'girar', { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }); syncRooms(f); })}><RotateCw size={17} />Girar 90°</button>
-      <button className="btn" onClick={() => editFloor((f) => { const b = floorBounds(f); transformFloor(f, 'espelhar', { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }); syncRooms(f); })}><FlipHorizontal2 size={17} />Espelhar</button>
+      <button className="btn" onClick={() => editFloor((f) => { const b = floorBounds(f); transformFloor(f, 'espelhar', { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }); syncRooms(f); })}><FlipVertical2 size={17} />Espelhar</button>
     </Fold>
     {view === '3d' && <p className="quiet wide">Estas ferramentas abrem a planta 2D.</p>}
     </>}

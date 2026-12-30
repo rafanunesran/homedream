@@ -1,7 +1,7 @@
 /** Contas com móveis: distâncias, ajuste ao espaço, alinhar, distribuir e apoiar. */
 import type { Floor, Item, Pt } from './types';
 import { uid } from './types';
-import { itemDef } from './catalog';
+import { itemDef, partsOf } from './catalog';
 import { addWall, dist, inside, same, unit, wallShape } from './geometry';
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -99,6 +99,19 @@ export function distribute(items: Item[], axis: 'x' | 'y') {
 }
 
 /** Gira ou espelha o andar inteiro em torno do centro. */
+/** Escadas e rampas de subir, que têm lado e sentido. */
+export const climbs = (i: Pick<Item, 'type'>) => itemDef(i.type).group === 'Estrutura' && /^(escada|rampa)/.test(i.type) && i.type !== 'escadaMarinheiro';
+/** Espelha no lugar: troca a esquerda pela direita ou o começo da subida pelo fim. */
+export function mirrorItem(i: Item, how: 'lados' | 'subida') {
+  i.flip = !i.flip || undefined;
+  if (how === 'subida') i.rot = (i.rot + 180) % 360;
+}
+/** Falso quando os dois lados são iguais e espelhar não mudaria nada. */
+export function hasSides(i: Item) {
+  const key = (flip?: boolean) => partsOf({ ...i, flip }).map((p) => [p.s, p.c, p.tilt ?? 0, p.r ?? 0, p.x, p.y, p.z, p.w, p.d, p.h].map((v) => (typeof v === 'number' ? Math.round(v * 10) + 0 : v)).join()).sort().join('|');
+  return key() !== key(true);
+}
+
 export function transformFloor(f: Floor, how: 'girar' | 'espelhar', c: Pt) {
   const go = (p: Pt): Pt => (how === 'girar' ? { x: c.x - (p.y - c.y), y: c.y + (p.x - c.x) } : { x: 2 * c.x - p.x, y: p.y });
   const at = <T extends Pt>(p: T) => Object.assign(p, go(p));

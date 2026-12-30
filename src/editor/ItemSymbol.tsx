@@ -10,6 +10,14 @@ export function soften(hex: string, k = 0.45) {
 }
 export const partColor = (item: Pick<Item, 'color' | 'tint'>, c: string) => (c === 'c' ? item.color : item.tint?.[c] ?? c);
 
+/** Seta que mostra por onde a escada sobe, antes de espelhar. */
+function rise({ type, w, d }: Item) {
+  const tip = 'm-9 12l9 -12l9 12';
+  if (type === 'escadaCurva') return `M${w * 0.35} ${-w * 0.24}A${w * 0.35} ${w * 0.35} 0 0 1 ${-w * 0.35} ${-w * 0.24}${tip}`;
+  const [x, end] = type === 'escadaL' || type === 'escadaU' ? [-w / 2 + 45, 45] : type === 'escadaConcretoU' ? [-w * 0.265, d * 0.16] : [0, 14];
+  return `M${x} ${d / 2 - 12}V${-d / 2 + end}${tip}`;
+}
+
 /** O símbolo da planta é a vista de cima das mesmas peças usadas no 3D. */
 export const ItemSymbol = memo(function ItemSymbol({ item, bare, mono }: { item: Item; bare?: boolean; mono?: { stroke: string; fill: string } }) {
   const def = itemDef(item.type), at = bare ? undefined : `translate(${item.x} ${item.y}) rotate(${item.rot})`;
@@ -36,7 +44,7 @@ export const ItemSymbol = memo(function ItemSymbol({ item, bare, mono }: { item:
           ? <rect key={i} transform={spin} x={p.x - p.w / 2} y={p.y - d / 2} width={p.w} height={d} rx={Math.min(3, p.w / 4, d / 4)} fill={fill} />
           : <ellipse key={i} transform={spin} cx={p.x} cy={p.y} rx={p.w / 2} ry={d / 2} fill={fill} />;
       })}
-      {(def.stairs || item.type === 'rampa') && !bare && !['escadaCaracol', 'escadaLeque', 'elevador'].includes(item.type) && <path d={`M${!['escadaL', 'escadaU'].includes(item.type) ? 0 : -item.w / 2 + 45} ${item.d / 2 - 12}V${-item.d / 2 + (!['escadaL', 'escadaU'].includes(item.type) ? 14 : 45)}m-9 12l9 -12l9 12`} fill="none" strokeWidth={2} />}
+      {(def.stairs || item.type === 'rampa') && !bare && !['escadaCaracol', 'escadaCaracolQuadrada', 'escadaLeque', 'elevador'].includes(item.type) && <path transform={item.flip ? 'scale(-1 1)' : undefined} d={rise(item)} fill="none" strokeWidth={2} />}
       {item.type === 'modelo' && <path d={`M${-item.w / 2} ${-item.d / 2}L${item.w / 2} ${item.d / 2}M${item.w / 2} ${-item.d / 2}L${-item.w / 2} ${item.d / 2}`} opacity={0.4} />}
     </g>
   );
