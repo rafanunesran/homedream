@@ -105,7 +105,7 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .panel .title b, .panel b.title { font: 400 22px/1.2 var(--serif); }
 .panel .title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .panel .title span { color: var(--quiet); font-size: 14px; white-space: nowrap; }
 .panel .delete { min-height: 38px; padding: 0 11px; color: var(--red); }
-.how { padding: 0 14px 10px; } .stairflip { padding: 0 14px 10px; }
+.how { padding: 0 14px 10px; } .stairflip { padding: 0 14px 10px; } .stairinfo { display: grid; gap: 6px; padding: 0 14px 10px; font-size: 14px; } .stairinfo p { margin: 0; } .stairinfo .off { color: var(--red); }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; padding: 4px 14px 14px; overflow: auto; overscroll-behavior: contain; }
 .inspector .fields { max-height: 34dvh; } .inspector:not(.open) .fields { display: none; } .leafbtn svg { display: none; }
 .menu .fields { max-height: 54dvh; }

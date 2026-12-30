@@ -4,10 +4,11 @@
  */
 import type { Area, Floor, Item, Opening, Project, Pt, Selection, StructOpts, Wall } from './types';
 import { corners } from './arrange';
+import { nameOf } from './catalog';
+import { stairHoles } from './stairwell';
 import { beamUse, BEAMS, beamWeight, FCD, hopeful, pillarCap, reaches, slenderness, touches } from './beams';
 import { embedded, SPACING, widest } from './columns';
 export { hopeful, reaches };
-import { itemDef, nameOf } from './catalog';
 import { detectFaces, dist, inFace, inside, lerp, project as onto, roomFaces, unit, wallLen } from './geometry';
 import { coreOf, madeOf, madeName, madeWeight, stress, withMade } from './walls';
 import { NU, solvePlate, spotAt, valueAt, type Plate, type Spot } from './plate';
@@ -120,7 +121,7 @@ export async function simulate(source: Project, opts: StructOpts, step: (name: s
     const solid = !(top && opts.cover === 'leve' && f.roof?.kind !== 'plana');
     // Lajes sobre este andar: teto dos cômodos daqui e piso dos cômodos de cima. No subsolo, o que passa dele já é terreno.
     const decks: Pt[][] = f.sub || !above ? [] : (above.areas ?? []).filter((a) => a.kind === 'laje' || a.kind === 'deck' || a.kind === 'agua').map((a) => a.pts);
-    const holes = above ? [...(above.areas ?? []).filter((a) => a.kind === 'vao').map((a) => a.pts), ...f.items.filter((i) => itemDef(i.type).stairs && !i.hidden).map((i) => corners(i))] : [];
+    const holes = above ? [...(above.areas ?? []).filter((a) => a.kind === 'vao').map((a) => a.pts), ...stairHoles(f)] : [];
     const covers = (q: Pt) => (faces.some((k) => inFace(q, k)) || (!f.sub && (upFaces.some((k) => inFace(q, k)) || decks.some((d) => inside(q, d))))) && !holes.some((h) => inside(q, h));
 
     /* ---------- Malha ---------- */

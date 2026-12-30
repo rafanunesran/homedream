@@ -3,6 +3,7 @@
  * O tipo sai do começo do nome no catálogo, então um item novo entra sozinho na família certa.
  */
 import type { Floor, Item, Opening, OpeningKind } from './types';
+import { fitStair } from './stairwell';
 import { CATALOG, itemDef, OPENINGS, type CatalogItem, type Group } from './catalog';
 import { clearance, turn } from './arrange';
 import { newItem } from './templates';
@@ -93,6 +94,7 @@ export function variantsOf(i: Pick<Item, 'type' | 'mod' | 'asset'>): { name: str
 /** O móvel já trocado por outro do mesmo tipo: fica no lugar, encostado na parede e com a cor que a pessoa escolheu. */
 export function asVariant(floor: Floor, i: Item, type: string): Item {
   const was = itemDef(i.type), def = itemDef(type), n = newItem(type, 0, 0);
+  fitStair(n, floor);
   // Quem fica de costas para a parede mantém o fundo no lugar; os outros mantêm o centro.
   const by = { x: 0, y: was.wall || def.wall ? (n.d - i.d) / 2 : 0 };
   // Um modelo mais largo não atravessa a parede do lado: ele anda para onde há espaço.

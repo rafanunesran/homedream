@@ -1,5 +1,6 @@
 /** Vigas e pilares da simulação estrutural: quais objetos contam e quanto cada um costuma aguentar. */
 import { itemDef } from './catalog';
+import { fitStair } from './stairwell';
 import type { Floor, Item } from './types';
 
 export const PILLARS = ['coluna', 'pilar', 'colunaGrega', 'pilarMetalico', 'pilarMadeira'];
@@ -12,10 +13,11 @@ export const touches = (i: Pick<Item, 'elev' | 'h'>, f: Floor) => i.elev + i.h >
 /** Pilar que pode segurar a laje: do chão, e não marcado como só enfeite. */
 export const hopeful = (i: Item) => !i.hidden && i.bearing !== false && PILLARS.includes(i.type) && i.elev < 30;
 export const reaches = (i: Item, f: Floor) => i.elev + i.h >= f.height - 15;
-/** Põe a viga encostada na laje e o pilar do chão ao teto. */
+/** Põe a viga encostada na laje e o pilar do chão ao teto. A escada chega ao piso de cima com os degraus certos. */
 export function fitHeight(i: Item, f: Floor) {
   if (BEAMS.includes(i.type)) i.elev = Math.max(0, f.height - i.h);
   else if (PILLARS.includes(i.type) && i.elev < 30) i.h = f.height - i.elev;
+  else fitStair(i, f);
 }
 /** Concreto de 25 MPa, já com a margem de projeto, em kN/m². */
 export const FCD = 25000 / 1.4;
