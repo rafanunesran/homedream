@@ -12,6 +12,8 @@ import { deleteProject, saveProject, useAccount } from '../storage/sync';
 import type { Stored } from '../storage/local';
 import { openProject } from '../store';
 import { AccountDialog } from './Account';
+import { InstallCard, InstallDialog } from './Install';
+import { useInstall } from './installer';
 import { PrivacyDialog } from './Privacy';
 import { Check, Dialog, NumField, Segment } from './fields';
 import { parseProjects } from './files';
@@ -112,7 +114,8 @@ function Card({ s }: { s: Stored }) {
 
 export function Projects() {
   const { projects, account, problem } = useAccount();
-  const [open, setOpen] = useState<'novo' | 'conta' | 'privacidade' | null>(null);
+  const [open, setOpen] = useState<'novo' | 'conta' | 'privacidade' | 'instalar' | null>(null);
+  const app = useInstall((s) => s.app);
   const [note, setNote] = useState('');
   const [q, setQ] = useState('');
   const [folder, setFolder] = useState('');
@@ -128,13 +131,14 @@ export function Projects() {
         <button className="btn" onClick={() => setOpen('conta')}><UserRound size={18} /><span>{account ? account.name.split(/[ @]/)[0] : 'Entrar'}</span></button>
       </header>
       {(problem || note) && <p className="note" role="status">{note || problem}</p>}
+      <InstallCard onOpen={() => setOpen('instalar')} />
       <datalist id="pastas">{folders.map((f) => <option key={f} value={f} />)}</datalist>
       {projects.length > 3 && <div className="search"><Search size={17} /><input type="search" placeholder="Buscar projeto" aria-label="Buscar projeto" value={q} onChange={(e) => setQ(e.target.value)} /></div>}
       {folders.length > 0 && <div className="tags"><button className="btn" aria-pressed={!inside} onClick={() => setFolder('')}>Todos</button>{folders.map((f) => <button key={f} className="btn" aria-pressed={f === inside} onClick={() => setFolder(f)}><Folder size={16} />{f}</button>)}</div>}
       {projects.length > 0 && !shown.length && <p className="quiet">Nenhum projeto com esse nome.</p>}
       {projects.length ? <ul className="cards">{shown.map((s) => <Card key={s.project.id} s={s} />)}</ul>
         : <div className="empty"><p><b>Nenhum projeto ainda.</b><br />Comece com uma planta em branco ou com a casa de exemplo.</p></div>}
-      <button className="link start" onClick={() => setOpen('privacidade')}>Privacidade e dados</button>
+      <div className="ends"><button className="link start" onClick={() => setOpen('privacidade')}>Privacidade e dados</button>{!app && <button className="link start" onClick={() => setOpen('instalar')}>Instalar o app</button>}</div>
       <footer>
         <button className="btn" onClick={() => file.current!.click()}><FileUp size={18} />Abrir cópia</button>
         <button className="btn main" onClick={() => setOpen('novo')}><Plus size={18} />Novo projeto</button>
@@ -146,6 +150,7 @@ export function Projects() {
         }} />
       </footer>
       {open === 'novo' && <NewProject onClose={() => setOpen(null)} />}
+      {open === 'instalar' && <InstallDialog onClose={() => setOpen(null)} />}
       {open === 'privacidade' && <PrivacyDialog onClose={() => setOpen(null)} />}
       {open === 'conta' && <AccountDialog onClose={() => setOpen(null)} />}
     </main>

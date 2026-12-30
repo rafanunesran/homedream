@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /** Janelas que qualquer painel pode abrir. */
-export type Open = 'conta' | 'custos' | 'relatorio' | 'versoes' | 'link' | 'galeria' | 'atalhos' | 'elevacao' | 'cozinha' | 'repetir' | 'conferir' | 'estrutura' | 'objetos' | 'tarefas' | 'quadro' | 'privacidade' | null;
+export type Open = 'conta' | 'custos' | 'relatorio' | 'versoes' | 'link' | 'galeria' | 'atalhos' | 'elevacao' | 'cozinha' | 'repetir' | 'conferir' | 'estrutura' | 'objetos' | 'tarefas' | 'quadro' | 'privacidade' | 'instalar' | null;
 export const useDialog = create<{ open: Open; wall: string; note: string }>(() => ({ open: null, wall: '', note: '' }));
 export const show = (open: Open, wall = '') => useDialog.setState({ open, wall });
 
