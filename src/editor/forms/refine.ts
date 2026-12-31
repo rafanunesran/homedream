@@ -44,7 +44,7 @@ const BURNER: Draw = (b, q) => {
 };
 const SPINES = new Set(['#8c3b3b', '#2f5d73', '#d3b25a', '#59705a', '#e4e0d6']);
 const TYRE: Draw = (b, q) => { const s = q < 1 ? 14 : 40, r = new Brush(); r.lathe([[0.31, -0.42], [0.44, -0.5], [0.485, -0.4], [0.5, -0.24], [0.5, -0.08], [0.482, -0.07], [0.482, 0.07], [0.5, 0.08], [0.5, 0.24], [0.485, 0.4], [0.44, 0.5], [0.31, 0.42]], s, (k) => (k === 5 || k === 6 ? 0.6 : 1), [0, 0, 0], 1, 0, (a, k) => (q === 1 && k > 1 && k < 10 ? 1 - 0.008 * (Math.sin(a * 60) > 0.3 ? 1 : 0) : 1)); turnX(b, r); };
-const SLIM: Draw = (b, q) => { const r = new Brush(); r.lathe([[0.44, -0.35], [0.46, -0.5], [0.485, -0.42], [0.5, 0], [0.485, 0.42], [0.46, 0.5], [0.44, 0.35], [0.44, -0.35]], q < 1 ? 14 : 40); turnX(b, r); };
+export const SLIM: Draw = (b, q) => { const r = new Brush(); r.lathe([[0.44, -0.35], [0.46, -0.5], [0.485, -0.42], [0.5, 0], [0.485, 0.42], [0.46, 0.5], [0.44, 0.35], [0.44, -0.35]], q < 1 ? 14 : 40); turnX(b, r); };
 /** Deita um torno: o eixo vai de y para x. */
 function turnX(b: Brush, r: Brush) { const o = b.size; for (let i = 0; i < r.size; i++) { b.pos.push(r.pos[i * 3 + 1], r.pos[i * 3], r.pos[i * 3 + 2]); b.nor.push(r.nor[i * 3 + 1], r.nor[i * 3], r.nor[i * 3 + 2]); b.ink.push(...r.ink.slice(i * 4, i * 4 + 4)); } for (let i = 0; i < r.idx.length; i += 3) b.idx.push(o + r.idx[i], o + r.idx[i + 2], o + r.idx[i + 1]); }
 /** Roda de liga com raios duplos, igual dos dois lados. */
@@ -52,7 +52,7 @@ const RIM: Draw = (b, q) => {
   const s = q < 1 ? 10 : 30, r = new Brush(); r.lathe([[0.5, -0.5], [0.46, -0.5], [0.42, -0.2], [0.4, 0.2], [0.42, 0.2], [0.46, 0.5], [0.5, 0.5]], s, (k) => (k === 2 || k === 3 ? 0.35 : 1)); r.lathe([[0.001, -0.12], [0.42, -0.12]], s, () => '#33383d'); r.lathe([[0.42, 0.12], [0.001, 0.12]], s, () => '#33383d'); turnX(b, r);
   for (const f of [-1, 1]) { for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU, c = Math.cos(a), z = Math.sin(a); b.block([0, 0, 0], 0.2, 1, 1, 0.1, q < 1 ? 1 : 2, 1, ([x, y, w]) => { const t = y + 0.5, e = w * lerp(0.13, 0.2, t), h = lerp(0.05, 0.44, t); return [x + f * lerp(0.38, 0.34, t), c * h - z * e, z * h + c * e]; }); } const t = new Brush(); t.lathe(f > 0 ? [[0.1, 0.3], [0.09, 0.48], [0.001, 0.5]] : [[0.001, -0.5], [0.09, -0.48], [0.1, -0.3]], 12, () => 0.8); turnX(b, t); }
 };
-const SPOKES: Draw = (b, q) => {
+export const SPOKES: Draw = (b, q) => {
   const s = q < 1 ? 12 : 36, r = new Brush(); r.lathe([[0.47, -0.3], [0.5, -0.4], [0.5, 0.4], [0.47, 0.3], [0.46, 0], [0.47, -0.3]], s); r.lathe([[0.001, -0.5], [0.05, -0.5], [0.05, 0.5], [0.001, 0.5]], 10); turnX(b, r);
   for (let k = 0; k < (q < 1 ? 8 : 24); k++) { const a = (k / (q < 1 ? 8 : 24)) * TAU, g = a + (k % 2 ? 0.35 : -0.35), e = k % 4 < 2 ? 0.4 : -0.4; b.tube([[e, Math.cos(g) * 0.05, Math.sin(g) * 0.05], [0, Math.cos(a) * 0.47, Math.sin(a) * 0.47]], () => 0.0035, () => 1, 3, 1); }
 };

@@ -108,7 +108,7 @@ function bike(b0: Brush, w: number, d: number, h: number, q: number) {
   b0.join(b, [0, 0, 0], Math.PI);
 }
 /** Bicicleta: quadro de tubos, garfo, guidão, selim, coroa, corrente e pedais. Frente em -y. */
-function cycle(b0: Brush, w: number, d: number, h: number, q: number) {
+export function cycle(b0: Brush, w: number, d: number, h: number, q: number) {
   const b = new Brush(), s = q < 1 ? 5 : 10, f = d * 0.3, st = '#b9c0c5', bl = '#1a1b1e', T = (p: V[], r = 1.5, c: Tone = 1, n = 1) => b.tube(p, () => r, () => c, s, n, typeof c === 'string' ? 0.3 : 0), crank: V = [0, 29, -4], seat: V = [0, 74, -17], head: V = [0, 78, f - 17], low: V = [0, 64, f - 13];
   T([crank, seat]); T([[0, 71, -16.5], head]); T([crank, low], 1.9); T([low, [0, 84, f - 18.5]], 2.1);
   for (const k of [-1, 1]) { T([crank, [k * 5, 33, -f]], 0.9); T([[0, 70, -16], [k * 5, 33, -f]], 0.8); T([[k * 2, 64, f - 13], [k * 5, 55, f - 11], [k * 5, 33, f]], 1.1, 1, 6); T([[k * 7, 29, -4], [k * 9, 29 - k * 15, -4 + k * 7]], 1, st); b.block([k * 13, 29 - k * 15, -4 + k * 7], 9, 2.4, 7, 0.2, 1, bl); T([[0, 90, f - 20], [k * 9, 92, f - 18], [k * (w / 2 - 8), h - 4, f - 27], [k * (w / 2), h - 3.5, f - 33]], 1.1, st, 10); T([[k * (w / 2 - 10), h - 4, f - 27], [k * (w / 2), h - 3.5, f - 33]], 1.7, bl); }
