@@ -14,6 +14,10 @@ import { coreOf, madeOf, madeName, madeWeight, stress, withMade } from './walls'
 import { NU, solvePlate, spotAt, valueAt, type Plate, type Spot } from './plate';
 
 export const STRUCT: StructOpts = { slab: 12, bearing: 'todas', cover: 'laje' };
+/** Espessura da laje em cima do andar, em cm. */
+export const slabOf = (f: Pick<Floor, 'slab'>, o: Pick<StructOpts, 'slab'>) => f.slab ?? o.slab;
+/** Em cima do último andar pode ir só telhado e forro. */
+export const hasSlab = (p: Project, n: number, o: StructOpts) => n < p.floors.length - 1 || o.cover !== 'leve' || p.floors[n].roof?.kind === 'plana';
 
 /** Pesos em kN/m² (ou kN/m³), concreto em kN/m². Valores usuais das normas brasileiras de cargas e de concreto. */
 const LOAD = { concrete: 25, finish: 1.2, live: 1.5, terrace: 2.5, coverLive: 0.5, tiles: 1.2, flat: 1.5, light: 0.8, water: 10, soil: 18 };
@@ -111,14 +115,13 @@ const sortRank = { erro: 0, aviso: 1, dica: 2 };
 
 export async function simulate(source: Project, opts: StructOpts, step: (name: string, done: number) => Promise<void> | void = () => undefined, mesh = 2600): Promise<StructResult> {
   const p = withMade(source, opts), { floors } = p, issues: Omit<StructIssue, 'n'>[] = [], levels: Level[] = [];
-  const t = opts.slab / 100, D0 = (EC * t ** 3) / 12 / (1 - NU * NU), crackM = (1.5 * FCTM * t * t) / 6, maxM = 0.251 * Math.max(0.04, t - 0.03) ** 2 * FCD;
   let down: Force[] = [], tons = 0;
 
   for (let n = floors.length - 1; n >= 0; n--) {
     const f = floors[n], above = floors[n + 1], top = !above;
     await step(top ? `Peso da cobertura sobre ${f.name}` : `Peso de ${above.name} sobre ${f.name}`, (floors.length - 1 - n) / floors.length);
     const rooms = roomFaces(f), upRooms = above ? roomFaces(above) : [], faces = rooms.filter((r) => above || !r.room.noCeiling).map((r) => r.face), upFaces = above ? detectFaces(above.walls) : [];
-    const solid = !(top && opts.cover === 'leve' && f.roof?.kind !== 'plana');
+    const solid = hasSlab(p, n, opts), deep = slabOf(f, opts), t = deep / 100, D0 = (EC * t ** 3) / 12 / (1 - NU * NU), crackM = (1.5 * FCTM * t * t) / 6, maxM = 0.251 * Math.max(0.04, t - 0.03) ** 2 * FCD;
     // Lajes sobre este andar: teto dos cômodos daqui e piso dos cômodos de cima. No subsolo, o que passa dele já é terreno.
     const decks: Pt[][] = f.sub || !above ? [] : (above.areas ?? []).filter((a) => a.kind === 'laje' || a.kind === 'deck' || a.kind === 'agua').map((a) => a.pts);
     const holes = above ? [...(above.areas ?? []).filter((a) => a.kind === 'vao').map((a) => a.pts), ...stairHoles(f)] : [];
@@ -346,10 +349,10 @@ export async function simulate(source: Project, opts: StructOpts, step: (name: s
           issues.push({ key: `telhado:${f.id}:${place}`, level: 'dica', kind: 'telhado', floorId: f.id, title: `Telhado com vão grande ${place}`, text: `São uns ${cm(span)} entre um apoio e outro.`, fix: 'O madeiramento precisa de tesouras calculadas ou de um apoio no meio.', sel, selFloor, at: s.at });
           continue;
         }
-        const thin = s.hang && s.d >= 60 && opts.slab < 10;
+        const thin = s.hang && s.d >= 60 && deep < 10;
         if ((use < 0.8 && !thin) || told.has(key)) continue;
         told.add(key);
-        const lv = use > 1.6 ? 'erro' : use > 1 || thin ? 'aviso' : 'dica', how = `Com ${opts.slab} cm, ela pode descer ${sinkText(s.v)} com o tempo. O limite usual para esse tamanho é ${limit.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} cm.`;
+        const lv = use > 1.6 ? 'erro' : use > 1 || thin ? 'aviso' : 'dica', how = `Com ${deep} cm, ela pode descer ${sinkText(s.v)} com o tempo. O limite usual para esse tamanho é ${limit.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} cm.`;
         const bend = (1.4 * s.m) / maxM > 1 ? ' O esforço também passa do que esta espessura costuma aguentar.' : '';
         issues.push(s.hang
           ? { key: `balanco:${f.id}:${place}`, level: lv, kind: 'balanco', floorId: f.id, title: `Laje em balanço ${place}`, text: `Ela avança uns ${cm(s.d)} sem nada embaixo na ponta. ${thin && use < 0.8 ? 'Para balanço, a norma de concreto pede pelo menos 10 cm.' : how}${bend}`, fix: 'Costuma resolver: um pilar ou uma parede na ponta, uma viga de borda, ou avançar menos.', sel, selFloor, at: s.at }
@@ -405,7 +408,7 @@ export async function simulate(source: Project, opts: StructOpts, step: (name: s
       if (o.width < 90 || framed.some((k) => onto(lerp(w.a, w.b, a / L), k.a, k.b).d < 15 && onto(lerp(w.a, w.b, b / L), k.a, k.b).d < 15)) return;
       const room = f.height - o.sill - o.height, span = o.width / 100, at = lerp(w.a, w.b, o.t);
       const over = room < 10 ? 0 : onWalls.filter((k) => k.hold.id === w.id && (() => { const s = onto(k.at, w.a, w.b).t * L; return s >= a - 5 && s <= b + 5; })()).reduce((s, k) => s + Math.max(0, k.q), 0) / span + 2;
-      const M = (1.4 * over * span * span) / 8, need = Math.max(o.width / 12, Math.sqrt(M / (0.251 * (Math.min(w.thickness, 20) / 100) * FCD)) * 100 + 4), fit = Math.max(0, room) + (solid ? opts.slab : 0);
+      const M = (1.4 * over * span * span) / 8, need = Math.max(o.width / 12, Math.sqrt(M / (0.251 * (Math.min(w.thickness, 20) / 100) * FCD)) * 100 + 4), fit = Math.max(0, room) + (solid ? deep : 0);
       const kind = { type: 'opening', id: o.id } as const, base = { kind: 'abertura', floorId: f.id, sel: kind, at } as const;
       if (room < 10) { if (o.width >= 120) issues.push({ ...base, key: `semViga:${o.id}`, level: o.width > 240 ? 'erro' : 'aviso', title: `Abertura até o teto ${wallName(f, w, rooms)}`, text: `São ${cm(o.width)} de largura e sobram ${Math.max(0, Math.round(room))} cm em cima, sem lugar para uma viga.`, fix: 'Baixe a abertura para caber a viga ou peça uma viga embutida na laje.' }); }
       else if (need > fit) issues.push({ ...base, key: `viga:${o.id}`, level: 'erro', title: `Falta altura para a viga ${wallName(f, w, rooms)}`, text: `A abertura tem ${cm(o.width)} e pediria uma viga de uns ${Math.ceil(need / 5) * 5} cm. Contando a laje, cabem ${Math.round(fit)} cm.`, fix: 'Costuma resolver: abertura mais baixa ou mais estreita, um pilar no meio, ou viga metálica.' });

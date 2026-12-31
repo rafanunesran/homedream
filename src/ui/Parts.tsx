@@ -14,6 +14,7 @@ import { STRUCT, strong, wallName } from '../model/structure';
 import { editFloor, editProject, editWalls, useEditor } from '../store';
 import { Columns } from './Columns';
 import { HouseMaterial } from './Made';
+import { SlabCard } from './Slab';
 import { Fold, Segment } from './fields';
 import { show } from './dialog';
 import { goTo } from './Extras';
@@ -147,6 +148,7 @@ export function Parts({ start, floorId, setFloorId, onSized }: { start?: string;
       {part && <Prop key={part.id} part={part} />}
       {wall && piece.bearing !== false && <Columns key={piece.id} walls={[piece as Wall]} floor={f} />}
       <button className="btn" onClick={() => { useEditor.setState({ floorId: f.id }); goTo({ type: wall ? 'wall' : 'item', id: piece.id }, wall ? { x: ((piece as Wall).a.x + (piece as Wall).b.x) / 2, y: ((piece as Wall).a.y + (piece as Wall).b.y) / 2 } : (piece as Item)); }}><MapPin size={17} />Mostrar na planta</button></div>}
+    <SlabCard p={p} opts={o} floorId={f.id} />
     <div className="field"><span>Marcar tudo em {f.name}</span><div className="pair"><button className="btn" onClick={() => all('sim')}>Tudo estrutural</button><button className="btn" onClick={() => all('nao')}>Nada estrutural</button></div></div>
     {left > 0 && <p className="note">Mesmo com as medidas novas, a simulação ainda aponta {left} {left === 1 ? 'ponto' : 'pontos'} para rever, como vão grande ou parede sem apoio. Volte à simulação para ver e corrigir com vigas e pilares.</p>}
     {out.length > 0 && <div className="simplan"><h3>Ficaram fora da conta</h3><ul className="issues">{out.map(row)}</ul><p className="quiet">Toque em uma delas para ver como resolver.</p></div>}

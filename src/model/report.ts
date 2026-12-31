@@ -13,6 +13,7 @@ import { areaOf, roofArea } from './roofArea';
 import { AREA_PRICE, FLOOR_PRICE, itemPrice, LINE_PRICE, MOD_PRICE, OPENING_PRICE, ROOF_DECOR, ROOF_PRICE, SOFFIT_PRICE, STYLE_FACTOR, WALL_PRICE, type Side } from './prices';
 import { budget } from './budget';
 import { coreOf, madeName, madeOf, withMade } from './walls';
+import { slabOf, STRUCT } from './structure';
 
 /**
  * Uma linha da lista. `guess` é o preço unitário de partida (padrão médio, São Paulo) e `cut` diz como o padrão de acabamento o muda.
@@ -66,7 +67,9 @@ export function quantities(raw: Project) {
     all('etapa:canteiro', 'Preparo do terreno, canteiro e limpeza', 'Fundação e estrutura', total, 90, 'por m² construído');
     all('etapa:fundacao', 'Fundação', 'Fundação e estrutura', Math.max(...built), 260, 'área do maior andar');
     all('etapa:estrutura', 'Pilares e vigas', 'Fundação e estrutura', total, 230, 'por m² construído');
-    all('etapa:laje', 'Laje', 'Fundação e estrutura', total, 240, 'uma laje sobre cada andar');
+    // Preço de 12 cm: metade é concreto e aço, que crescem com a espessura; fôrma e mão de obra quase não mudam.
+    const deep = p.floors.reduce((s, f, n) => s + slabOf(f, { ...STRUCT, ...p.struct }) * built[n], 0) / total;
+    all('etapa:laje', 'Laje', 'Fundação e estrutura', total, Math.round(240 * (0.5 + deep / 24)), `uma laje sobre cada andar, com ${deep.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} cm${p.floors.length > 1 ? ' em média' : ''}`);
     all('etapa:subsolo', 'Escavação e contenção do subsolo', 'Fundação e estrutura', built.reduce((s, v, n) => s + (p.floors[n].sub ? v : 0), 0), 450);
     all('etapa:eletrica', 'Instalação elétrica', 'Instalações', total, 170, 'com fios, quadro, tomadas e interruptores', 'fino');
     all('etapa:hidraulica', 'Água e esgoto', 'Instalações', total, 150, 'com canos, registros e pontos de água', 'fino');
