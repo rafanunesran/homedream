@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Cobogo, Opening } from '../model/types';
 import { inFace, lerp, roomFaces, unit, wallLen } from '../model/geometry';
 import { nameOf, partsOf } from '../model/catalog';
+import { bentParts } from '../model/bend';
 import { COBOGO_COLORS, cobogoGrid, cobogoPath, type XY } from '../model/cobogo';
 import { openingName, styleOf } from '../model/openings';
 import { turn } from '../model/arrange';
@@ -53,7 +54,7 @@ export function Elevation({ wall: id, onClose }: { wall: string; onClose: () => 
           {styleOf(o) ? <StyledFront o={o} x={c} s={s} t={w.thickness} /> : <rect x={c - o.width / 2} y={-o.sill - o.height} width={o.width} height={o.height} fill={o.kind === 'vao' || o.kind === 'arco' ? '#fff' : glass ? '#cfe5ee' : o.color ?? '#b58a63'} stroke="#1d3a30" strokeWidth={2.5} rx={o.kind === 'redonda' ? o.width / 2 : 0} />}
           {o.width > f * 3.2 && t(c, -o.sill - o.height / 2, meters(o.width))}{o.sill > 25 && t(c, -o.sill / 2 + 5, meters(o.sill))}<title>{openingName(o)}</title></g>; })}
         {near.map(({ i, u }) => <g key={i.id} transform={`translate(${X(u)} ${-i.elev})`}>
-          {partsOf(i).map((p) => {
+          {bentParts(i, partsOf(i)).map((p) => {
             // Cada peça vista na direção da parede, já com o giro do móvel.
             const c = turn({ x: p.x, y: p.y }, i.rot), a = ((i.rot + (p.r ?? 0)) * Math.PI) / 180, ux = d.x * Math.cos(a) + d.y * Math.sin(a), uy = -d.x * Math.sin(a) + d.y * Math.cos(a);
             return { p, x: (c.x * d.x + c.y * d.y) * (s === 1 ? -1 : 1), z: (-c.x * d.y + c.y * d.x) * s, w: p.s === 'cilindro' ? p.w : Math.abs(p.w * ux) + Math.abs(p.d * uy) };

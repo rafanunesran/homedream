@@ -18,6 +18,7 @@ import { partColor } from './ItemSymbol';
 import { SIMPLE } from './batch';
 import { pack, packMesh } from './pack';
 import { detail, leafy, type Piece } from './forms';
+import { bendGroup } from './bend3d';
 import { dress, EDGE, finishOf, glass, glossOf, isCloth, reliefOf, softDepth, trim, TRIM_BANDS, wallRelief, type Finish } from './surface';
 
 export const M = 0.01;
@@ -249,7 +250,8 @@ export function buildItem(i: Item, lit: boolean, from?: number[]) {
       const pivot = new THREE.Group();
       Object.assign(pivot.userData, { leaf: n, move: m });
       add(pivot, wide ? [...m.parts, ...m.inside] : m.parts, m.at);
-      swing(pivot, from?.[n] ?? ajar(i, n));
+      pivot.userData.set = from?.[n] ?? ajar(i, n);
+      swing(pivot, pivot.userData.set as number);
       g.add(pivot);
       return pivot;
     });
@@ -260,6 +262,7 @@ export function buildItem(i: Item, lit: boolean, from?: number[]) {
     m.userData.own = true;
     g.add(m);
   }
+  if (i.bend && !i.asset) bendGroup(g, i, swing);
   return g;
 }
 export function placeItem(g: THREE.Object3D, i: Item, rooms: Rooms) {

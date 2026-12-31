@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Cam, Floor, Item, Opening, Project, Pt, Sun } from '../model/types';
 import { SUN } from '../model/types';
-import { inFace, roomFaces, snapItemToWall } from '../model/geometry';
+import { outline } from '../model/bend';
+import { hug, type Hugged } from '../model/hug';
+import { inFace, roomFaces } from '../model/geometry';
 import { levelOf, onFace, piecesOf, roofAt, roofLevels, skyHoles, type RoofLevel } from '../model/roof';
 import type { RoofPoint } from '../store';
 import { roofArea } from '../model/roofArea';
 import { itemDef } from '../model/catalog';
-import { corners } from '../model/arrange';
 import { ajar, opened } from '../model/moves';
 import { canOpen, openness } from '../model/openings';
 import { tubeHeights } from '../model/earthTube';
@@ -30,7 +31,7 @@ const GROUND = { grama: '#a9bd94', areia: '#dccba4', cimento: '#bfc1bf', branco:
 
 interface Level { floor: Floor; y: number; key: string; sky: string; root: THREE.Group; walls: THREE.Group; ceiling: THREE.Group; roof: THREE.Group; outside: THREE.Group; tubes: string; cover: unknown[]; parts: string; items: Map<string, { g: THREE.Group; i: Item }>; }
 
-export interface SceneEvents { onSelect(id: string | null, room: string | null): void; onMove(id: string, to: { x: number; y: number; rot?: number }): void; onMoveStart(): void; onMoveEnd(): void; onCenter(p: Pt): void; /** Toque numa porta ou janela, ou numa folha de móvel; sem `leaf`, o móvel inteiro. */ onOpening(id: string): void; onLeaf(id: string, leaf?: number): void; onWalk(at: { x: number; y: number; yaw: number }): void;
+export interface SceneEvents { onSelect(id: string | null, room: string | null): void; onMove(id: string, to: { x: number; y: number } & Partial<Hugged>): void; onMoveStart(): void; onMoveEnd(): void; onCenter(p: Pt): void; /** Toque numa porta ou janela, ou numa folha de móvel; sem `leaf`, o móvel inteiro. */ onOpening(id: string): void; onLeaf(id: string, leaf?: number): void; onWalk(at: { x: number; y: number; yaw: number }): void;
   /** O corpo passou para outro andar. */ onFloor(id: string): void; /** O que dá para fazer perto do corpo. */ onActions(l: Action[]): void; onAccess(id: string, to?: boolean): void; onHint(text: string): void;
   /** Toque na vista do telhado: na peça `id` ou no ponto `at`. */ onRoof(id: string | null, at: RoofPoint | null): void; onRoofMove(id: string, to: RoofPoint): void;
   /** Toque no telhado fora da vista dele. */ onRoofHint(id: string | null): void }
@@ -38,7 +39,7 @@ export interface SceneEvents { onSelect(id: string | null, room: string | null):
 /** Mudou só o quanto as portas e janelas estão abertas. */
 const onlyOpen = (a: Opening[], b: Opening[]) => a.length === b.length && a.every((o, i) => o === b[i] || JSON.stringify({ ...o, open: 0 }) === JSON.stringify({ ...b[i], open: 0 }));
 const GEOMETRY = ['w', 'd', 'h', 'color', 'type', 'tint', 'flip', 'img', 'asset', 'off', 'glow'] as const;
-const sameShape = (a: Item, b: Item) => GEOMETRY.every((c) => a[c] === b[c]) && (a.gear === b.gear || JSON.stringify(a.gear) === JSON.stringify(b.gear)) && (a.mod === b.mod || JSON.stringify({ ...a.mod, open: 0 }) === JSON.stringify({ ...b.mod, open: 0 }));
+const sameShape = (a: Item, b: Item) => (a.bend === b.bend || JSON.stringify(a.bend) === JSON.stringify(b.bend)) && GEOMETRY.every((c) => a[c] === b[c]) && (a.gear === b.gear || JSON.stringify(a.gear) === JSON.stringify(b.gear)) && (a.mod === b.mod || JSON.stringify({ ...a.mod, open: 0 }) === JSON.stringify({ ...b.mod, open: 0 }));
 const SWING_MS = 450;
 /** Amostras somadas com a câmera parada e quanto esperar antes de começar, em ms. */
 const STILL: Record<Detail, number> = { leve: 0, medio: 20, alto: 32 }, CALM = 140;
@@ -848,8 +849,8 @@ export class HouseScene {
       const p = this.onFloor(e, (this.level.y + d.drag.elev) * M);
       if (!p) return;
       const to = { x: p.x + d.off.x, y: p.y + d.off.y };
-      const s = itemDef(d.drag.type).wall ? snapItemToWall(to, d.drag.d, this.level.floor.walls) : null;
-      this.ev.onMove(d.drag.id, s ? { x: s.x, y: s.y, rot: s.rot } : { x: Math.round(to.x), y: Math.round(to.y) });
+      const now = this.level.items.get(d.drag.id)?.i ?? d.drag, s = this.project?.prefs?.snap !== false && !d.drag.group ? hug(now, to, this.level.floor.walls) : null;
+      this.ev.onMove(d.drag.id, s ?? { x: Math.round(to.x), y: Math.round(to.y) });
     }
   };
 
@@ -936,7 +937,7 @@ export class HouseScene {
   /** Cômodo de cada móvel, para saber o que as paredes escondem. */
   private cells(i: Item): number[] {
     this.view ??= this.plan();
-    const at = [{ x: i.x, y: i.y }, ...corners(i)], out = new Set(at.map((p) => this.view!.faces.findIndex((f) => inFace(p, f.face))));
+    const at = [{ x: i.x, y: i.y }, ...outline(i)], out = new Set(at.map((p) => this.view!.faces.findIndex((f) => inFace(p, f.face))));
     return [...out];
   }
   private plan() { const floor = this.level.floor, faces = roomFaces(floor), n = this.levels.indexOf(this.level); return { floor, faces, gaps: gaps(floor, faces.map((f) => f.face)), holes: slabHoles(floor, this.levels[n - 1]?.floor).length > 0 || (!!this.levels[n + 1] && slabHoles(this.levels[n + 1].floor, floor).length > 0) }; }
@@ -1287,7 +1288,7 @@ export class HouseScene {
       // A mesma malha na mesma cor vai uma vez só para o arquivo.
       const base = m.material as THREE.MeshStandardMaterial, key = `${m.geometry.id}|${base.uuid}`;
       let k = made.get(key);
-      if (!k) { const geo = unpack(m.geometry); let mt: THREE.Material = base; if (base.color && plainInk(geo, base.color)) { mt = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: base.roughness ?? 1, metalness: base.metalness ?? 0, transparent: base.transparent, opacity: base.opacity, side: base.side }); } made.set(key, (k = { geo, mt })); }
+      if (!k) { const geo = unpack(m.geometry); geo.deleteAttribute('hdO'); let mt: THREE.Material = base; if (base.color && plainInk(geo, base.color)) { mt = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: base.roughness ?? 1, metalness: base.metalness ?? 0, transparent: base.transparent, opacity: base.opacity, side: base.side }); } made.set(key, (k = { geo, mt })); }
       m.geometry = k.geo; m.material = k.mt; });
     if (kind === 'glb') { const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js'); return new Blob([await new GLTFExporter().parseAsync(root, { binary: true }) as ArrayBuffer], { type: 'model/gltf-binary' }); }
     if (kind === 'obj') { const { OBJExporter } = await import('three/addons/exporters/OBJExporter.js'); return new Blob([new OBJExporter().parse(root)], { type: 'text/plain' }); }

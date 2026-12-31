@@ -96,6 +96,9 @@ export interface Item {
   asset?: string;
   mod?: Mod;
   gear?: Gear;
+  /** Quinas da parede que o item acompanha (ver model/bend). `hug` é a escolha da pessoa entre dobrar e ficar reto. */
+  bend?: { at: number; turn: number }[];
+  hug?: boolean;
   /** Portas, gavetas e tampas abertas, pela ordem de model/moves. */
   open?: number[];
   /** Luz própria: cor e força (1 = normal). */

@@ -2,6 +2,7 @@
 import type { Floor, Item, Pt, RoofExtra } from './types';
 import { uid } from './types';
 import { itemDef, partsOf } from './catalog';
+import { outline } from './bend';
 import { addWall, dist, inside, same, unit, wallShape } from './geometry';
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -74,7 +75,7 @@ export function support(floor: Floor, item: Item) {
   return Math.max(0, ...floor.items.filter((o) => o.id !== item.id && !itemDef(o.type).under && o.w * o.d >= item.w * item.d * 0.9 && inside(item, corners(o))).map((o) => o.elev + o.h).filter((h) => h < 200));
 }
 
-const extent = (i: Item) => { const c = corners(i), xs = c.map((p) => p.x), ys = c.map((p) => p.y); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; };
+const extent = (i: Item) => { const c = outline(i), xs = c.map((p) => p.x), ys = c.map((p) => p.y); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; };
 export type Align = 'esquerda' | 'centroX' | 'direita' | 'topo' | 'centroY' | 'base';
 export function align(items: Item[], how: Align) {
   const e = items.map(extent), x0 = Math.min(...e.map((k) => k.x0)), x1 = Math.max(...e.map((k) => k.x1)), y0 = Math.min(...e.map((k) => k.y0)), y1 = Math.max(...e.map((k) => k.y1));
@@ -125,7 +126,7 @@ export function transformFloor(f: Floor, how: 'girar' | 'espelhar', c: Pt) {
   if (how === 'espelhar') for (const o of f.openings) { o.flipSide = !o.flipSide; }
   for (const i of f.items) {
     at(i);
-    if (how === 'girar') i.rot = (i.rot + 90) % 360; else { i.rot = (360 - i.rot) % 360; i.flip = !i.flip; }
+    if (how === 'girar') i.rot = (i.rot + 90) % 360; else { i.rot = (360 - i.rot) % 360; i.flip = !i.flip; if (i.bend) i.bend = i.bend.map((b) => ({ at: -b.at, turn: b.turn })); }
   }
   f.rooms.forEach(at); f.labels?.forEach(at); f.notes?.forEach(at);
   for (const k of [...(f.lines ?? []), ...(f.areas ?? [])]) k.pts = k.pts.map(go);

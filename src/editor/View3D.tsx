@@ -39,6 +39,7 @@ export default function View3D() {
           const dx = to.x - i.x, dy = to.y - i.y;
           if (i.group) for (const k of f.items) { if (k !== i && k.group === i.group) { k.x += dx; k.y += dy; } }
           Object.assign(i, i.group ? { x: to.x, y: to.y } : to);
+          if (!i.group && !to.bend) delete i.bend;
         }),
         onCenter: (center) => useEditor.setState({ center }),
         onWalk: (me) => setLook({ me }),
