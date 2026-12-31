@@ -16,9 +16,10 @@ import { floorUrl, TILE_CM } from '../model/textures';
 import { clearance, corners } from '../model/arrange';
 import { outline, shapeOf } from '../model/bend';
 import { hugTo } from '../model/hug';
+import { wholeId } from '../model/onlyRoom';
 import { piecesOf, roofLevels } from '../model/roof';
 import { beneath, onTread, stairHoles } from '../model/stairwell';
-import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, followWall, pickItems, pickRun, placed, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
+import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, followWall, isolatedRoom, pickItems, pickRun, placed, select, selectedItems, setTool, shownFloor, staysIn, toggleItem, useEditor, useFloor, usePrefs } from '../store';
 import { meters, sqm } from '../ui/format';
 import { ItemSymbol, soften } from './ItemSymbol';
 import { DrawBar } from './DrawBar';
@@ -100,19 +101,20 @@ function inItem(p: Pt, i: Item, pad: number) {
 const ring = (i: Item) => shapeOf(i).map((p) => `${p.x},${p.y}`).join(' ');
 
 export function Plan2D() {
-  const floor = useFloor();
-  const below = useEditor((s) => { const i = s.project!.floors.findIndex((f) => f.id === currentFloor(s).id); return i > 0 ? s.project!.floors[i - 1] : null; });
+  /** `real` é o andar inteiro, de onde partem as edições; `floor` é o que aparece, só um cômodo quando ele está isolado. */
+  const real = useFloor(), iso = useEditor(isolatedRoom), floor = useEditor(shownFloor);
+  const below = useEditor((s) => { const i = s.project!.floors.findIndex((f) => f.id === currentFloor(s).id); return i > 0 && !isolatedRoom(s) ? s.project!.floors[i - 1] : null; });
   // Dutos do poço canadense que vêm dos andares de baixo e atravessam este.
   const floors = useEditor((s) => s.project!.floors);
-  const ducts = useMemo(() => floors.slice(0, floors.findIndex((f) => f.id === floor.id)).flatMap((f) => (f.lines ?? []).filter((l) => l.kind === 'canadense').flatMap((l) => {
+  const ducts = useMemo(() => iso ? [] : floors.slice(0, floors.findIndex((f) => f.id === floor.id)).flatMap((f) => (f.lines ?? []).filter((l) => l.kind === 'canadense').flatMap((l) => {
     const v = ventAt(l, roomFaces(f));
     return [...(v ? [{ id: `${l.id}s`, p: v, from: f.name, down: false }] : []), ...(l.high ? [{ id: `${l.id}e`, p: l.pts[0], from: f.name, down: true }] : [])];
-  })), [floors, floor.id]);
+  })), [floors, floor.id, iso]);
   const { tool, selection, openingKind, openingStyle, cobogo, lineKind, areaKind, ghostWall } = useEditor();
   const prefs = usePrefs(), theme = THEMES[prefs.style], THICK = ghostWall ? 5 : prefs.wall;
   const { ink: INK, mark: MARK, paper: PAPER } = theme;
   const off = (l: string) => (prefs.off as string[]).includes(l);
-  const onRoof = useMemo(() => piecesOf(roofLevels(floors), floors.at(-1)!.roof?.extras).get(floor.id) ?? [], [floors, floor.id]);
+  const onRoof = useMemo(() => iso ? [] : piecesOf(roofLevels(floors), floors.at(-1)!.roof?.extras).get(floor.id) ?? [], [floors, floor.id, iso]);
   const north = useEditor((s) => s.project!.sun?.north ?? SUN.north);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -158,7 +160,7 @@ export function Plan2D() {
 
   const frame = (): View | undefined => {
     if (!size.w) return;
-    const b = floorBounds(below && !floor.walls.length ? below : currentFloor(useEditor.getState()));
+    const b = floorBounds(below && !floor.walls.length ? below : shownFloor(useEditor.getState()));
     // Em cima fica a troca de andar e embaixo o norte: a planta cabe entre os dois.
     const m = Math.min(90, size.w * 0.13), top = Math.min(120, size.h * 0.34), foot = Math.min(80, size.h * 0.12);
     const k = Math.min(2, (size.w - 2 * m) / (b.x1 - b.x0 || 1), (size.h - top - foot) / (b.y1 - b.y0 || 1));
@@ -169,7 +171,7 @@ export function Plan2D() {
   const fit = () => { const f = frame(); if (f) { framed.current = f; setView(f); } };
   const fitRef = useRef(fit);
   fitRef.current = fit;
-  useEffect(() => { fitRef.current(); }, [size.w > 0, floor.id]);
+  useEffect(() => { fitRef.current(); }, [size.w > 0, floor.id, iso]);
   useEffect(() => {
     const again = () => fitRef.current();
     // Leva a vista até um ponto; com `span`, ajusta o zoom para caber esse tamanho.
@@ -202,7 +204,7 @@ export function Plan2D() {
   }, [draft.from, trail]);
 
   const faces = useMemo(() => roomFaces(floor), [floor.walls, floor.rooms]);
-  const selWalls = useMemo(() => (selection?.type === 'wall' ? chosenWalls(floor, selection.id, selection.pick) : null), [floor.walls, selection]);
+  const selWalls = useMemo(() => (selection?.type === 'wall' ? chosenWalls(real, selection.id, selection.pick) : null), [real.walls, selection]);
   // Ao abrir um painel a área muda de tamanho: mantém no meio o que estava no meio.
   const oldSize = useRef(size);
   useLayoutEffect(() => {
@@ -311,7 +313,7 @@ export function Plan2D() {
     });
     if (op) return { type: 'opening' as const, id: op.id };
     const wl = nearestWall(p, floor.walls, pad * 0.8);
-    if (wl) return { type: 'wall' as const, id: wl.wall.id };
+    if (wl) return { type: 'wall' as const, id: wholeId(wl.wall.id) };
     if (it) return { type: 'item' as const, id: it.id };
     const rim = off('externo') ? null : hitArea(floor, p, pad, true);
     if (rim) return rim;
@@ -392,20 +394,20 @@ export function Plan2D() {
     const hit = pick(p, touch);
     /** O toque caiu na reta ou no trecho que já está escolhido. */
     const onRun = hit?.type === 'wall' && !!selRun && onto(p, selRun.a, selRun.b).d < THICK / 2 + px(touch ? 14 : 7);
-    const wallHit = hit?.type === 'wall' ? floor.walls.find((k) => k.id === hit.id) : undefined;
+    const wallHit = hit?.type === 'wall' ? (iso ? nearestWall(p, floor.walls, px(40))?.wall : floor.walls.find((k) => k.id === hit.id)) : undefined;
     const tap = () => {
       if (hit?.type === 'item') return pickItems([hit.id]);
       if (!wallHit) return select(hit);
       last.current = { t: performance.now(), x: e.clientX, y: e.clientY };
-      const mode = onRun || selWall?.id === wallHit.id ? selection?.pick?.mode : undefined;
-      select({ type: 'wall', id: wallHit.id, pick: { key: uid(), at: onto(p, wallHit.a, wallHit.b).q, ...(mode && { mode }) } });
+      const mode = onRun || selWall?.id === hit!.id ? selection?.pick?.mode : iso ? 'trecho' : undefined;
+      select({ type: 'wall', id: hit!.id, pick: { key: uid(), at: onto(p, wallHit.a, wallHit.b).q, ...(mode && { mode }) } });
     };
     const edge = sides.find((q) => dist(p, lerp(q.a, q.b, 0.5)) < px(touch ? 24 : 14))
       ?? (selFace && hit?.type !== 'opening' ? sides.find((q) => onto(p, q.a, q.b).d < THICK / 2 + px(touch ? 11 : 5)) : undefined);
-    if (edge) { drag.current = { kind: 'side', base: floor, side: edge, from: p, tap }; beginGesture(); return; }
+    if (edge) { drag.current = { kind: 'side', base: real, side: edge, from: p, tap }; beginGesture(); return; }
     const chosen = hit && (hit.type === 'wall' ? onRun || selWall?.id === hit.id : selection?.id === hit.id);
     if (hit && (hit.type === 'label' || hit.type === 'note' || hit.type === 'dim' || hit.type === 'line' || hit.type === 'area') && (chosen || !touch)) {
-      drag.current = { kind: 'extra', type: hit.type, id: hit.id, from: p, base: floor, tap };
+      drag.current = { kind: 'extra', type: hit.type, id: hit.id, from: p, base: real, tap };
       beginGesture();
       return;
     }
@@ -427,12 +429,13 @@ export function Plan2D() {
     if (hit?.type === 'opening' && (chosen || !touch) && !prefs.lockWalls) { select(hit); drag.current = { kind: 'opening', id: hit.id }; beginGesture(); return; }
     if (hit?.type === 'wall' && (chosen || !touch) && !prefs.lockWalls) {
       // Só escolhe ao soltar: o painel que se abre não pode cobrir a parede durante o arraste.
-      drag.current = { kind: 'side', base: floor, side: onRun ? selRun! : wallHit!, from: p, tap, done: () => { if (!chosen) { tap(); last.current = null; } } };
+      drag.current = { kind: 'side', base: real, side: onRun ? selRun! : wallHit!, from: p, tap, done: () => { if (!chosen) { tap(); last.current = null; } } };
       beginGesture();
       return;
     }
-    if (selFace && !prefs.lockWalls && selection && hit?.type !== 'wall' && hit?.type !== 'opening' && inside(p, selFace.poly)) {
-      drag.current = { kind: 'room', base: floor, id: selection.id, from: p, fits: true, tap };
+    // Isolado, o cômodo não muda de lugar: os vizinhos que ele empurraria não estão à vista.
+    if (selFace && !iso && !prefs.lockWalls && selection && hit?.type !== 'wall' && hit?.type !== 'opening' && inside(p, selFace.poly)) {
+      drag.current = { kind: 'room', base: real, id: selection.id, from: p, fits: true, tap };
       beginGesture();
       return;
     }
@@ -464,6 +467,7 @@ export function Plan2D() {
       const it = f.items.find((i) => i.id === g.id);
       if (!it) return;
       const to = { x: p.x + g.off.x, y: p.y + g.off.y };
+      if (!staysIn(to)) return;
       const lines: [Pt, Pt][] = [], line = prefs.snap && !e.altKey ? snapToWallLine(it, to, f) : null;
       if (line) Object.assign(it, line); else if (!prefs.snap || e.altKey || !hugTo(it, to, floor.walls)) {
         delete it.bend;
@@ -558,7 +562,7 @@ export function Plan2D() {
       setBlocked(!g.fits);
     }
     if (g.kind === 'opening') {
-      const near = nearestWall(p, floor.walls, px(60));
+      const seen = nearestWall(p, floor.walls, px(60)), near = seen && (iso ? nearestWall(lerp(seen.wall.a, seen.wall.b, seen.t), real.walls, 1) : seen);
       if (near) editFloor((f) => {
         const o = f.openings.find((k) => k.id === g.id);
         if (!o) return;
@@ -634,7 +638,7 @@ export function Plan2D() {
   }
 
   function placeOpening(p: Pt) {
-    const near = nearestWall(p, floor.walls, px(34));
+    const seen = nearestWall(p, floor.walls, px(34)), near = seen && (iso ? nearestWall(lerp(seen.wall.a, seen.wall.b, seen.t), real.walls, 1) : seen);
     if (!near) return;
     if (cobogo) {
       editFloor((f) => { for (const w of f.walls) if (w.id === near.wall.id || (near.wall.arc && w.arc === near.wall.arc)) { w.cobogo = { model: cobogo, color: w.cobogo?.color }; w.glass = undefined; } });

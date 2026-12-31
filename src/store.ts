@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { produce } from 'immer';
 import type { Area, AreaKind, Dim, Floor, Item, Label, Line, LineKind, Note, OpeningKind, Prefs, Project, Pt, Roof, RoofExtra, RoofExtraKind, Room, Selection, Wall, Opening } from './model/types';
 import { PREFS, ROOF, uid } from './model/types';
-import { addWall, lerp, project as onto, roomFaces, syncRooms, unit } from './model/geometry';
+import { addWall, inFace, lerp, project as onto, roomFaces, syncRooms, unit } from './model/geometry';
 import { itemDef } from './model/catalog';
 import { transformFloor, transformPieces, turn } from './model/arrange';
 import { fitHeight } from './model/beams';
@@ -13,6 +13,7 @@ import { chosenWalls, editCopy, itemsInRoom, removeRoom, takeChosen } from './mo
 import { facing, linkAligned, type LinkMode, linkWalls, syncLinks, unlink } from './model/links';
 import { flash } from './ui/dialog';
 import { newFloor, newItem } from './model/templates';
+import { inRoom, onlyRoom } from './model/onlyRoom';
 import { asVariant } from './model/variants';
 import { rehug } from './model/hug';
 import { isOpen, opened, toggled } from './model/moves';
@@ -54,13 +55,15 @@ interface EditorState {
   gesture: Project | null;
   /** Centro da vista atual, onde entram os móveis novos. */
   center: { x: number; y: number };
+  /** Cômodo visto sozinho, na planta e no 3D. Não faz parte do projeto. */
+  isolated: string | null;
   /** Lugar pedido para o próximo item do catálogo, como o vão embaixo de uma escada. Vale até o catálogo fechar. */
   spot: { x: number; y: number; rot: number } | null;
 }
 
 export const useEditor = create<EditorState>(() => ({
   project: null, floorId: '', view: '2d', split: false, tool: 'mover', openingKind: 'porta', lineKind: 'cerca', areaKind: 'grama', ghostWall: false, roofing: false, roofKind: null, roofFrom: '2d', roofFloor: '', roofTab: 'pecas', replacing: null, shopping: null, selection: null, panel: null,
-  past: [], future: [], gesture: null, center: { x: 0, y: 0 }, spot: null,
+  past: [], future: [], gesture: null, center: { x: 0, y: 0 }, spot: null, isolated: null,
 }));
 
 const get = useEditor.getState;
@@ -69,6 +72,32 @@ const LIMIT = 80;
 
 export const currentFloor = (s: EditorState): Floor => s.project!.floors.find((f) => f.id === s.floorId) ?? s.project!.floors[0];
 export const useFloor = () => useEditor(currentFloor);
+
+/* ---------- Cômodo isolado ---------- */
+
+/** Cômodo isolado que vale agora: some da conta se ele deixou de existir, como num Desfazer. */
+export const isolatedRoom = (s: EditorState) => (s.isolated && s.project && !s.roofing && currentFloor(s).rooms.some((r) => r.id === s.isolated) ? s.isolated : null);
+/** O andar como aparece na tela: inteiro ou só com o cômodo isolado. Edições partem sempre de `currentFloor`. */
+export const shownFloor = (s: EditorState): Floor => { const id = isolatedRoom(s); return id ? onlyRoom(currentFloor(s), id, selectedItems(s)) : currentFloor(s); };
+/** Com um cômodo isolado, os móveis não saem dele: do lado de fora sumiriam da vista. */
+export const staysIn = (p: Pt) => { const s = get(), id = isolatedRoom(s); return !id || inRoom(currentFloor(s), id, p); };
+/** Isola um cômodo. Sem dizer qual, vale o escolhido, o que está no meio da tela ou o maior. */
+export function isolateRoom(id?: string) {
+  const s = get(), faces = roomFaces(currentFloor(s));
+  const hit = faces.find((f) => f.room.id === (id ?? s.selection?.id)) ?? faces.find((f) => inFace(s.center, f.face)) ?? [...faces].sort((a, b) => b.face.area - a.face.area)[0];
+  if (!hit) { flash('Este andar ainda não tem um cômodo fechado por paredes.'); return; }
+  set({ isolated: hit.room.id, selection: null, panel: null, tool: 'mover', replacing: null });
+}
+export const showAll = () => set({ isolated: null, selection: null });
+/** Passa para o cômodo seguinte ou anterior do andar. */
+export function nextRoom(by: 1 | -1) {
+  const s = get(), l = roomFaces(currentFloor(s)), n = l.findIndex((f) => f.room.id === s.isolated);
+  if (l.length) set({ isolated: l[(n + by + l.length) % l.length].room.id, selection: null });
+}
+// Trocar de andar, de projeto ou ir para o telhado mostra a casa toda; ferramentas que mexem fora do cômodo também.
+useEditor.subscribe((s, old) => {
+  if (s.isolated && (s.floorId !== old.floorId || s.project?.id !== old.project?.id || s.roofing || s.tool === 'comodo' || s.tool === 'fundo' || s.tool === 'escala')) set({ isolated: null });
+});
 
 export const prefsOf = (p: Project | null): Prefs => ({ ...PREFS, ...p?.prefs });
 let lastPrefs: Project['prefs'] | null = null, lastFull = PREFS;
@@ -403,7 +432,7 @@ export function paste() {
     const r = f.rooms.find((k) => !old.has(k.id));
     if (r && c.room) { Object.assign(r, { ...c.room, id: r.id, x: r.x, y: r.y, name: `${c.room.name} (cópia)` }); room = r.id; }
   });
-  set({ tool: 'mover', panel: null });
+  set({ tool: 'mover', panel: null, ...(c.walls.length ? { isolated: null } : {}) });
   if (room) select({ type: 'room', id: room }); else if (ids.length) pickItems(ids);
 }
 

@@ -119,6 +119,10 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .floors { display: flex; flex-wrap: wrap; gap: 8px; }
 .floor-switch { position: absolute; top: 10px; left: 10px; z-index: 2; max-width: calc(100% - 180px); }
 .floor-switch > .btn { position: relative; max-width: 100%; min-height: 52px; border-color: var(--rule); padding: 0 11px; } .floor-switch > .btn span { overflow: hidden; text-overflow: ellipsis; }
+.room-bar { position: absolute; top: 10px; left: 10px; z-index: 2; display: flex; max-width: calc(100% - 158px); border: 1px solid var(--rule); border-radius: var(--r); background: var(--card); }
+.stage:has(> .view3d):not(.both) .room-bar { max-width: calc(100% - 20px); }
+.room-bar button { display: grid; place-items: center; flex: none; min-width: 37px; padding: 0; min-height: 50px; border: 0; background: none; } .room-bar button + button { border-left: 1px solid var(--line); }
+.room-bar .name { flex: 0 1 auto; min-width: 0; padding: 0 9px; font-weight: 650; line-height: 1.15; text-align: left; } .room-bar .name span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .room-bar .out { background: var(--green); color: #fff; }
 .floor-switch .away { position: fixed; inset: 0; }
 .floor-switch .list { position: absolute; top: 58px; left: 0; width: 230px; max-height: 46dvh; overflow: auto; padding: 5px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); box-shadow: 0 4px 14px rgb(29 58 48 / .16); }
 .floor-switch .list button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: var(--r); background: none; text-align: left; font-weight: 550; }

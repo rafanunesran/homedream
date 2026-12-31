@@ -3,7 +3,7 @@ import { setLook } from '../editor/look';
 import type { AreaKind, LineKind } from '../model/types';
 import { AREAS, LINES } from '../model/catalog';
 import { ROOF_EXTRAS, ROOF_KINDS } from '../model/roof';
-import { linkAll, openRoof, setTool, useEditor, type Panel, type Tool } from '../store';
+import { isolateRoom, linkAll, openRoof, setTool, useEditor, type Panel, type Tool } from '../store';
 import { preset } from './Catalog';
 import { flash, show, type Open } from './dialog';
 
@@ -56,6 +56,7 @@ const ENTRIES: Entry[] = [
   at('Qualidade e realismo do 3D', 'cena', 'Realismo', 'leve pesado travando lento desempenho reflexo refracao vidro foco desfoque bloom brilho poeira raio cor cinema efeito grafico'),
   at('Foto realista, 360° e vídeo', 'cena', 'Fotos e vídeo', 'render filme gravar panorama'), at('Baixar em 3D', 'cena', 'Baixar em 3D', 'glb obj stl impressao'),
   { name: 'Personalizar o boneco', where: 'Cena 3D', words: 'avatar personagem pessoa terceira pessoa roupa cabelo pele rosto altura corpo barba oculos chapeu', run: () => { useEditor.setState({ panel: null }); show('boneco'); } },
+  { name: 'Isolar um cômodo', where: 'Planta e 3D', words: 'ver so um quarto sozinho separado girar rotacionar quarta parede invisivel transparente esconder casa', run: () => isolateRoom() },
   { name: 'Passear pela casa', where: 'Cena 3D', words: 'andar caminhar dentro primeira terceira pessoa', run: () => { useEditor.setState({ view: '3d', panel: null, selection: null, tool: 'mover' }); setLook({ walking: true, flat: null }); } },
   tip('Pintar paredes ou pôr revestimento', 'Toque no meio de um cômodo e abra os ajustes dele. A cor e o revestimento ficam lá.', 'cor tinta azulejo papel de parede rodape'), tip('Trocar o piso', 'Toque no meio de um cômodo e abra os ajustes dele. O piso está logo depois das medidas.', 'chao madeira ceramica porcelanato teto'),
   tip('Forro, sanca e vigas', 'Toque no meio de um cômodo, abra os ajustes e procure “Forro”.', 'gesso teto spots led'), tip('Parede curva, meia parede ou de vidro', 'Toque em uma parede, abra os ajustes e procure “Altura e forma”.', 'mureta divisoria arredondada'),
