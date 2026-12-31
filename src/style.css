@@ -294,3 +294,10 @@ form label { display: grid; gap: 4px; font-size: 13px; color: var(--quiet); }
 .doll { position: relative; height: min(290px, 36dvh); border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); overflow: hidden; } .doll .turn { height: 100%; touch-action: pan-y; cursor: grab; } .doll canvas { display: block; width: 100%; height: 100%; } .doll small { position: absolute; left: 10px; bottom: 8px; color: var(--muted, inherit); pointer-events: none; } .doll p { padding: 16px; }
 @media (min-width: 760px) { .dresser { grid-template-columns: 300px 1fr; gap: 20px; } .doll { height: 430px; } .wardrobe .tabs { margin: 0; } .wardrobe .fields { height: 380px; } }
 @media (max-width: 380px) { .wardrobe .tabs button { padding-inline: 5px; font-size: 14px; } }
+
+/* Item do catálogo visto grande, em 3D. */
+.dialog:has(.peek) { position: relative; width: min(760px, 100%); max-width: none; height: calc(100dvh - 32px); max-height: 860px; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); }
+.dialog:has(.peek) h2 { padding-right: 48px; } .dialog .shut { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; }
+.peek { position: relative; min-height: 0; border: 1px solid var(--line); border-radius: var(--r); background: #d9dccf; overflow: hidden; } .peek .turn { position: absolute; inset: 0; cursor: grab; } .peek .turn:active { cursor: grabbing; } .peek canvas { display: block; width: 100%; height: 100%; } .peek p { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; pointer-events: none; }
+.grid [data-peek] { -webkit-touch-callout: none; touch-action: manipulation; } .grid [data-peek] img { pointer-events: none; }
+.catalog > .holdtip { padding: 8px 14px; border-top: 1px solid var(--line); }

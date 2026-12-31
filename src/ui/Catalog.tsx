@@ -14,6 +14,7 @@ import { addItem, openRoof, useEditor, useFloor } from '../store';
 import { flash } from './dialog';
 import { useWishes } from '../storage/wishes';
 import { Wishes } from './Wishes';
+import { ItemView, useHold } from './ItemView';
 
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -78,7 +79,7 @@ export function RoofThumb({ kind }: { kind: RoofExtraKind }) {
 function Tile({ c, star, onStar }: { c: CatalogItem; star: boolean; onStar: () => void }) {
   return (
     <div className="tile">
-      <button onClick={() => { saveList('recentes', [c.type, ...loadList('recentes').filter((t) => t !== c.type)].slice(0, 24)); addItem(c.type); }}>
+      <button data-peek={`item|${c.type}`} onClick={() => { saveList('recentes', [c.type, ...loadList('recentes').filter((t) => t !== c.type)].slice(0, 24)); addItem(c.type); }}>
         <ItemThumb c={c} />{c.name}
       </button>
       <button className="star" aria-pressed={star} aria-label={`${star ? 'Tirar dos' : 'Pôr nos'} favoritos: ${c.name}`} onClick={onStar}><Star size={16} fill={star ? 'currentColor' : 'none'} /></button>
@@ -107,6 +108,7 @@ export function Catalog() {
   const file = useRef<HTMLInputElement>(null);
   const view = useEditor((s) => s.view);
   const close = () => useEditor.setState({ panel: null, replacing: null });
+  const hold = useHold();
   const [chip, setChip] = useState(replacing ? '' : place.chip);
   const grid = useRef<HTMLDivElement>(null), root = useRef<HTMLElement>(null), spot = `${group}|${chip}|${q}`, last = useRef(spot);
   // Guarda aba, filtro e busca; ao mudar qualquer um, a lista volta para o começo.
@@ -161,13 +163,13 @@ export function Catalog() {
         {TABS.filter((g) => !(replacing && (g === 'telhado' || OPENING_TABS.includes(g)))).map((g) => <button key={g} role="tab" aria-selected={g === group} onClick={() => { setGroup(g); setChip(''); }}>{SPECIAL[g as keyof typeof SPECIAL] ?? g}</button>)}
       </div>}
       {!find && filters.length > 0 && <div className="chips" role="group" aria-label="Filtrar">{filters.map((k) => <button key={k} aria-pressed={chip === k} onClick={() => setChip(chip === k ? '' : k)}>{k}</button>)}</div>}
-      <div className="grid" ref={grid} key={group + chip} onScroll={(e) => { if (!replacing) place.top = e.currentTarget.scrollTop; }}>
+      <div className="grid" ref={grid} key={group + chip} {...hold.on} style={hold.seen ? { overflow: 'hidden' } : undefined} onScroll={(e) => { if (!replacing) place.top = e.currentTarget.scrollTop; }}>
         {group === 'Decoração' && !find && !chip && !replacing && <Wishes tile={(t) => { const c = CATALOG.find((k) => k.type === t); return c && <Tile key={t} c={c} star={stars.includes(t)} onStar={() => star(t)} />; }} />}
-        {vented.length > 0 && <><h3>Parede inteira</h3>{vented.map(([k, m]) => <button key={k} onClick={() => start({ tool: 'abertura', cobogo: k, openingStyle: undefined })}><span className="thumb"><CobogoIcon model={k} /></span>Parede de cobogó {m.name.toLowerCase()}</button>)}{!find && <h3>Só um trecho</h3>}</>}
+        {vented.length > 0 && <><h3>Parede inteira</h3>{vented.map(([k, m]) => <button key={k} data-peek={`cobogo|${k}`} onClick={() => start({ tool: 'abertura', cobogo: k, openingStyle: undefined })}><span className="thumb"><CobogoIcon model={k} /></span>Parede de cobogó {m.name.toLowerCase()}</button>)}{!find && <h3>Só um trecho</h3>}</>}
         {tube && <button className="feature" onClick={() => start({ tool: 'linha', lineKind: 'canadense' })}><span className="thumb" style={{ color: LINES.canadense.color }}><Wind size={44} strokeWidth={1.4} /></span>Ponto de resfriamento canadense (com o tubo)</button>}
-        {roof.map((k) => <button key={k} onClick={() => onRoof(k)}><RoofThumb kind={k} />{roofLabel(k)}{find ? ' (telhado)' : ''}</button>)}
+        {roof.map((k) => <button key={k} data-peek={`telhado|${k}`} onClick={() => onRoof(k)}><RoofThumb kind={k} />{roofLabel(k)}{find ? ' (telhado)' : ''}</button>)}
         {doors.map((o) => (
-          <button key={o.style ?? o.kind} onClick={() => start({ tool: 'abertura', openingKind: o.kind, openingStyle: o.style, cobogo: undefined })}>
+          <button key={o.style ?? o.kind} data-peek={`abertura|${o.kind}|${o.style ?? ''}`} onClick={() => start({ tool: 'abertura', openingKind: o.kind, openingStyle: o.style, cobogo: undefined })}>
             <OpeningThumb kind={o.kind} style={o.style} />{o.name}
           </button>
         ))}
@@ -176,6 +178,8 @@ export function Catalog() {
         {!doors.length && !items.length && !vented.length && !tube && !roof.length && <p className="quiet">{find ? `Nada encontrado para “${q}”.` : group === 'favoritos' ? 'Toque na estrela de um item para guardar aqui.' : 'Nenhum item aqui ainda.'}</p>}
         {find && wishing && !replacing && !doors.length && !items.length && !vented.length && !tube && !roof.length && <button className="feature" onClick={() => { useWishes.setState({ draft: q.trim().slice(0, 200) }); setGroup('Decoração'); setChip(''); setQ(''); }}><Sparkles size={44} strokeWidth={1.2} />Pedir “{q.trim()}” na caixa de desejos</button>}
       </div>
+      {hold.fresh && <p className="quiet holdtip">Segure um item para ver grande em 3D.</p>}
+      {hold.seen && <ItemView key={hold.seen.dataset.peek} from={hold.seen} swap={!!replacing} onClose={hold.close} />}
       <input ref={file} type="file" accept=".glb,.obj,.stl,model/gltf-binary,model/obj,model/stl" aria-label="Modelo 3D" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void own(f); }} />
       {view === '3d' && (doors.length > 0 || vented.length > 0) && <p className="quiet">Portas, janelas e cobogós são colocados na planta 2D.</p>}
     </section>
