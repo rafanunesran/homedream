@@ -14,6 +14,8 @@ import { animal } from './animals';
 import { PEOPLE, person, props } from './people';
 import { car, CARS } from './cars';
 import { refine } from './refine';
+import { wished } from './wished';
+import { WISHED } from '../../model/catalog/desejos';
 import { Bunch, GREENS, moita, PLANTS } from './plants';
 import { PRINTED, spoolSide } from './printed';
 import { AMBER } from '../../model/catalog/impressao';
@@ -101,6 +103,8 @@ function print(i: Item, parts: Part[]): Piece[] {
 }
 
 export function detail(i: Item, parts: Part[]): Piece[] {
+  // Bicicletas e instrumentos dos desejos: as peças simples só servem à planta.
+  if (WISHED[i.type]) return [...refine(i, parts.filter((p) => p.as !== 'nada')).map((p) => (p.geo ? p : leafy(p, i.type))), ...wished(i)];
   if (/^feito3/.test(i.type)) return print(i, parts);
   // Carretéis com janelas e tampas transparentes das impressoras.
   if (/^imp3/.test(i.type)) return refine(i, parts).map((p) => { const s = p.geo ? null : spoolSide(p); return s ? { ...p, geo: form(s.key, 26, s.draw) } : p.c === GLASS || p.c === AMBER ? { ...p, finish: 'vidro' } : p.geo ? p : leafy(p, i.type); });

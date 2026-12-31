@@ -167,7 +167,7 @@ export const knobs = (n: number, w: number, y: number, z: number, dia: number, c
 /** Xícara com asa. */
 export const mug = (x: number, y: number, z: number, c = WHITE): Part[] => [cyl(x, y, z, 7.5, 7, c), box(x + 5, y, z + 1.6, 3, 1.4, 4, c)];
 
-type More = Partial<Pick<CatalogItem, 'elev' | 'wall' | 'under' | 'round' | 'light' | 'stairs' | 'tech' | 'tags' | 'also'>>;
+type More = Partial<Pick<CatalogItem, 'elev' | 'wall' | 'under' | 'round' | 'light' | 'stairs' | 'tech' | 'tags' | 'also' | 'group'>>;
 /** Atalho para escrever um item do catálogo em uma linha. */
 export const into = (group: Group) => (type: string, name: string, w: number, d: number, h: number, color: string, build: Build, more: More = {}): CatalogItem =>
   ({ type, name, group, w, d, h, color, build, ...more });

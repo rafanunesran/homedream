@@ -133,6 +133,10 @@ rule('lixeiraAutomatica', { fill: 'nada', kind: 'tampa', pick: (p, i) => p.z ===
 rule('lixeiraEmbutida', { fill: 'nada', kind: 'gaveta', solid: true, run: (i) => i.d - 60, pick: (p, i) => p.h === i.h - 18, own: (p, i) => p.z >= 10 && p.z < i.h - 5,
   shut: (l, i) => l.map((p) => (p.z >= 10 && p.z < i.h - 5 ? { ...p, y: p.d === i.d - 34 ? -i.d / 2 + 30 : p.y - (i.d - 60), d: Math.min(p.d, 52) } : p)) });
 
+/* Sofás-camas: a cama de baixo sai como gaveta; no outro, o assento vem para a frente e o colchão aparece atrás dele. */
+rule('sofaCamaAuxiliar', { fill: 'nada', kind: 'gaveta', solid: true, pick: (p, i) => p.w === i.w - 26 && p.d === 4, own: (p) => p.z === 22, run: (i) => i.d - 14, inside: (f, i) => { const D = i.d - 18, y = back(f) - D / 2, w = f.w - 4; return [box(0, y, 7, w, D, 6, '#a9794f'), box(0, y, 13, w - 2, D - 2, 13, WHITE), box(-w / 2 + 28, y, 25, 38, 58, 10, '#ffffff'), box(w * 0.14, y, 25, w * 0.66, D - 1, 5)]; } });
+rule('sofaCamaEstica', { fill: 'nada', kind: 'gaveta', solid: true, pick: (p, i) => p.w === i.w - 33 && p.d === 6, own: (p, i) => p.z === 26 && p.w === i.w - 33, run: () => 104, inside: (f, i) => [box(0, i.d / 2 - 85 - 47, 27, f.w - 1, 114, 17, WHITE), box(0, i.d / 2 - 85 - 40, 8, f.w - 4, 90, 18), box(0, i.d / 2 - 85 - 20, 43, f.w, 60, 4), box(0, i.d / 2 - 46, 8, f.w - 2, 82, 18), ...[-1, 1].map((k) => cyl(k * (f.w / 2 - 8), i.d / 2 - 10, 0, 4, 8, '#a9794f'))] });
+
 /* Outros móveis com porta ou gaveta. */
 rule('criadoLivros', { fill: 'caixas', kind: 'gaveta', pick: (p) => p.s === 'caixa' && p.d === 1.6 });
 rule('penteadeiraRetro', { fill: 'caixas', kind: 'gaveta', pick: (p) => p.h === 10 && p.d === 1.4 });
