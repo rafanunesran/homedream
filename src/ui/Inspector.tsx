@@ -333,7 +333,7 @@ export function Inspector() {
         {(item || many || sel.type === 'area') && <button className="btn icon" aria-label="Duplicar" onClick={duplicateSelected}><Copy size={18} /></button>}
         {op && op.kind !== 'vao' && <><button className="btn icon" aria-label="Trocar o lado da dobradiça" onClick={() => setOp({ flipHinge: !op.flipHinge })}><FlipVertical2 size={18} /></button>
           <button className="btn icon" aria-label="Abrir para o outro lado" onClick={() => setOp({ flipSide: !op.flipSide })}><FlipHorizontal2 size={18} /></button></>}
-        {room || wall ? <button className="btn delete" onClick={() => (inRoom ? setAsk(true) : removeSelected())}><Trash2 size={17} />Excluir</button>
+        {room || wall ? <button className={`btn ${room && !iso ? 'icon' : ''} delete`} aria-label="Excluir" onClick={() => (inRoom ? setAsk(true) : removeSelected())}><Trash2 size={17} />{room && !iso ? '' : 'Excluir'}</button>
           : <button className="btn icon" aria-label="Excluir" onClick={removeSelected}><Trash2 size={18} /></button>}
         <button className="btn icon" aria-label="Fechar ajustes" onClick={closeSelected}><X size={18} /></button>
       </div>
