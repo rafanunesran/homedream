@@ -14,6 +14,10 @@ export const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/
 /** Nome da família, começo do nome dos itens (sem acento) e, quando a palavra é ambígua, os ambientes em que vale. A primeira que servir ganha. */
 const FAMILIES: [string, RegExp, Group[]?][] = [
   // Nomes que começam como os de outra família vêm antes.
+  // Impressão 3D
+  ['Impressoras 3D', /^(impressora 3d|estante com 6 impressoras|movel com impressora|bancada de impressao|scanner 3d|caneta 3d)/], ['Filamentos e resinas', /^(rolos? de filamento|estante de filamentos|suporte de filamentos|secador de filamento|caixas hermeticas|garrafas de resina|recicladora de filamento|cesto de sobras)/], ['Acessórios de impressão 3D', /^(lavadora e cura|kit de (ferramentas de impressao|bicos)|placas de impressao|cabine (termica|de pintura))/],
+  ['Vasos impressos', /^vaso impresso/], ['Luminárias impressas', /^(luminaria impressa|pendente impresso)/], ['Brinquedos impressos', /^(dragao|polvo|dinossauro|barquinho|foguete|castelo|xadrez|brinquedo|miniaturas|robo|carrinho) impress/], ['Enfeites impressos', /^(escultura|gato|busto|cacto|torre|maquete|nome|quadro|relogio|paineis) impress/],
+  ['Úteis impressos', /^(suporte|porta-\S+|organizador|ganchos|aparador de livros|prateleira|caixa|gaveteiro) impress/],
   // Escritório
   ['Mesas de reunião', /^mesa de reuniao/], ['Balcões de recepção', /^balcao de recepcao/], ['Quadros de trabalho', /^(quadro (branco|de cortica|de planejamento)|cavalete com bloco)/], ['Cadeiras de escritório', /^cadeira (de visita|ergonomica)/], ['Arquivos e pastas', /^(arquivo horizontal|gaveteiro com rodizios|armario de (escritorio|pastas)|estante de pastas|armario guarda-volumes|cofre|carrinho de escritorio)/],
   ['Coisas de mesa de escritório', /^(organizador de mesa|bandejas de documentos|telefone de mesa|triturador)/], ['Divisórias de escritório', /^(divisoria de escritorio|cabine acustica)/],

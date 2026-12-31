@@ -7,7 +7,7 @@ import type { FloorMaterial, WallMaterial } from '../model/types';
 import { cloth, CLOTH_LOOK, clothOf, FABRICS, layerOf, type Fabric } from './fabric';
 
 export const isCloth = (f: Finish): f is Fabric => (FABRICS as readonly string[]).includes(f);
-export type Finish = 'pintura' | 'madeira' | Fabric | 'metal' | 'folha' | 'louca' | 'chao' | 'mapa' | 'agua' | 'tela' | 'pelagem' | 'escama' | 'pele' | Wear;
+export type Finish = 'pintura' | 'madeira' | Fabric | 'metal' | 'folha' | 'louca' | 'chao' | 'mapa' | 'agua' | 'tela' | 'pelagem' | 'escama' | 'pele' | 'camadas' | Wear;
 /** Acabamentos do boneco do passeio: pele, malha, brim, fios de cabelo e tênis. */
 export type Wear = 'derme' | 'malha' | 'brim' | 'cabelo' | 'tenis';
 /** `code` é o ramo no shader; `rough` e `metal` valem para o material inteiro. */
@@ -15,6 +15,8 @@ const FINISH: Record<Exclude<Finish, Fabric>, { code: number; rough: number; met
   pintura: { code: 0, rough: 0.82, metal: 0 }, madeira: { code: 1, rough: 0.55, metal: 0 }, metal: { code: 3, rough: 0.36, metal: 0.7 },
   pelagem: { code: 9, rough: 0.9, metal: 0 }, escama: { code: 10, rough: 0.6, metal: 0 }, pele: { code: 11, rough: 0.55, metal: 0 },
   folha: { code: 4, rough: 0.62, metal: 0 }, louca: { code: 5, rough: 0.2, metal: 0 }, chao: { code: 6, rough: 1, metal: 0 }, mapa: { code: 7, rough: 1, metal: 0 }, agua: { code: 8, rough: 0.06, metal: 0 }, tela: { code: 5, rough: 0.12, metal: 0 },
+  // Plástico impresso, com as linhas de cada camada.
+  camadas: { code: -1, rough: 0.5, metal: 0 },
   derme: { code: 12, rough: 0.52, metal: 0 }, malha: { code: 13, rough: 0.92, metal: 0 }, brim: { code: 14, rough: 0.88, metal: 0 }, cabelo: { code: 15, rough: 0.56, metal: 0 }, tenis: { code: 16, rough: 0.58, metal: 0 },
 };
 
@@ -37,7 +39,7 @@ export function finishOf(color: string, type = '', own = false): Finish {
   if (l < 0.16 && SCREEN.test(type)) return 'tela';
   if (wood) return 'madeira';
   if (steel && !own) return 'metal';
-  if (h > 72 && h < 165 && s > 0.15 && l < 0.7 && !/^(ofi|art|esc[A-Z]|tanquePinceis|cadeiraEsc)/.test(type)) return 'folha';
+  if (h > 72 && h < 165 && s > 0.15 && l < 0.7 && !/^(ofi|art|imp3|feito3|esc[A-Z]|tanquePinceis|cadeiraEsc)/.test(type)) return 'folha';
   if (WET.test(type)) return 'louca';
   return 'pintura';
 }
@@ -191,6 +193,7 @@ else if (hdDetail > .5) {
     diffuseColor.rgb *= 1.08 - .32 * mix(.3, smoothstep(.3, .8, m), f); hdH = -m * .0009 * f; hdR = (big - .5) * .1;
   }
   else if (hdKind == 11) { f = hdFade(.01); diffuseColor.rgb *= .96 + .07 * big; if (f > 0.) hdH = hdNoise(hdP * 420.) * .00012 * f; }
+  else if (hdKind == -1) { f = hdFade(.0015); if (f > 0.) hdH = abs(sin(hdP.y * 1570.)) * .0004 * f; diffuseColor.rgb *= .95 + .05 * hdNoise(vec3(1., hdP.y * 160., 1.)) + .05 * big; hdR = (big - .5) * .1; }
   else if (hdKind == 8) hdH = (hdNoise(hdW * 2.3) + .4 * hdNoise(hdW * 6.7 + 4.)) * .012;
 }`;
 // O piso liso mostra a casa refletida no lugar do céu; quanto mais áspero, mais borrada.

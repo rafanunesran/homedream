@@ -197,7 +197,7 @@ export function refine(i: Item, parts: Part[]): Piece[] {
 }
 /** Uma peça só, reconhecida pela forma. */
 function one(i: Item, p: Part, all: Part[], front: number): Piece {
-  const t = i.type, decor = ['Decoração', 'Pet', 'Elétrica', 'Iluminação', 'Estrutura', 'Arte e ateliê', 'Oficina'].includes(itemDef(t).group), thin = Math.min(p.w, p.d), hard = HARD.has(p.c);
+  const t = i.type, decor = ['Decoração', 'Pet', 'Elétrica', 'Iluminação', 'Estrutura', 'Arte e ateliê', 'Oficina', 'Impressão 3D'].includes(itemDef(t).group), thin = Math.min(p.w, p.d), hard = HARD.has(p.c);
   if (p.s === 'caixa' && /^(skateBike|patinete|cortadorGrama|triciclo)/.test(t) && [p.w, p.d, p.h].filter((v) => v <= 6).length === 2) return { ...p, s: p.h > 6 ? 'cilindro' : p.d > 6 ? 'tuboY' : 'tuboX' };
   if (p.s === 'caixa' && /^(lavadora|secadora)$/.test(t) && p.c !== 'c' && p.d < 6 && p.h > 22 && p.w > 22) return swap(p, form('escotilha', 60, HATCH), { d: 6 });
   if (p.s === 'caixa' && !p.tilt) {

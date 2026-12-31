@@ -27,6 +27,8 @@ import { DESEJOS } from './catalog/desejos';
 import { ESCRITORIO } from './catalog/escritorio';
 import { ARTE } from './catalog/arte';
 import { OFICINA } from './catalog/oficina';
+import { IMPRESSAO } from './catalog/impressao';
+import { IMPRESSOS } from './catalog/impressos';
 import { CAFES, ELETROS, LAVA_LOUCAS } from './catalog/eletros';
 import { COBOGOS, cobogoGrid, cobogoPath } from './cobogo';
 import { earthTube, tubeHeights, tubeNotes } from './earthTube';
@@ -37,7 +39,7 @@ import { inFace, roomFaces, SLAB } from './geometry';
 import { roofFaces } from './roof';
 
 const NEW = { SALA, QUARTO, COZINHA, BANHEIRO, SERVICO, DECORACAO, ESTRUTURA, ELETRICA, EXTERNO,
-  SALA2, QUARTO2, COZINHA2, BANHEIRO2, SERVICO2, DECORACAO2, ESTRUTURA2, ELETRICA2, EXTERNO2, PET, LUZ, ESCRITORIO, ARTE, OFICINA };
+  SALA2, QUARTO2, COZINHA2, BANHEIRO2, SERVICO2, DECORACAO2, ESTRUTURA2, ELETRICA2, EXTERNO2, PET, LUZ, ESCRITORIO, ARTE, OFICINA, IMPRESSOS };
 
 describe('catálogo', () => {
   it('tem os bichos pedidos: 15 raças de cachorro, 15 de gato e 8 outros com 5 variações', () => {
@@ -53,7 +55,7 @@ describe('catálogo', () => {
   });
   it('desenha cada item dentro da medida, no tamanho normal e em outros', () => {
     const bad: string[] = [];
-    for (const c of [...Object.values(NEW), ELETROS, SECADORES, BICHOS, DESEJOS].flat()) for (const k of [1, 0.7, 1.6]) {
+    for (const c of [...Object.values(NEW), ELETROS, SECADORES, BICHOS, DESEJOS, IMPRESSAO].flat()) for (const k of [1, 0.7, 1.6]) {
       const i = { ...newItem(c.type, 0, 0), id: 'x', w: c.w * k, d: c.d * k, h: c.h * k }, l = partsOf(i);
       if (l.length < Math.min(2, partsOf({ ...i, w: c.w, d: c.d, h: c.h }).length)) bad.push(`${c.type} vazio`);
       for (const p of l) {
@@ -73,6 +75,13 @@ describe('catálogo', () => {
   it('escritório, ateliê e oficina juntam os itens de outras abas e todos têm com o que trocar', () => {
     for (const [g, t] of [['Escritório', 'escrivaninha'], ['Arte e ateliê', 'cavaletePintura'], ['Oficina', 'bancadaFerramentas']]) expect(CATALOG.find((c) => c.type === t)!.also).toBe(g);
     expect([...ESCRITORIO, ...ARTE, ...OFICINA].filter((c) => !variantsOf({ type: c.type })).map((c) => c.name)).toEqual([]);
+  });
+  it('impressão 3D tem máquinas, material e objetos prontos, todos com o que trocar', () => {
+    expect(CATALOG.find((c) => c.type === 'ofiImpressora3d')!.also).toBe('Impressão 3D');
+    expect(IMPRESSAO.length).toBeGreaterThanOrEqual(25); expect(IMPRESSOS.length).toBeGreaterThanOrEqual(45);
+    const kin = (type: string) => variantsOf({ type })?.name;
+    expect([...IMPRESSAO, ...IMPRESSOS].filter((c) => !/impress|filamento|resina/i.test(kin(c.type) ?? '')).map((c) => c.name)).toEqual([]);
+    expect([kin('ofiImpressora3d'), kin('feito3Gato'), kin('feito3LuzEspiral')]).toEqual(['Impressoras 3D', 'Enfeites impressos', 'Luminárias impressas']);
   });
   it('tem as coleções pedidas', () => {
     const n = (r: RegExp) => CATALOG.filter((c) => r.test(c.name)).length;
