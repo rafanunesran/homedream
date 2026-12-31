@@ -1,15 +1,15 @@
 /** Telhado sobre o contorno dos cômodos cobertos. */
 import { ROOF_PARTS, type RoofDef } from './roofParts';
 import type { Floor, Pt, Roof, RoofExtra, RoofExtraKind } from './types';
-import { inside } from './geometry';
+import { ROOF_TYPES, shapeOf, type Deco, type Face3, type Made } from './roofTypes';
+import { inset, inside, signedArea } from './geometry';
 import { turn } from './arrange';
 import { stairHoles } from './stairwell';
 import { blocks, cross, grow, minus, openings, pts, roofArea, turnPt, within, areaOf, type MultiPolygon, type Rect } from './roofArea';
 
 export type P3 = [number, number, number];
-/** Face do telhado. `base` traz o plano inteiro, antes do recorte: o primeiro lado corre pelo beiral. */
-export interface Face3 extends Array<P3> { base?: P3[]; holes?: P3[][] }
-export interface RoofShape { top: Face3[]; gable: P3[][]; rise: number }
+export type { Face3 };
+export interface RoofShape { top: Face3[]; gable: P3[][]; deco: Deco[]; rise: number }
 
 /** Quanto a parede da empena fica para fora do eixo das paredes. */
 const WALL = 10;
@@ -29,13 +29,15 @@ function planeOf(f: Face3) {
 }
 export const onFace = (p: Pt, f: Face3) => inside(p, flat(f)) && !f.holes?.some((h) => inside(p, flat(h)));
 
-const plan = (f: P3[]): MultiPolygon => [[[...f, f[0]].map((p) => [p[0], p[2]])]];
+const plan = (f: Face3): MultiPolygon => [[f, ...(f.holes ?? [])].map((l) => [...l, l[0]].map((p): [number, number] => [p[0], p[2]]))];
 /** Recorta a face pelo contorno. Sem nada a tirar, ela volta como estava. */
 function trim(f: Face3, zone: MultiPolygon): Face3[] {
   const all = plan(f), kept = cross(all, zone), k = planeOf(f);
   if (!k || areaOf(all) - areaOf(kept) < 2) return [f];
-  return kept.map((p) => { const [out, ...holes] = p.map((r) => pts(r).map((q): P3 => [q.x, k.z(q.x, q.y), q.y])), face: Face3 = out; face.base = f.base ?? f; if (holes.length) face.holes = holes; return face; });
+  return kept.map((p) => { const [out, ...holes] = p.map((r) => pts(r).map((q): P3 => [q.x, k.z(q.x, q.y), q.y])), face: Face3 = out; face.base = f.base ?? f; if (holes.length) face.holes = holes; if (f.curve) face.curve = true; return face; });
 }
+/** Tira da face os contornos dados, vistos de cima. Serve para furo que passa por mais de uma face. */
+export const punch = (f: Face3, holes: Pt[][]) => trim(f, minus(plan(f), holes.map((l) => [[...l, l[0]].map((p): [number, number] => [p.x, p.y])])));
 
 /** Valores de t em que o trecho de a até b cruza os lados dos contornos. */
 const crossings = (a: Pt, b: Pt, loops: Pt[][]) => {
@@ -86,7 +88,7 @@ function skirt(zone: MultiPolygon, top: Face3[]): P3[][] {
   return out;
 }
 
-const sameRoof = (a: Roof, b: Roof) => a.kind === b.kind && a.pitch === b.pitch && a.over === b.over && a.turn === b.turn;
+const sameRoof = (a: Roof, b: Roof) => a.kind === b.kind && a.pitch === b.pitch && a.over === b.over && a.turn === b.turn && !a.flip === !b.flip && (a.kind !== 'embutido' || a.parapet === b.parapet);
 const memo = new WeakMap<Floor, { roof: Roof; over: Floor[]; made: RoofShape }>();
 /** Faces do telhado e das empenas de um andar. Pontos [x, altura, y] em cm, a partir do topo das paredes. `over` são os andares de cima. */
 export function roofFaces(floor: Floor, roof: Roof, over: Floor[] = []): RoofShape {
@@ -99,8 +101,10 @@ export function roofFaces(floor: Floor, roof: Roof, over: Floor[] = []): RoofSha
   return made;
 }
 
-function shape(floor: Floor, roof: Roof, over: Floor[]): RoofShape {
-  const top: Face3[] = [], gable: P3[][] = [], k = Math.tan((roof.pitch * Math.PI) / 180), o = roof.over;
+function shape(floor: Floor, given: Roof, over: Floor[]): RoofShape {
+  // O embutido é um telhado baixo de duas águas, sem beiral, atrás de uma mureta.
+  const hidden = given.kind === 'embutido', roof: Roof = hidden ? { ...given, kind: 'duas', over: 0, pitch: Math.min(given.pitch, 15) } : given;
+  const top: Face3[] = [], gable: P3[][] = [], deco: Deco[] = [], k = Math.tan((roof.pitch * Math.PI) / 180), o = roof.over;
   const { area, above, bare } = roofArea(floor, over), upper = grow(above, 7), open = openings(bare, WALL + o, area), touched = !!above.length || !!bare.length;
   let rise = 0;
   const keep = (m: MultiPolygon) => minus(minus(m, upper), open);
@@ -121,23 +125,54 @@ function shape(floor: Floor, roof: Roof, over: Floor[]): RoofShape {
       continue;
     }
     const world = (p: P3): P3 => { const q = turnPt({ x: p[0], y: p[2] }, b.angle); return [q.x, p[1], q.y]; };
-    const lean = above.length ? b.rects.map((r) => leanSide(r, above, b.angle)) : [], sheds: { f: Face3; r: number }[] = [], own: Face3[] = [], ends: P3[][] = [];
-    const whole = roof.kind === 'uma' && !lean.some((s) => s !== null && s !== undefined);
+    const lean = above.length ? b.rects.map((r) => leanSide(r, above, b.angle)) : [], sheds: { f: Face3; r: number }[] = [], own: Face3[] = [], ends: P3[][] = [], extra: Deco[] = [];
+    let peak = 0;
+    const whole = ROOF_TYPES[roof.kind].whole && !lean.some((s) => s !== null && s !== undefined);
     const rects = whole ? [{ x0: Math.min(...b.rects.map((r) => r.x0)), y0: Math.min(...b.rects.map((r) => r.y0)), x1: Math.max(...b.rects.map((r) => r.x1)), y1: Math.max(...b.rects.map((r) => r.y1)) }] : b.rects;
     rects.forEach((r, i) => {
       const side = whole ? null : lean[i] ?? null;
-      const p = pitched(r, roof, k, side);
-      rise = Math.max(rise, p.rise);
-      for (const f of p.top) { const w: Face3 = f.map(world); if (side === null) own.push(w); else sheds.push({ f: w, r: i }); }
+      // Numa casa com alas, só a maior ganha as empenas cruzadas.
+      const p = pitched(r, roof.kind === 'cruzado' && i ? { ...roof, kind: 'duas' } : roof, k, side);
+      peak = Math.max(peak, p.rise);
+      for (const f of p.top) { const w: Face3 = f.map(world); if (f.base) w.base = f.base.map(world); if (f.curve) w.curve = true; if (side === null) own.push(w); else sheds.push({ f: w, r: i }); }
       ends.push(...p.gable.map((g) => g.map(world)));
+      extra.push(...p.deco.map((d) => ({ ...d, f: d.f.map(world) })));
     });
     // Dois telhados encostados se encontram na quina da casa: cada um vai até a linha em que os dois têm a mesma altura.
     for (const s of sheds) own.push(...sheds.reduce<Face3[]>((l, t) => (t === s ? l : l.flatMap((f) => under(f, t.f))), [s.f]));
-    const exact = b.exact && !(whole && b.rects.length > 1), done = exact && !touched ? own : own.flatMap((f) => trim(f, zone));
+    const exact = b.exact && !(whole && b.rects.length > 1), solid = grow(b.area, WALL), inner = hidden ? minus(grow(b.area, 4), upper) : zone;
+    // Num dente cortado pelo contorno não sobra lasca solta no ar.
+    const loose = (f: Face3) => roof.kind === 'serra' && areaOf(cross(plan(f), solid)) < 50;
+    const done = exact && !touched && !hidden ? own : own.flatMap((f) => trim(f, inner)).filter((f) => !loose(f));
     top.push(...done);
-    if (exact && !touched) gable.push(...ends); else { const edge = minus(grow(b.area, WALL + 0.5), upper); gable.push(...ends.flatMap((g) => trimGable(g, edge)), ...skirt(walls, done)); }
+    if (hidden) {
+      const H = Math.max(peak + 20, given.parapet ?? 0), rim = parapet(walls, H, grow(above, 14));
+      rise = Math.max(rise, H);
+      gable.push(...rim.gable);
+      deco.push(...rim.deco);
+      continue;
+    }
+    rise = Math.max(rise, peak);
+    if (exact && !touched) { gable.push(...ends); deco.push(...extra); } else { const edge = minus(grow(b.area, WALL + 0.5), upper); deco.push(...extra.flatMap((d) => trimGable(d.f, edge).map((f) => ({ ...d, f })))); gable.push(...ends.flatMap((g) => trimGable(g, edge)), ...skirt(walls, done)); }
   }
-  return { top, gable, rise };
+  return { top, gable, deco, rise };
+}
+
+/** Mureta em volta do contorno. Onde encosta no andar de cima, a parede dele já fecha o lado. */
+function parapet(zone: MultiPolygon, H: number, upper: MultiPolygon): Pick<RoofShape, 'gable' | 'deco'> {
+  const gable: P3[][] = [], deco: Deco[] = [], up = (p: Pt, z: number): P3 => [p.x, z, p.y];
+  for (const poly of zone) poly.forEach((r, n) => {
+    let l = pts(r);
+    if (signedArea(l) > 0 !== (n === 0)) l = l.reverse();
+    const on = l.map((a, i) => { const b = l[(i + 1) % l.length]; return !within({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, upper); }), q = inset(l, on.map((k) => (k ? 15 : 0)));
+    l.forEach((a, i) => {
+      const j = (i + 1) % l.length, b = l[j];
+      if (!on[i]) return;
+      gable.push([up(a, 0), up(b, 0), up(b, H), up(a, H)], [up(q[i], 0), up(q[j], 0), up(q[j], H), up(q[i], H)]);
+      deco.push({ m: 'pingadeira', f: [up(a, H), up(b, H), up(q[j], H), up(q[i], H)] });
+    });
+  });
+  return { gable, deco };
 }
 
 /** Tira de `f` a parte em que `g` passa por baixo dela. */
@@ -162,21 +197,23 @@ function leanSide(r: Rect, above: MultiPolygon, angle: number): number | null {
 }
 
 /** Telhado inclinado sobre um retângulo. `side` encosta o lado alto nesse lado, em uma água só. */
-function pitched(r0: Rect, roof: Roof, k: number, side: number | null) {
-  const top: P3[][] = [], gable: P3[][] = [], o = roof.over;
+function pitched(r0: Rect, roof: Roof, k: number, side: number | null): Made {
+  const top: Face3[] = [], gable: P3[][] = [], deco: Deco[] = [], o = roof.over;
   let rise = 0;
   const r = { x0: r0.x0 - WALL, y0: r0.y0 - WALL, x1: r0.x1 + WALL, y1: r0.y1 + WALL }, w = r.x1 - r.x0, d = r.y1 - r.y0;
   // Trabalha com a cumeeira ao longo de u; no fim, troca os eixos se ela correr em y.
-  const alongX = side !== null ? side % 2 === 0 : roof.turn ? w < d : w >= d, back = side === 0 || side === 3;
+  const alongX = side !== null ? side % 2 === 0 : roof.turn ? w < d : w >= d, flip = side === null && roof.flip ? ROOF_TYPES[roof.kind].flip : undefined, back = side === 0 || side === 3 || flip === 'v';
   const [L, S, u0, v0] = alongX ? [w, d, r.x0, r.y0] : [d, w, r.y0, r.x0];
-  const P = (u: number, z: number, v: number): P3 => { const e = back ? S - v : v; return alongX ? [u0 + u, z, v0 + e] : [v0 + e, z, u0 + u]; };
+  const P = (u: number, z: number, v: number): P3 => { const e = back ? S - v : v, a = flip === 'u' ? L - u : u; return alongX ? [u0 + a, z, v0 + e] : [v0 + e, z, u0 + a]; };
+  const made = side === null ? shapeOf(roof.kind, { L, S, o, k, P }) : null;
+  if (made) return made;
   if (side !== null || roof.kind === 'uma') {
     const h = side === null ? S * k : Math.min(S * k, LEAN), t = h / S;
     // Encostado, ele acaba dentro da parede do andar de cima.
     const e = side === null ? o : -WALL;
     top.push([P(-o, -o * t, -o), P(L + o, -o * t, -o), P(L + o, h + e * t, S + e), P(-o, h + e * t, S + e)]);
     if (side === null) gable.push([P(0, 0, 0), P(0, 0, S), P(0, h, S)], [P(L, 0, 0), P(L, 0, S), P(L, h, S)], [P(0, 0, S), P(L, 0, S), P(L, h, S), P(0, h, S)]);
-    return { top, gable, rise: h };
+    return { top, gable, deco, rise: h };
   }
   const h = (S / 2) * k, e = -o * k;
   rise = Math.max(rise, h);
@@ -196,7 +233,7 @@ function pitched(r0: Rect, roof: Roof, k: number, side: number | null) {
     rise = Math.max(rise, hh);
     top.push([P(-o, e, -o), P(L + o, e, -o), b, a], [P(L + o, e, S + o), P(-o, e, S + o), a, b], [P(-o, e, S + o), P(-o, e, -o), a], [P(L + o, e, -o), P(L + o, e, S + o), b]);
   }
-  return { top, gable, rise };
+  return { top, gable, deco, rise };
 }
 
 /** Ponto do telhado acima de (x, y): qual face está por cima, a altura e a direção de subida. */
@@ -274,7 +311,7 @@ export function footprint(e: Pick<RoofExtra, 'x' | 'y' | 'w' | 'd' | 'rot'>, at:
 export function fitsRoof(top: Face3[], e: RoofExtra) {
   const at = roofAt(top, e.x, e.y);
   if (!at) return false;
-  return !ROOF_EXTRAS[e.kind].lies || footprint(e, at).every((p) => { const k = roofAt(top, p[0], p[2]); return !!k && Math.abs(k.z - p[1]) < 2; });
+  return !ROOF_EXTRAS[e.kind].lies || footprint(e, at).every((p) => { const k = roofAt(top, p[0], p[2]); return !!k && Math.abs(k.z - p[1]) < (at.face.curve && k.face.curve ? 14 : 2); });
 }
 /** Lugar mais perto do pedido em que a peça cabe. Sem lugar nenhum, devolve null. */
 export function placeOnRoof(top: Face3[], e: RoofExtra): Pt | null {

@@ -280,7 +280,7 @@ const RELIEF: Record<string, { k: number; rough: number; light?: boolean; gloss?
   madeira: { k: 1.4, rough: 0.34, gloss: 0.55 }, madeiraEscura: { k: 1.4, rough: 0.32, gloss: 0.55 }, espinha: { k: 1.4, rough: 0.36, gloss: 0.5 }, deck: { k: 3, rough: 0.72 },
   porcelanato: { k: 1.2, rough: 0.1, gloss: 1 }, marmore: { k: 0.5, rough: 0.07, gloss: 1 }, granito: { k: 0, rough: 0.14, gloss: 1 }, ladrilho: { k: 1.6, rough: 0.22, gloss: 0.8 }, xadrez: { k: 0, rough: 0.14, gloss: 1 }, hexagonal: { k: 1.6, rough: 0.26, gloss: 0.7 },
   cimento: { k: 0.8, rough: 0.6, gloss: 0.25 }, carpete: { k: 2.6, rough: 1 }, grama: { k: 3, rough: 1 }, areia: { k: 2, rough: 1 }, tijolo: { k: 2.6, rough: 0.88, light: true }, pedra: { k: 3, rough: 0.78 },
-  'p:tijolo': { k: 2.8, rough: 0.9, light: true }, 'p:azulejo': { k: 1.6, rough: 0.14 }, 'p:ripado': { k: 4, rough: 0.55 }, 'p:listras': { k: 0, rough: 0.8 }, 'p:pedra': { k: 3.2, rough: 0.85 }, 'p:cimento': { k: 0.8, rough: 0.62 }, 'p:telha': { k: 4, rough: 0.8 },
+  'p:tijolo': { k: 2.8, rough: 0.9, light: true }, 'p:azulejo': { k: 1.6, rough: 0.14 }, 'p:ripado': { k: 4, rough: 0.55 }, 'p:listras': { k: 0, rough: 0.8 }, 'p:pedra': { k: 3.2, rough: 0.85 }, 'p:cimento': { k: 0.8, rough: 0.62 }, 'p:telha': { k: 4, rough: 0.8 }, 'p:zinco': { k: 3, rough: 0.42 },
 };
 export const glossOf = (id: FloorMaterial) => RELIEF[id].gloss ?? 0;
 
@@ -327,7 +327,7 @@ export function reliefOf(id: string, cv: HTMLCanvasElement) {
   return r;
 }
 /** Rugosidade única de um piso feito de foto, que não tem relevo conhecido. */
-export const wallRelief = (m: WallMaterial | 'telha', cv: HTMLCanvasElement) => reliefOf(`p:${m}`, cv);
+export const wallRelief = (m: WallMaterial | 'telha' | 'zinco', cv: HTMLCanvasElement) => reliefOf(`p:${m}`, cv);
 
 /* ---------- Trim sheet ---------- */
 

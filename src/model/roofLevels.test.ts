@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { levelOf, piecesOf, roofLevels } from './roof';
+import { ROOF_TYPE_LIST } from './roofTypes';
 import { addRoom } from './generate';
 import { newFloor, sampleHouse } from './templates';
 import { ROOF, type Pt, type RoofKind } from './types';
@@ -17,7 +18,7 @@ const start = (kind: RoofKind) => {
   openRoof();
 };
 
-describe.each(['plana', 'duas', 'quatro', 'uma'] as RoofKind[])('peças em dois telhados: %s', (kind) => {
+describe.each(ROOF_TYPE_LIST)('peças em dois telhados: %s', (kind) => {
   beforeEach(() => start(kind));
   const low = () => floors()[0].id, up = () => floors()[1].id;
   it('coloca em cada nível sem sair da vista do telhado', () => {

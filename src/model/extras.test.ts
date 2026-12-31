@@ -1,3 +1,4 @@
+import { ROOF_TYPE_LIST } from './roofTypes';
 import { describe, expect, it } from 'vitest';
 import { checkFloor } from './check';
 import { cutWall } from './edit';
@@ -68,7 +69,7 @@ it('lê de volta o DXF que o próprio app gera, com o mesmo tamanho', () => {
   expect(() => readDxf('nada')).toThrow();
 });
 
-it.each(['uma', 'duas', 'quatro', 'mansarda'] as const)('acha a altura do telhado %s em cima da casa', (kind) => {
+it.each(ROOF_TYPE_LIST)('acha a altura do telhado %s em cima da casa', (kind) => {
   const f = house(), { top, rise } = roofFaces(f, { ...ROOF, kind }), x = f.walls.flatMap((w) => [w.a.x, w.b.x]), y = f.walls.flatMap((w) => [w.a.y, w.b.y]);
   const at = roofAt(top, (Math.min(...x) + Math.max(...x)) / 2 + 7, (Math.min(...y) + Math.max(...y)) / 2 + 7)!;
   expect(at.z).toBeGreaterThan(0);

@@ -52,7 +52,7 @@ export function clearRoof(project: Project, floor: Floor, p: Pt) {
   if (!r) return under + 80;
   const { top, rise } = roofFaces(last, r), at = roofAt(top, p.x, p.y);
   // Fora do telhado, o duto passa da cumeeira.
-  return Math.round(under + Math.max(at ? at.z + 80 : rise + 50, (r.parapet ?? 0) + 40));
+  return Math.round(under + Math.max(at ? at.z + 80 : rise + 50, r.kind === 'embutido' ? rise + 40 : 0, (r.parapet ?? 0) + 40));
 }
 
 export interface TubeHeights { lift: number; intake: number | null; vent: { at: Pt; from: number; to: number } | null }

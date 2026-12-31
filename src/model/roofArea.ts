@@ -1,7 +1,7 @@
 /** Onde existe telhado: o contorno dos cômodos cobertos, já sem o que fica embaixo de outro andar. */
-import clip, { type MultiPolygon, type Pair, type Ring } from 'polygon-clipping';
+import clip, { type MultiPolygon, type Pair, type Polygon, type Ring } from 'polygon-clipping';
 import type { Floor, Pt, Room } from './types';
-import { detectFaces, inset, roomFaces, signedArea, type Face } from './geometry';
+import { detectFaces, roomFaces, signedArea, type Face } from './geometry';
 
 export type { MultiPolygon };
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
@@ -45,6 +45,12 @@ export function grow(m: MultiPolygon, d: number): MultiPolygon {
 const OUTSIDE = /terraco|sacada|quintal|patio|jardim|deck|piscina|solario|solarium/;
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+/** Parte de fora pequena demais para ser terraço, como a ponta de uma janela avançada, em cm². */
+const NOOK = 4e4;
+const tip = (p: Polygon) => { const l = p.reduce((s, r) => s + pts(r).reduce((a, q, i, k) => { const n = k[(i + 1) % k.length]; return a + Math.hypot(n.x - q.x, n.y - q.y); }, 0), 0), a = areaOf([p]); return a > 2500 && (2 * a) / l > 22; };
+/** Algum andar de cima tem porta para esta parte? Então ela é uma sacada. */
+const doorTo = (part: MultiPolygon, over: Floor[]) => { const near = grow(part, 20); return over.some((f) => f.openings.some((o) => { const w = o.kind !== 'janela' && f.walls.find((k) => k.id === o.wallId); return !!w && within({ x: w.a.x + (w.b.x - w.a.x) * o.t, y: w.a.y + (w.b.y - w.a.y) * o.t }, near); })); };
+
 export interface RoofRoom { room: Room; face: Face; /** Parte do cômodo sem outro andar em cima, de 0 a 1. */ open: number; on: boolean }
 export interface RoofArea { rooms: RoofRoom[]; area: MultiPolygon; /** Contorno dos andares de cima. */ above: MultiPolygon; /** Cômodos a céu aberto. */ bare: RoofRoom[] }
 
@@ -60,9 +66,11 @@ export function roofArea(floor: Floor, over: Floor[] = []): RoofArea {
   ])), []);
   const rooms: RoofRoom[] = [], parts: MultiPolygon = [];
   for (const { room, face } of roomFaces(floor)) {
-    const whole: MultiPolygon = [[ring(face.poly), ...face.holes.map(ring)]], part = minus(whole, above), open = Math.min(1, areaOf(part) / (areaOf(whole) || 1));
-    if (open < 0.03) continue;
-    const on = room.roof ?? (!room.noCeiling && room.floor !== 'grama' && !OUTSIDE.test(plain(room.name)) && open > 0.6);
+    const whole: MultiPolygon = [[ring(face.poly), ...face.holes.map(ring)]], out = minus(whole, above), open = Math.min(1, areaOf(out) / (areaOf(whole) || 1));
+    // Ponta pequena de um cômodo grande conta; a fresta entre duas paredes quase iguais, não.
+    const part = out.filter((p) => open >= 0.97 || tip(p));
+    if (!part.length) continue;
+    const on = room.roof ?? (!room.noCeiling && room.floor !== 'grama' && !OUTSIDE.test(plain(room.name)) && (open > 0.6 || (areaOf(part) < NOOK && !doorTo(part, over))));
     rooms.push({ room, face, open, on });
     if (on) parts.push(...part);
   }
@@ -71,12 +79,10 @@ export function roofArea(floor: Floor, over: Floor[] = []): RoofArea {
 
 /** Abertura que o beiral não pode fechar, em cada cômodo a céu aberto: ele avança `over` a partir das paredes com telhado do outro lado. */
 export function openings(bare: RoofRoom[], over: number, area: MultiPolygon): MultiPolygon {
-  return bare.flatMap(({ face }): MultiPolygon => {
-    const l = face.poly, x = l.map((p) => p.x), y = l.map((p) => p.y), d = Math.min(over, 0.2 * Math.min(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)));
-    return [[ring(inset(l, l.map((a, i) => {
-      const b = l[(i + 1) % l.length], L = Math.hypot(b.x - a.x, b.y - a.y) || 1, n = { x: ((b.y - a.y) / L) * 12, y: (-(b.x - a.x) / L) * 12 };
-      return [0.1, 0.3, 0.5, 0.7, 0.9].some((t) => within({ x: a.x + (b.x - a.x) * t + n.x, y: a.y + (b.y - a.y) * t + n.y }, area)) ? d : -over;
-    })))]];
+  return bare.flatMap(({ face }) => {
+    const x = face.poly.map((p) => p.x), y = face.poly.map((p) => p.y), d = Math.min(over, 0.2 * Math.min(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)));
+    // Nunca entra na parte coberta, nem quando ela tem quina fechada como a de uma janela avançada.
+    return minus(grow([[ring(face.poly)]], over), grow(area, d));
   });
 }
 

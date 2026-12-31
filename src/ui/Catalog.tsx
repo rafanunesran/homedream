@@ -5,7 +5,7 @@ import { COBOGOS } from '../model/cobogo';
 import { STYLES, styleKey } from '../model/openings';
 import { CobogoIcon } from './CobogoIcon';
 import { newItem } from '../model/templates';
-import { uid, type OpeningKind, type RoofExtraKind } from '../model/types';
+import { uid, type OpeningKind, type RoofExtraKind, RoofKind } from '../model/types';
 import { ItemSymbol } from '../editor/ItemSymbol';
 import { putBlob } from '../storage/blobs';
 import { loadList, saveList } from '../storage/local';
@@ -74,6 +74,10 @@ export function OpeningThumb({ kind, style }: { kind: OpeningKind; style?: strin
 
 export function RoofThumb({ kind }: { kind: RoofExtraKind }) {
   return <Thumb id={kind} load={async (tell) => (await import('../editor/thumbs')).askRoof(kind, tell)}><House size={44} strokeWidth={1.2} /></Thumb>;
+}
+
+export function RoofKindThumb({ kind }: { kind: RoofKind }) {
+  return <Thumb id={kind} load={async (tell) => (await import('../editor/thumbs')).askRoofKind(kind, tell)}><House size={44} strokeWidth={1.2} /></Thumb>;
 }
 
 function Tile({ c, star, onStar }: { c: CatalogItem; star: boolean; onStar: () => void }) {

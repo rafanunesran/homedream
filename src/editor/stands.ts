@@ -4,9 +4,11 @@ import { itemDef } from '../model/catalog';
 import { cobogoGrid, COBOGOS } from '../model/cobogo';
 import { styleOf } from '../model/openings';
 import { ROOF_EXTRAS, type P3 } from '../model/roof';
-import { newItem, newOpening } from '../model/templates';
-import type { OpeningKind, RoofExtraKind } from '../model/types';
-import { buildItem, buildOpening, cobogoPanel, LAMP, mat, roofPiece } from './build3d';
+import { addRoom } from '../model/generate';
+import { switchKind } from '../model/roofTypes';
+import { newFloor, newItem, newOpening } from '../model/templates';
+import { ROOF, type OpeningKind, type RoofExtraKind, type RoofKind } from '../model/types';
+import { buildItem, buildOpening, buildRoof, cobogoPanel, LAMP, mat, roofPiece } from './build3d';
 
 /** `from` é o lado de onde o modelo é visto primeiro; `floor` diz se ele fica apoiado no chão. */
 export interface Stand { make: () => THREE.Object3D; from: THREE.Vector3; floor?: boolean }
@@ -30,6 +32,19 @@ export function roofStand(kind: RoofExtraKind): Stand {
     bed.rotation.x = Math.atan(slope); bed.position.y = -4 * M;
     if (ROOF_EXTRAS[kind].hole) { const light = new THREE.Mesh(new THREE.BoxGeometry(w * M, 2 * M, d * M), mat('#e6f0f3')); light.position.y = M; const lie = new THREE.Group(); lie.rotation.x = bed.rotation.x; lie.add(light); g.add(lie); }
     g.add(bed);
+    return g;
+  } };
+}
+
+/** Casinha de um cômodo com o telhado, para escolher o tipo. */
+export function houseStand(kind: RoofKind): Stand {
+  return { from: new THREE.Vector3(0.75, 0.62, 1).normalize(), floor: true, make: () => {
+    const f = newFloor(''), W = 780, D = 560, g = new THREE.Group(), h = 170;
+    addRoom(f, [{ x: -W / 2, y: -D / 2 }, { x: W / 2, y: -D / 2 }, { x: W / 2, y: D / 2 }, { x: -W / 2, y: D / 2 }], { x: 0, y: 0 }, '', null);
+    f.height = h; f.exteriorColor = '#ece7dc';
+    const roof = { ...ROOF, over: 40, ...switchKind(undefined, kind) }, top = buildRoof(f, roof), box = new THREE.Mesh(new THREE.BoxGeometry((W + 20) * M, h * M, (D + 20) * M), mat('#ece7dc'));
+    box.position.y = (h / 2) * M;
+    g.add(box, top);
     return g;
   } };
 }

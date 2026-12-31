@@ -1,9 +1,9 @@
 /** Miniaturas 3D do catálogo, desenhadas uma vez por item e guardadas na memória. */
 import * as THREE from 'three';
-import type { OpeningKind, RoofExtraKind } from '../model/types';
+import type { OpeningKind, RoofExtraKind, RoofKind } from '../model/types';
 import { sketch } from './forms';
 import { studioLight } from './sky';
-import { dimly, itemStand, openingStand, roofStand } from './stands';
+import { dimly, houseStand, itemStand, openingStand, roofStand } from './stands';
 
 const SIDE = 176;
 const done = new Map<string, string>();
@@ -82,6 +82,10 @@ export function askItem(type: string, tell: (url: string) => void) {
 export function askRoof(kind: RoofExtraKind, tell: (url: string) => void) {
   const { make, from } = roofStand(kind);
   return ask(`telhado:${kind}`, make, from, tell);
+}
+export function askRoofKind(kind: RoofKind, tell: (url: string) => void) {
+  const { make, from } = houseStand(kind);
+  return ask(`tipo:${kind}`, make, from, tell);
 }
 export function askOpening(kind: OpeningKind, style: string | undefined, tell: (url: string) => void) {
   const { make, from } = openingStand(kind, style);

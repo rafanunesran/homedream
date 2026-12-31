@@ -32,7 +32,7 @@ Um andar novo nasce das paredes do andar de baixo (`src/model/newFloor.ts`): con
 - Planta 2D: `src/editor/Plan2D.tsx` (ferramentas e arraste), `layers2D.tsx` (áreas, linhas, cotas, textos), `DrawBar.tsx` (medida exata), `PlanSheet.tsx` (planta do relatório).
 - 3D: `src/editor/build3d.ts` monta as malhas, `scene.ts` cuida de luz, câmera, fotos, vídeo e exportação, `look.ts` guarda o que a vista mostra.
 - Encostar na parede: `src/model/hug.ts` (acha a parede, gira o item e segue as quinas; a lista `WRAPS` diz quais itens dobram), `src/model/bend.ts` (conta da dobra, usada na planta, no passeio e no DXF) e `src/editor/bend3d.ts` (dobra as malhas prontas no 3D).
-- Contas: `src/model/arrange.ts` (alinhar, encaixar, curvar parede), `generate.ts` (gerar planta, mobiliar, estilos), `roof.ts`, `report.ts` (quantidades, CSV e DXF).
+- Contas: `src/model/arrange.ts` (alinhar, encaixar, curvar parede), `generate.ts` (gerar planta, mobiliar, estilos), `roof.ts` (telhado e peças), `roofTypes.ts` (os 15 tipos: nome, material, preço e forma), `report.ts` (quantidades, CSV e DXF).
 - Custos: `src/model/prices.ts` (preços de partida, estados e fontes), `src/model/budget.ts` (obra, decoração e total) e `src/ui/Report.tsx` (tela e relatório). Item novo no catálogo precisa de preço em `prices.ts`, na tabela `OBRA` ou `DECOR`; sem ele o teste falha e o app usa um valor pelo tamanho.
 - Painéis: `src/ui/Panels.tsx` (Mais, Exibir, Cena, Menu), `Inspector.tsx` e `InspectExtras.tsx` (ajustes do que está escolhido), `Dialogs.tsx` (galeria, versões, link).
 - Cozinha planejada: `src/model/kitchen.ts` (módulos, encaixe na parede, em linha ou em L) e `src/ui/Kitchen.tsx`. Cada módulo é um móvel com o campo `mod`, todos no mesmo grupo.
