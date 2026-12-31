@@ -1,29 +1,40 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, Copy, Grid2x2Check, Palette, RotateCw, Trash2, X, DoorClosed, DoorOpen } from 'lucide-react';
+import { Ban, ChevronDown, ChevronUp, Copy, Grid2x2Check, Palette, RotateCw, Trash2, X, DoorClosed, DoorOpen } from 'lucide-react';
 import { ROOF_COLORS } from '../model/catalog';
 import { facing, fitsKind, levelOf, overlapsRoof, PANEL, panelGrid, ROOF_EXTRAS, ROOF_KINDS, ROOF_SETS, roofAt, roofLevels, isAccess } from '../model/roof';
 import { roofArea } from '../model/roofArea';
 import { wallShape } from '../model/geometry';
 import { floorBounds } from '../editor/Plan2D';
-import { ROOF, type Pt, type Room, type Roof, type RoofExtra } from '../model/types';
+import { type Pt, type Room, type RoofExtra } from '../model/types';
 import { closeRoof, closeSelected, duplicateSelected, editRoof, editRoofExtra, removeSelected, roofRoom, rotateSelected, select, useEditor, toggleAccess } from '../store';
-import { Check, NumField, Segment, Swatches } from './fields';
+import { Check, NumField, Swatches } from './fields';
 import { flash } from './dialog';
-import { RoofThumb } from './Catalog';
+import { RoofKindThumb, RoofThumb } from './Catalog';
+import { ROOF_TYPE_LIST, ROOF_TYPES, switchKind } from '../model/roofTypes';
 
-const KINDS = { sem: 'Sem', plana: 'Laje', uma: '1 água', duas: '2 águas', quatro: '4 águas', mansarda: 'Mansarda' };
+/** Todos os tipos, cada um com a imagem de uma casinha. */
+function Kinds({ empty }: { empty?: boolean }) {
+  const roof = useEditor((s) => s.project!.floors.at(-1)!.roof), row = useRef<HTMLDivElement>(null);
+  // Mostra o tipo atual sem rolar o painel para baixo.
+  useEffect(() => { const box = row.current!, k = box.querySelector<HTMLElement>('[aria-pressed=true]'); if (k) box.scrollLeft = k.offsetLeft - box.offsetLeft - (box.clientWidth - k.offsetWidth) / 2; }, []);
+  return <div className="rooftiles kinds" ref={row} role="group" aria-label="Tipo de telhado">
+    {!empty && <button aria-pressed={!roof} onClick={() => editRoof(null)}><span className="thumb"><Ban size={34} strokeWidth={1.2} /></span>Sem telhado</button>}
+    {ROOF_TYPE_LIST.map((k) => <button key={k} aria-pressed={roof?.kind === k} onClick={() => editRoof(switchKind(roof, k))}><RoofKindThumb kind={k} />{ROOF_TYPES[k].name}</button>)}
+  </div>;
+}
 
 /** Tipo, inclinação e cor do telhado, que fica sempre no último andar. */
 export function RoofFields() {
-  const roof = useEditor((s) => s.project!.floors.at(-1)!.roof);
+  const roof = useEditor((s) => s.project!.floors.at(-1)!.roof), def = roof && ROOF_TYPES[roof.kind];
   return <>
-    <Segment label="Tipo" value={roof?.kind ?? 'sem'} options={KINDS} onChange={(k) => editRoof(k === 'sem' ? null : { kind: k as Roof['kind'], ...(k === 'plana' ? { color: '#cfc3ae' } : roof?.kind === 'plana' ? { color: ROOF.color } : {}) })} />
+    <Kinds />
     {roof && <>
-      {roof.kind !== 'plana' && <NumField label="Inclinação" unit="°" min={5} max={60} value={roof.pitch} onChange={(pitch) => editRoof({ pitch })} />}
-      <NumField label="Beiral" min={0} max={200} value={roof.over} onChange={(over) => editRoof({ over })} />
+      {roof.kind !== 'plana' && <NumField label="Inclinação" unit="°" min={roof.kind === 'embutido' ? 2 : 5} max={def!.max ?? 60} value={roof.pitch} onChange={(pitch) => editRoof({ pitch })} />}
+      {roof.kind !== 'embutido' && <NumField label="Beiral" min={0} max={200} value={roof.over} onChange={(over) => editRoof({ over })} />}
       <Swatches label="Cor" colors={ROOF_COLORS} value={roof.color} onChange={(color) => editRoof({ color })} />
-      {(roof.kind === 'uma' || roof.kind === 'duas' || roof.kind === 'mansarda') && <Check label="Virar o caimento" value={roof.turn} onChange={(turn) => editRoof({ turn })} />}
-      <NumField label="Platibanda (mureta em volta)" min={0} max={200} value={roof.parapet ?? 0} onChange={(v) => editRoof({ parapet: v || undefined })} />
+      {def!.turn && <Check label="Virar o caimento" value={roof.turn} onChange={(turn) => editRoof({ turn })} />}
+      {def!.flip && <Check label={def!.flip === 'u' ? 'Trocar as pontas' : 'Trocar os lados'} value={!!roof.flip} onChange={(v) => editRoof({ flip: v || undefined })} />}
+      <NumField label={roof.kind === 'embutido' ? 'Platibanda (sobe sozinha para esconder o telhado)' : 'Platibanda (mureta em volta)'} min={0} max={200} value={roof.parapet ?? 0} onChange={(v) => editRoof({ parapet: v || undefined })} />
     </>}
   </>;
 }
@@ -84,7 +95,7 @@ export function RoofPanel() {
     <Bar title={empty ? 'Telhado' : 'A casa está sem telhado'}><button className="btn icon" aria-label="Sair do telhado" onClick={closeRoof}><X size={18} /></button></Bar>
     {empty ? <p className="quiet how">A casa ainda não tem um cômodo fechado. Desenhe um e volte aqui.</p>
       : <><p className="quiet how">Escolha um tipo para ver o telhado e colocar itens nele.</p>
-        <div className="roofkinds">{(['duas', 'quatro', 'uma', 'plana', 'mansarda'] as const).map((k) => <button key={k} className="btn" onClick={() => editRoof({ kind: k, ...(k === 'plana' ? { color: '#cfc3ae' } : {}) })}>{KINDS[k]}</button>)}</div></>}
+        <Kinds empty /></>}
   </section>;
   return <section className="panel roofpanel" aria-label="Telhado">
     <Bar title={{ pecas: 'Colocar no telhado', tipo: 'Tipo e cor', onde: 'Onde tem telhado' }[tab]}>

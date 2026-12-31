@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { roofAt, roofFaces } from './roof';
+import { ROOF_TYPE_LIST } from './roofTypes';
 import { roofArea } from './roofArea';
 import { addRoom } from './generate';
 import { floorAbove } from './newFloor';
@@ -8,7 +9,7 @@ import { ROOF, type Floor, type Pt, type RoofKind } from './types';
 import { openProject, roofRoom, undo, useEditor } from '../store';
 import { sampleHouse } from './templates';
 
-const KINDS: RoofKind[] = ['plana', 'uma', 'duas', 'quatro', 'mansarda'];
+const KINDS = ROOF_TYPE_LIST;
 const box = (x: number, y: number, w: number, h: number): Pt[] => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
 const make = (l: [string, Pt[]][]) => { const f = newFloor('t'); for (const [n, p] of l) addRoom(f, p, { x: 0, y: 0 }, n, null); return f; };
 const has = (f: Floor, x: number, y: number, kind: RoofKind = 'duas', over: Floor[] = []) => !!roofAt(roofFaces(f, { ...ROOF, kind }, over).top, x, y);
@@ -18,7 +19,7 @@ const id = (f: Floor, n: string) => f.rooms.find((r) => r.name === n)!.id;
 describe('onde existe telhado', () => {
   it.each(KINDS)('%s: segue a casa em L e deixa o recorte livre', (kind) => {
     const f = L();
-    for (const [x, y] of [[250, 250], [250, 700], [750, 700], [30, 30], [970, 870]]) expect(has(f, x, y, kind), `${x},${y}`).toBe(true);
+    for (const [x, y] of [[250, 250], [250, 700], [750, 700], [30, 41], [970, 855]]) expect(has(f, x, y, kind), `${x},${y}`).toBe(true);
     for (const [x, y] of [[750, 250], [950, 50], [600, 100]]) expect(has(f, x, y, kind), `${x},${y}`).toBe(false);
   });
   it.each(KINDS)('%s: não liga duas casas separadas', (kind) => {

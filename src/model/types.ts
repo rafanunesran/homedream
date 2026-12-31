@@ -157,12 +157,12 @@ export interface Area { id: string; pts: Pt[]; kind: AreaKind; name: string; h: 
   /** Recuo obrigatório do lote, desenhado por dentro. */
   setback?: number }
 
-export type RoofKind = 'plana' | 'uma' | 'duas' | 'quatro' | 'mansarda';
+export type RoofKind = 'plana' | 'uma' | 'duas' | 'quatro' | 'mansarda' | 'tres' | 'desiguais' | 'desencontrado' | 'cruzado' | 'holandesa' | 'francesa' | 'borboleta' | 'serra' | 'arco' | 'embutido';
 export type RoofExtraKind = 'claraboia' | 'cupula' | 'janela' | 'solar' | 'aquecedor' | 'exaustor' | 'chamine' | 'caixa' | 'antena' | 'lucarna' | RoofPartKind;
 /** Peça sobre o telhado. x/y é o ponto na planta; `d` corre pela inclinação, `h` é a altura e `rot` gira sobre a água, em graus. */
 export interface RoofExtra { id: string; kind: RoofExtraKind; x: number; y: number; w: number; d: number; h: number; rot?: number;
   /** Andar do telhado em que a peça foi posta, quando a casa tem telhados em mais de um nível. */ floor?: string; /** Alçapão ou porta da saída da escada aberta. */ open?: boolean }
-export interface Roof { kind: RoofKind; pitch: number; over: number; color: string; turn: boolean; extras?: RoofExtra[]; /** Platibanda: mureta em volta do telhado. */ parapet?: number }
+export interface Roof { kind: RoofKind; pitch: number; over: number; color: string; turn: boolean; /** Troca o lado baixo pelo alto, ou uma ponta pela outra. */ flip?: boolean; extras?: RoofExtra[]; /** Platibanda: mureta em volta do telhado. */ parapet?: number }
 /** Imagem de fundo para desenhar por cima. `scale` = cm por pixel. */
 export interface Backdrop { src: string; pw: number; ph: number; x: number; y: number; scale: number; rot: number; opacity: number; hidden?: boolean; /** Espelhada junto com a planta. */ flip?: boolean }
 

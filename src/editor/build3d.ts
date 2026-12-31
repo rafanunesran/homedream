@@ -7,7 +7,8 @@ import { cobogoGrid, COBOGO_COLORS, COBOGOS, type XY } from '../model/cobogo';
 import { ajar, isOpen, opened, type Moving } from '../model/moves';
 import { openness, styleOf, type Style } from '../model/openings';
 import { TIJOLO } from '../model/roofParts';
-import { fitsKind, fitsRoof, footprint, HOUSE, houseHoles, isAccess, panelGrid, ROOF_EXTRAS, roofAt, roofFaces, onFace, type Face3, type P3 } from '../model/roof';
+import { ROOF_TYPES } from '../model/roofTypes';
+import { fitsKind, fitsRoof, footprint, HOUSE, houseHoles, isAccess, panelGrid, ROOF_EXTRAS, roofAt, roofFaces, onFace, punch, type Face3, type P3 } from '../model/roof';
 import { areaOf, cross, grow, minus, pts, roofArea, within, type MultiPolygon } from '../model/roofArea';
 import { scatter, shrink, spans } from '../model/soffit';
 import { floorCanvas, TILE_CM, wallCanvas } from '../model/textures';
@@ -39,14 +40,14 @@ const tex = (cv: HTMLCanvasElement) => {
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 /** Brilho das lâmpadas acesas: passa do branco, para o bloom pegar. */
 export const LAMP = 3;
-export function mat(color: string, kind: 'liso' | 'vidro' | 'luz' | 'raiox' | 'moldura' | Finish | `t:${WallMaterial | 'telha'}` = 'liso') {
+export function mat(color: string, kind: 'liso' | 'vidro' | 'luz' | 'raiox' | 'moldura' | Finish | `t:${WallMaterial | 'telha' | 'zinco'}` = 'liso') {
   const finish = kind === 'liso' ? finishOf(color) : kind, k = color + finish;
   let m = mats.get(k);
   if (!m) {
     if (finish === 'vidro') m = glass(color);
     else if (finish === 'moldura') m = trim(color);
     else if (finish.startsWith('t:')) {
-      const id = finish.slice(2) as WallMaterial | 'telha', cv = id === 'telha' ? tileCanvas() : wallCanvas(id, FINE);
+      const id = finish.slice(2) as WallMaterial | 'telha' | 'zinco', cv = id === 'telha' ? tileCanvas() : id === 'zinco' ? sheetCanvas() : wallCanvas(id, FINE);
       m = dress(new THREE.MeshStandardMaterial({ color, map: tex(cv), ...wallRelief(id, cv), side: THREE.DoubleSide }), 'mapa');
     } else {
       m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide });
@@ -70,6 +71,15 @@ function tileCanvas() {
   }
   g.fillStyle = 'rgba(0,0,0,.28)';
   for (let j = 0; j < 6; j++) g.fillRect(0, (j * 256) / 6, 256, 5);
+  return cv;
+}
+/** Chapas metálicas lisas com a emenda em pé a cada 40 cm, no sentido da queda. */
+function sheetCanvas() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 256;
+  const g = cv.getContext('2d')!, w = 256 / 6;
+  g.fillStyle = '#e2e2e2'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 6; i++) { g.fillStyle = '#ffffff'; g.fillRect(i * w, 0, 4, 256); g.fillStyle = '#8c8c8c'; g.fillRect(i * w + 4, 0, 3, 256); }
   return cv;
 }
 const paperMats = new Map<string, THREE.MeshStandardMaterial>();
@@ -856,18 +866,20 @@ function shafts(floor: Floor, extras: { e: RoofExtra; at: Spot }[], q: Quads) {
 export function buildRoof(floor: Floor, roof = floor.roof, over: Floor[] = [], pieces = roof?.extras ?? []) {
   const g = new THREE.Group();
   if (!roof) return g;
-  const { top, gable } = roofFaces(floor, roof, over), q = new Quads();
-  const slab = mat(roof.color, roof.kind === 'plana' ? 'liso' : 't:telha'), soffit = mat('#e9e2d4');
+  const { top, gable, deco } = roofFaces(floor, roof, over), q = new Quads();
+  const slab = mat(roof.color, roof.kind === 'plana' ? 'liso' : ROOF_TYPES[roof.kind].metal ? 't:zinco' : 't:telha'), soffit = mat('#e9e2d4');
   // As mesmas faces de `top`: o recorte das claraboias compara uma por uma.
   const surface = roof.kind === 'plana' ? top.filter((f) => f.every((p) => p[1] === 14)) : top;
   const extras = pieces.flatMap((e) => { const at = roofAt(surface, e.x, e.y); return at && fitsKind(roof, e.kind) ? [{ e, at }] : []; });
-  for (const f of top) {
+  // Na curva, o furo passa por mais de uma face: cada uma perde o seu pedaço.
+  const bent = extras.filter((k) => ROOF_EXTRAS[k.e.kind].hole && k.at.face.curve && fitsRoof(surface, k.e)).map(({ e, at }) => footprint(e, at).map((p) => ({ x: p[0], y: p[2] })));
+  for (const f of bent.length ? top.flatMap((f) => (f.curve ? punch(f, bent) : [f])) : top) {
     // A telha corre da cumeeira para o beiral: u ao longo do beiral, v pela inclinação.
     const whole = f.base ?? f, [a, b] = whole, L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, u = [(b[0] - a[0]) / L, (b[2] - a[2]) / L];
     const plane = (x: number, y: number, z: number) => { const dx = x - a[0], dz = z - a[2], along = dx * u[0] + dz * u[1]; return [along, Math.hypot(-dx * u[1] + dz * u[0], y - a[1])]; };
     const flat = (l: P3[]) => l.map((p) => plane(p[0], p[1], p[2])), uv = flat(f), level = roof.kind === 'plana' && f.every((p) => p[1] === a[1]);
     // Na laje, o furo atravessa a face de cima e a de baixo.
-    const windows = extras.filter((k) => ROOF_EXTRAS[k.e.kind].hole && (level ? onFace(k.e, f) : k.at.face === f) && fitsRoof(surface, k.e));
+    const windows = extras.filter((k) => ROOF_EXTRAS[k.e.kind].hole && !k.at.face.curve && (level ? onFace(k.e, f) : k.at.face === f) && fitsRoof(surface, k.e));
     const holes = [...(f.holes ?? []).map(flat), ...windows.map(({ e, at }) => footprint(e, at).map((p) => plane(p[0], level ? a[1] : p[1], p[2]))), ...(level ? extras.filter((k) => k.e.kind === 'casaEscada' && onFace(k.e, f)).flatMap((k) => houseHoles(floor, k.e)).map((l) => l.map((p) => plane(p.x, a[1], p.y))) : [])];
     const cut = holes.length > 0 || !!f.base;
     if (cut) cutFace(q, slab, whole, uv, holes); else q.poly(slab, f, uv);
@@ -876,9 +888,10 @@ export function buildRoof(floor: Floor, roof = floor.roof, over: Floor[] = [], p
   const wall = mat(floor.exteriorColor);
   // Um pouco abaixo da telha, para a parede não aparecer através dela.
   for (const f of gable) q.poly(wall, f.map((p) => [p[0], p[1] > 0 ? Math.max(0, p[1] - 4) : 0, p[2]]));
+  for (const { f, m } of deco) q.poly(m === 'vidro' ? mat('#5c7c8c') : m === 'moldura' ? mat('#f7f6f2') : mat('#cfc9bd'), f);
   for (const { e, at } of extras) g.add(roofPiece(e, at, surface, { wall, slab, soffit }));
   shafts(floor, extras, q);
-  if (roof.parapet) {
+  if (roof.parapet && roof.kind !== 'embutido') {
     // Só as paredes entre o telhado e o lado de fora sobem acima dele.
     const { area, above } = roofArea(floor, over), upper = grow(above, 10);
     for (const w of floor.walls) {

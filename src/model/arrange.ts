@@ -3,6 +3,7 @@ import type { Floor, Item, Pt, RoofExtra } from './types';
 import { uid } from './types';
 import { itemDef, partsOf } from './catalog';
 import { outline } from './bend';
+import { ROOF_TYPES } from './roofTypes';
 import { addWall, dist, inside, same, unit, wallShape } from './geometry';
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -132,7 +133,13 @@ export function transformFloor(f: Floor, how: 'girar' | 'espelhar', c: Pt) {
   for (const k of [...(f.lines ?? []), ...(f.areas ?? [])]) k.pts = k.pts.map(go);
   for (const k of f.lines ?? []) if (k.vent) k.vent = go(k.vent);
   for (const d of f.dims ?? []) { d.a = go(d.a); d.b = go(d.b); if (how === 'espelhar') d.off = -d.off; }
-  if (f.roof && how === 'girar') f.roof.turn = !f.roof.turn;
+  if (f.roof) {
+    // A cumeeira segue o lado comprido, que gira junto com a casa. Só na casa quadrada é preciso trocar a direção.
+    const X = f.walls.flatMap((w) => [w.a.x, w.b.x]), Y = f.walls.flatMap((w) => [w.a.y, w.b.y]), W = Math.max(...X) - Math.min(...X), D = Math.max(...Y) - Math.min(...Y), square = Math.abs(W - D) < 1, along = f.roof.turn ? W < D : W >= D || square, side = ROOF_TYPES[f.roof.kind].flip;
+    const now = how === 'girar' && square ? !along : along;
+    if (how === 'girar' && square) f.roof.turn = !f.roof.turn;
+    if (side === 'v' ? !now : side === 'u' && now) f.roof.flip = !f.roof.flip;
+  }
   if (f.backdrop) {
     at(f.backdrop);
     if (how === 'girar') f.backdrop.rot = (f.backdrop.rot + 90) % 360;

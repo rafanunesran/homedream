@@ -8,6 +8,7 @@ import { MODS } from './kitchen';
 import { lerp, roomFaces, signedArea, unit, wallLen, wallShape } from './geometry';
 import { outline } from './bend';
 import { SOFFITS } from './soffit';
+import { ROOF_TYPES } from './roofTypes';
 import { fitsKind, panelGrid, roofFaces, ROOF_EXTRAS, type Face3 } from './roof';
 import { areaOf, roofArea } from './roofArea';
 import { AREA_PRICE, FLOOR_PRICE, itemPrice, LINE_PRICE, MOD_PRICE, OPENING_PRICE, ROOF_DECOR, ROOF_PRICE, SOFFIT_PRICE, STYLE_FACTOR, WALL_PRICE, type Side } from './prices';
@@ -78,7 +79,7 @@ export function quantities(raw: Project) {
       const over = p.floors.slice(n + 1), flat = areaOf(roofArea(f, over).area) / 1e4;
       if (!cover) all('cobertura:suposta', 'Telhado de telha cerâmica', 'Cobertura', flat * 1.2, 230, 'suposto, porque a planta ainda não tem telhado');
       else if (cover.kind === 'plana') all('cobertura:laje', 'Impermeabilização da laje de cobertura', 'Cobertura', flat, 130);
-      else all(`cobertura:${cover.kind}`, 'Telhado de telha cerâmica', 'Cobertura', roofFaces(f, cover, over).top.reduce((s, k) => s + faceArea(k), 0) / 1e4, cover.kind === 'mansarda' ? 300 : 230, 'com madeiramento, calhas e beiral');
+      else all(`cobertura:${cover.kind}`, ROOF_TYPES[cover.kind].what, 'Cobertura', roofFaces(f, cover, over).top.reduce((s, k) => s + faceArea(k), 0) / 1e4, ROOF_TYPES[cover.kind].price, cover.kind === 'embutido' ? 'com estrutura, calhas e platibanda' : 'com estrutura, calhas e beiral');
     });
   }
   for (const f of p.floors) {
