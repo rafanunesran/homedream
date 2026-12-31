@@ -22,7 +22,7 @@ import { Sky, unmap } from './sky';
 import { dress, refract, shared } from './surface';
 import { gaps, inSight, OUT } from '../model/sight';
 import { DROP, World, type Action, type Climb, type Spot, type Target } from '../model/walker';
-import { Puppet } from './avatar';
+import { Puppet, warm } from './avatar';
 import { useAvatar } from './avatarStore';
 
 const LOW = 110;
@@ -86,6 +86,8 @@ export class HouseScene {
   private here = '';
   private world: World | null = null;
   private puppet: Puppet | null = null;
+  /** Cancela o preparo do boneco, enquanto ele é esculpido aos poucos. */
+  private warming: (() => void) | null = null;
   private path: Spot[] = [];
   /** Subindo ou descendo uma escada: pontos no ar, sem esbarrar em nada. */
   private ride: { way: Spot[]; ladder: boolean; lift: boolean } | null = null;
@@ -560,10 +562,13 @@ export class HouseScene {
     this.camera.position.set(this.body.x * M, (this.body.z + this.look.eye) * M, this.body.y * M);
     this.fx?.jump();
   }
-  /** Mostra ou guarda o boneco. Ele só é montado na primeira vez. */
+  /** Mostra ou guarda o boneco. Ele só é montado na primeira vez, aos poucos, para a tela não parar. */
   private dressUp() {
     if (!this.third) { if (this.puppet?.root.visible) { this.puppet.show(false); this.stale(); } return; }
-    if (!this.puppet) { this.puppet = new Puppet(useAvatar.getState()); this.scene.add(this.puppet.root); this.fresh = true; }
+    if (!this.puppet) {
+      this.warming ??= warm(useAvatar.getState(), () => { this.warming = null; this.puppet = new Puppet(useAvatar.getState()); this.puppet.show(false); this.scene.add(this.puppet.root); this.fresh = true; this.dressUp(); this.stale(); this.draw(); });
+      return;
+    }
     if (!this.fresh) return;
     // Entrando na 3ª pessoa, o corpo precisa de um lugar onde caiba.
     this.fresh = false;
@@ -1344,7 +1349,7 @@ export class HouseScene {
 
   dispose() {
     cancelAnimationFrame(this.frame); clearTimeout(this.calm);
-    this.puppet?.dispose(); this.batch.dispose(); this.fx?.dispose(); this.sky.dispose(); this.bulbs.forEach((b) => b.dispose()); refract(false);
+    this.warming?.(); this.puppet?.dispose(); this.batch.dispose(); this.fx?.dispose(); this.sky.dispose(); this.bulbs.forEach((b) => b.dispose()); refract(false);
     this.off.forEach((f) => f());
     this.orbit.dispose();
     this.levels.forEach((l) => drop(l.root));
