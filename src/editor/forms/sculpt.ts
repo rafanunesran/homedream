@@ -5,7 +5,7 @@
 import { Brush, ink, lerp, norm, type Tone, type V } from './brush';
 
 /** Cone de pontas redondas de `a` até `b`, achatado por `sq`. As medidas são do bicho: x para o lado, y para a frente, z para cima. */
-export interface Prim { a: V; b: V; ra: number; rb: number; sq?: V; /** Raio da mistura com o resto. */ k: number; c: Tone; /** Giro no piso e inclinação, para peças soltas do catálogo. */ rot?: [number, number] }
+export interface Prim { a: V; b: V; ra: number; rb: number; sq?: V; /** Raio da mistura com o resto. */ k: number; /** Cava em vez de somar. Vale para as peças que vêm antes dela. */ cut?: boolean; c: Tone; /** Giro no piso e inclinação, para peças soltas do catálogo. */ rot?: [number, number] }
 /** Devolve a força da mancha, de 0 a 1. */
 export interface Paint { at: (p: V, n: V) => number; c: string }
 
@@ -34,7 +34,9 @@ export function far(p: Prim, x: number, y: number, z: number) {
   const ex = (dx - bx * t) / (q || 1), ey = (dy - by * t) / (q || 1), ez = (dz - bz * t) / (q || 1);
   return (q - r) / Math.hypot(ex / sx, ey / sy, ez / sz);
 }
-export const field = (l: Prim[], x: number, y: number, z: number) => { let d = 1e3; for (const p of l) { const e = far(p, x, y, z), h = Math.max(p.k - Math.abs(d - e), 0) / p.k; d = Math.min(d, e) - h * h * p.k * 0.25; } return d; };
+/** Soma (ou cava) uma peça, com a emenda arredondada. */
+const join = (p: Prim, d: number, e: number) => { if (p.cut) { const h = Math.max(p.k - Math.abs(d + e), 0) / p.k; return Math.max(d, -e) + h * h * p.k * 0.25; } const h = Math.max(p.k - Math.abs(d - e), 0) / p.k; return Math.min(d, e) - h * h * p.k * 0.25; };
+export const field = (l: Prim[], x: number, y: number, z: number) => { let d = 1e3; for (const p of l) d = join(p, d, far(p, x, y, z)); return d; };
 /** Até onde a peça vai, em cada eixo. */
 const reach = (p: Prim): [V, V] => { const r = Math.max(p.ra, p.rb), s = p.sq ?? [1, 1, 1], lo: V = [0, 0, 0], hi: V = [0, 0, 0]; for (let e = 0; e < 3; e++) { lo[e] = Math.min(p.a[e], p.b[e]) - r * s[e]; hi[e] = Math.max(p.a[e], p.b[e]) + r * s[e]; } if (p.rot) { const c = lo.map((v, e) => (v + hi[e]) / 2), q = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2; for (let e = 0; e < 3; e++) { lo[e] = c[e] - q; hi[e] = c[e] + q; } } return [lo, hi]; };
 
@@ -53,7 +55,7 @@ export function skin(l: Prim[], paints: Paint[], cell: number, fine?: [V, V], bu
   const find = (a: Float64Array, v: number) => { let i = 0; while (i < a.length && a[i] < v) i++; return i; };
   l.forEach((p, n) => {
     const m = p.k + cell * 2.2, [a, b] = boxes[n], r = [0, 1, 2].map((e) => [Math.max(0, find(ax[e], a[e] - m) - 1), Math.min(ax[e].length - 1, find(ax[e], b[e] + m))]);
-    for (let k = r[2][0]; k <= r[2][1]; k++) for (let j = r[1][0]; j <= r[1][1]; j++) for (let i = r[0][0], o = at(i, j, k); i <= r[0][1]; i++, o++) { const e = far(p, X[i], Y[j], Z[k]), d = D[o], h = Math.max(p.k - Math.abs(d - e), 0) / p.k; D[o] = Math.min(d, e) - h * h * p.k * 0.25; }
+    for (let k = r[2][0]; k <= r[2][1]; k++) for (let j = r[1][0]; j <= r[1][1]; j++) for (let i = r[0][0], o = at(i, j, k); i <= r[0][1]; i++, o++) { D[o] = join(p, D[o], far(p, X[i], Y[j], Z[k])); }
   });
   // Redes de superfície: um ponto por célula cruzada pela pele, na média das travessias.
   const id = new Int32Array(nx * ny * nz).fill(-1), pos: V[] = [], tris: number[] = [];
@@ -78,16 +80,22 @@ export function skin(l: Prim[], paints: Paint[], cell: number, fine?: [V, V], bu
   }
   const nor: V[] = [], col: [number, number, number][] = [], e = cell * 0.35, cols = l.map((p) => ink(p.c)), sp = paints.map((p) => ink(p.c)), near: Prim[] = [], nearC: number[][] = [];
   // Agrupa por vizinhança para não medir todas as peças em cada ponto.
-  const bin = new Map<string, number[]>(), S = cell * 5;
+  const bin = new Map<number, number[]>(), S = cell * 5, plain = !paints.length && l.every((p) => p.c === 1);
   for (let n = 0; n < pos.length; n++) {
-    const p = pos[n], key = `${Math.floor(p[0] / S)},${Math.floor(p[1] / S)},${Math.floor(p[2] / S)}`;
+    const p = pos[n], key = (Math.floor(p[0] / S) + 2048) * 16777216 + (Math.floor(p[1] / S) + 2048) * 4096 + Math.floor(p[2] / S) + 2048;
     let list = bin.get(key);
     if (!list) { const c = [0, 1, 2].map((q) => (Math.floor(p[q] / S) + 0.5) * S); list = l.map((_, q) => q).filter((q) => boxes[q][0].every((v, w) => c[w] > v - l[q].k - S && c[w] < boxes[q][1][w] + l[q].k + S)); bin.set(key, list); }
     near.length = nearC.length = 0; for (const q of list) { near.push(l[q]); nearC.push(cols[q]); }
+    if (plain) {
+      // Sem cor por peça: quatro medidas bastam para a direção da pele.
+      const a = field(near, p[0] + e, p[1] - e, p[2] - e), b = field(near, p[0] - e, p[1] - e, p[2] + e), c = field(near, p[0] - e, p[1] + e, p[2] - e), d = field(near, p[0] + e, p[1] + e, p[2] + e), m = norm([a - b - c + d, -a - b + c + d, -a + b - c + d]), off = (a + b + c + d) / 4;
+      if (Math.abs(off) < cell) for (let q = 0; q < 3; q++) p[q] -= m[q] * off;
+      nor.push(m); col.push([1, 1, 1]); continue;
+    }
     const m = norm([field(near, p[0] + e, p[1], p[2]) - field(near, p[0] - e, p[1], p[2]), field(near, p[0], p[1] + e, p[2]) - field(near, p[0], p[1] - e, p[2]), field(near, p[0], p[1], p[2] + e) - field(near, p[0], p[1], p[2] - e)]);
     // Encosta o ponto na pele de verdade.
     const off = field(near, ...p); if (Math.abs(off) < cell) for (let q = 0; q < 3; q++) p[q] -= m[q] * off;
-    let r = 0, g = 0, b = 0, w = 0; near.forEach((q, i) => { const f = Math.exp(-Math.max(-2, far(q, ...p)) / (cell * blur)); r += nearC[i][0] * f; g += nearC[i][1] * f; b += nearC[i][2] * f; w += f; });
+    let r = 0, g = 0, b = 0, w = 0; near.forEach((q, i) => { if (q.cut) return; const f = Math.exp(-Math.max(-2, far(q, ...p)) / (cell * blur)); r += nearC[i][0] * f; g += nearC[i][1] * f; b += nearC[i][2] * f; w += f; });
     const c: [number, number, number] = [r / w, g / w, b / w];
     paints.forEach((q, i) => { const f = q.at(p, m); if (f > 0) for (let h = 0; h < 3; h++) c[h] = lerp(c[h], sp[i][h], Math.min(1, f)); });
     nor.push(m); col.push(c);
