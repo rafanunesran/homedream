@@ -177,6 +177,8 @@ export interface Floor {
   rooms: Room[];
   /** Fica abaixo do nível do chão. */
   sub?: boolean;
+  /** Espessura da laje em cima deste andar, em cm. Sem ela, vale a da casa. */
+  slab?: number;
   labels?: Label[];
   notes?: Note[];
   dims?: Dim[];

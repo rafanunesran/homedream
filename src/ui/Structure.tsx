@@ -1,6 +1,6 @@
 /** Simulação estrutural: roda a conta, mostra o mapa das lajes e a lista do que preocupa. */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { CircleAlert, Hammer, Info, MapPin, MoveHorizontal, TriangleAlert, Undo2 } from 'lucide-react';
+import { ArrowUpDown, CircleAlert, Hammer, Info, MapPin, MoveHorizontal, TriangleAlert, Undo2 } from 'lucide-react';
 import type { Floor, Project, StructOpts } from '../model/types';
 import { roomFaces, wallShape } from '../model/geometry';
 import { corners } from '../model/arrange';
@@ -11,7 +11,9 @@ import { editProject, editQuiet, undo, useEditor } from '../store';
 import { applySizes, type Sized } from '../model/sizing';
 import { HouseMaterial } from './Made';
 import { Parts } from './Parts';
-import { Dialog, Fold, Segment, Slider } from './fields';
+import { SlabCard } from './Slab';
+import { slabIssue } from '../model/slab';
+import { Dialog, Fold, Segment } from './fields';
 import { goTo } from './Extras';
 import { Guard3D } from './Open3D';
 
@@ -93,7 +95,7 @@ export function Structure({ start, onClose }: { /** Abre direto nas peças: "par
   const [result, setResult] = useState<StructResult | null>(null), [job, setJob] = useState({ name: 'Preparando', at: 0 }), [busy, setBusy] = useState(true), [failed, setFailed] = useState(false);
   const [floorId, setFloorId] = useState(useEditor.getState().floorId), [picked, setPicked] = useState<number | null>(null);
   const [fix, setFix] = useState<Reinforced | 'indo' | null>(null), [fixError, setFixError] = useState(false), [applied, setApplied] = useState<Project['floors'] | null>(null), run = useRef(0);
-  const [parts, setParts] = useState(!!start), [sized, setSized] = useState<Sized | null>(null), [done, setDone] = useState('');
+  const [parts, setParts] = useState(!!start), [sized, setSized] = useState<Sized | null>(null), [done, setDone] = useState(''), [ask, setAsk] = useState(0);
   const drawn = p.floors.some((f) => f.walls.length);
 
   useEffect(() => {
@@ -138,7 +140,7 @@ export function Structure({ start, onClose }: { /** Abre direto nas peças: "par
   };
   const see = (i: StructIssue) => { useEditor.setState({ floorId: i.selFloor ?? i.floorId }); goTo(i.sel, i.at); };
 
-  return <Dialog title={parts ? 'Paredes, vigas e pilares' : fix ? 'Corrigir com vigas e pilares' : 'Simulação estrutural'} big onClose={onClose}><div className="sim">
+  return <Dialog title={parts ? 'Paredes, vigas, pilares e laje' : fix ? 'Corrigir com vigas e pilares' : 'Simulação estrutural'} big onClose={onClose}><div className="sim">
     {!drawn ? <p>A planta ainda está vazia. Desenhe os cômodos e volte aqui.</p> : parts ? <>{doneNote}<Parts start={start?.startsWith('peca:') ? start.slice(5) : undefined} floorId={floorId} setFloorId={setFloorId} onSized={setSized} /></> : fix === 'indo' ? <div className="simwait" role="status"><p>{job.name}</p><progress max={1} value={job.at} /></div> : fix ? <Proposal fix={fix} floorId={floorId} setFloorId={setFloorId} /> : <>
       {doneNote}
       {fixError && <p className="note">Não consegui terminar a correção desta planta. Nada mudou.</p>}
@@ -146,13 +148,13 @@ export function Structure({ start, onClose }: { /** Abre direto nas peças: "par
         <p role="status" className="simsay"><b>{busy ? 'Refazendo a conta' : list.length ? `${list.length} ${list.length === 1 ? 'ponto encontrado' : 'pontos encontrados'}` : 'Nada passou do limite nos pontos simulados'}</b><span className="quiet">{busy ? job.name : `${list.length ? `${count(list)}. ` : 'Isso não quer dizer que a casa está aprovada. '}A casa pesa cerca de ${Math.round(result.tons)} toneladas, sem a fundação.`}</span></p>
         <button className="btn" onClick={() => turn(true)}><MoveHorizontal size={17} />Definir a estrutura e as espessuras</button>
         <Look p={p} result={result} picked={picked} onPick={pick} floorId={floorId} setFloorId={setFloorId} />
+        <SlabCard p={p} opts={opts} floorId={floorId} ask={ask} />
         <p className="note">É uma estimativa para conversar com um engenheiro. Não substitui o cálculo estrutural e não garante que a casa é segura.</p>
         {list.length > 0 && <ul className="issues">{list.map((i) => { const I = ICON[i.level], on = i.n === picked; return <li key={i.key} id={`sim-${i.n}`} className={on ? 'on' : ''}>
           <button className={i.level} aria-expanded={on} onClick={() => pick(i.n)}><I size={19} /><span><b>{i.n}. {i.title}</b>{p.floors.length > 1 && <small>{p.floors.find((f) => f.id === i.floorId)?.name}</small>}<span>{i.text}</span></span></button>
-          {on && <div className="fix"><p>{i.fix}</p><button className="btn" onClick={() => see(i)}><MapPin size={17} />Mostrar na planta</button></div>}</li>; })}</ul>}
+          {on && <div className="fix"><p>{i.fix}</p>{slabIssue(i) && <button className="btn" onClick={() => setAsk((k) => k + 1)}><ArrowUpDown size={17} />Calcular quanto engrossar a laje</button>}<button className="btn" onClick={() => see(i)}><MapPin size={17} />Mostrar na planta</button></div>}</li>; })}</ul>}
       </>}
       <Fold title="O que a simulação considera" open={!!result && !list.length}>
-        <Slider label="Espessura da laje" min={8} max={25} step={1} value={opts.slab} text={`${opts.slab} cm`} onChange={(slab) => set({ slab })} />
         <HouseMaterial p={p} opts={opts} />
         <Segment label="Paredes que sustentam" value={opts.bearing} options={{ todas: 'Todas', marcadas: 'Só as marcadas como estruturais' }} onChange={(bearing) => set({ bearing })} />
         <Segment label="Em cima do último andar" value={opts.cover} options={{ laje: 'Laje', leve: 'Só telhado e forro' }} onChange={(cover) => set({ cover })} />
