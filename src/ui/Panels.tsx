@@ -10,7 +10,7 @@ import { floorBounds } from '../editor/Plan2D';
 import { pickLevel, setFx, useQuality, type Level } from '../editor/quality';
 import { setLook, stage, useLook, type Flat, type Look } from '../editor/look';
 import { useAccount } from '../storage/sync';
-import { openAll, addBasement, copyFloor, editFloor, editProject, editQuiet, moveFloor, openRoof, removeFloor, select, setPrefs, setTool, showFloor, turnFloor, useEditor, useFloor, usePrefs } from '../store';
+import { openAll, addBasement, copyFloor, editFloor, editProject, editQuiet, moveFloor, openRoof, removeFloor, select, setPrefs, setTool, showFloor, shownFloor, turnFloor, useEditor, useFloor, usePrefs } from '../store';
 import { STATUS } from './Account';
 import { PdfPick } from './Extras';
 import { Finder } from './Finder';
@@ -290,7 +290,7 @@ export function MenuPanel({ onNewFloor }: { onNewFloor: () => void }) {
   const [ask, setAsk] = useState<'excluir' | 'copiar' | null>(null);
   const at = project.floors.findIndex((f) => f.id === floor.id);
   const can = (by: 1 | -1) => { const n = project.floors[at + by]; return !!n && !!n.sub === !!floor.sub; };
-  const name = fileName(project.name), b = floorBounds(floor);
+  const name = fileName(project.name), b = floorBounds(shownFloor(useEditor.getState()));
   return <Shell title="Projeto">
     <label className="field wide"><span>Nome</span><input value={project.name} maxLength={60} onChange={(e) => editProject((p) => { p.name = e.target.value; })} /></label>
     <p className="quiet wide">{STATUS[status]}{problem ? `. ${problem}` : ''}</p>

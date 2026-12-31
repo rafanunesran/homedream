@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, Columns2, Columns3, Eye, Fullscreen, Menu, MousePointer2, Plus, Redo2, Shapes, Sofa, Square, Undo2 } from 'lucide-react';
+import { ArrowLeft, Columns2, Columns3, Eye, Fullscreen, Menu, MousePointer2, Plus, Redo2, Scan, Shapes, Sofa, Square, Undo2 } from 'lucide-react';
 import { Plan2D } from '../editor/Plan2D';
 import { setLook, useLook } from '../editor/look';
 import { AREAS, LINES } from '../model/catalog';
@@ -8,12 +8,12 @@ import { COBOGOS } from '../model/cobogo';
 import { openingName } from '../model/openings';
 import { uid } from '../model/types';
 import {
-  closeProject, closeRoof, closeSelected, copySelected, currentFloor, duplicateSelected, editItems, paste, pickItems, redo, removeSelected, rotateSelected, selectedItems, setTool, undo, useEditor, useFloor, type Panel, type Tool,
+  closeProject, closeRoof, closeSelected, copySelected, currentFloor, duplicateSelected, editItems, isolatedRoom, isolateRoom, paste, pickItems, redo, removeSelected, rotateSelected, selectedItems, setTool, showAll, shownFloor, undo, useEditor, useFloor, type Panel, type Tool,
 } from '../store';
 import { Catalog } from './Catalog';
 import { dailyVersion, Dialogs } from './Dialogs';
 import { show as showDialog, useDialog } from './dialog';
-import { FloorSwitch, NewFloorDialog } from './Floors';
+import { FloorSwitch, NewFloorDialog, RoomBar } from './Floors';
 import { Guard3D, View3D } from './Open3D';
 import { Inspector } from './Inspector';
 import { RoofInspector, RoofPanel } from './Roof';
@@ -45,7 +45,7 @@ function useWide() {
 export function Editor() {
   const building = useDialog((d) => d.open === 'estrutura');
   const { view, tool, panel, selection, past, future, openingKind, openingStyle, cobogo, lineKind, areaKind, roofing, roofKind } = useEditor();
-  const floor = useFloor();
+  const floor = useFloor(), iso = useEditor(isolatedRoom);
   const name = useEditor((s) => s.project!.name);
   const [newFloor, setNewFloor] = useState(false);
   const busy = useLook((s) => !!s.job), walking = useLook((s) => s.walking);
@@ -62,13 +62,13 @@ export function Editor() {
       else if ((e.ctrlKey || e.metaKey) && k === 'd') { e.preventDefault(); duplicateSelected(); }
       else if ((e.ctrlKey || e.metaKey) && k === 'c') { if (!getSelection()?.toString() && copySelected()) e.preventDefault(); }
       else if ((e.ctrlKey || e.metaKey) && k === 'v') { e.preventDefault(); paste(); }
-      else if ((e.ctrlKey || e.metaKey) && k === 'a') { e.preventDefault(); pickItems(currentFloor(s).items.filter((i) => !i.locked && !i.hidden).map((i) => i.id)); }
+      else if ((e.ctrlKey || e.metaKey) && k === 'a') { e.preventDefault(); pickItems(shownFloor(s).items.filter((i) => !i.locked && !i.hidden).map((i) => i.id)); }
       else if (e.ctrlKey || e.metaKey || e.altKey) return;
       // No passeio as letras e setas movem a pessoa.
       else if (useLook.getState().walking) { if (k === 'escape') setLook({ walking: false }); }
       else if (k === 'delete' || k === 'backspace') removeSelected();
       else if (k === 'r') rotateSelected(e.shiftKey ? -45 : 45);
-      else if (k === 'escape') { if (s.tool === 'mover' && s.panel) useEditor.setState({ panel: null, replacing: null }); else if (s.roofing && !s.roofKind && !s.selection) closeRoof(); else closeSelected(); }
+      else if (k === 'escape') { if (s.tool === 'mover' && s.panel) useEditor.setState({ panel: null, replacing: null }); else if (s.roofing && !s.roofKind && !s.selection) closeRoof(); else if (s.tool === 'mover' && !s.selection && isolatedRoom(s)) showAll(); else closeSelected(); }
       else if (k === 'g' && s.selection?.type === 'many') { const l = currentFloor(s).items.filter((i) => selectedItems().includes(i.id)), g = l.every((i) => i.group && i.group === l[0].group) ? undefined : uid(); editItems((i) => { i.group = g; }); }
       else if (KEYS[k]) { const [view, tool, panel] = KEYS[k]; useEditor.setState({ view: view ?? s.view, tool, panel: panel ?? null, selection: null, replacing: null, ...(view ? { roofing: false, roofKind: null } : {}) }); setLook({ walking: k === '3' }); }
       else if (k.startsWith('arrow') && selectedItems().length) {
@@ -102,11 +102,12 @@ export function Editor() {
       <div className={`stage ${both ? 'both' : ''}`}>
         {view === '2d' && <Plan2D key="p" />}
         {(view === '3d' || both) && <Guard3D key="3d"><Suspense fallback={<div className="empty"><p>Abrindo o 3D</p></div>}><View3D /></Suspense></Guard3D>}
-        {!hint && !busy && <FloorSwitch onNew={() => setNewFloor(true)} />}
+        {!hint && !busy && (iso && !walking ? <RoomBar /> : <FloorSwitch onNew={() => setNewFloor(true)} />)}
         {hint && <p className="tip">{hint}<button onClick={closeSelected}>{roofKind ? 'Cancelar' : 'Concluir'}</button></p>}
         {empty && <div className="starter"><p>A planta está vazia.</p><button className="btn main" onClick={() => setTool('comodo')}><Square size={18} />Desenhar um cômodo</button><button className="btn" onClick={() => toggle('mais')}><Plus size={18} />Usar uma forma pronta ou uma foto</button></div>}
         {view === '2d' && !panel && <div className="fit strip"><button aria-label="Exibir: camadas e estilo" onClick={() => toggle('exibir')}><Eye size={19} />Exibir</button>
-          <button aria-label="Enquadrar a planta" onClick={() => dispatchEvent(new Event('homedream:enquadrar'))}><Fullscreen size={19} />Enquadrar</button></div>}
+          {!iso && floor.rooms.length > 0 && <button aria-label="Isolar um cômodo" onClick={() => isolateRoom()}><Scan size={19} />Isolar</button>}
+          <button aria-label={iso ? 'Enquadrar o cômodo' : 'Enquadrar a planta'} onClick={() => dispatchEvent(new Event('homedream:enquadrar'))}><Fullscreen size={19} />Enquadrar</button></div>}
       </div>
       {panel === 'catalogo' && <Catalog />}
       {panel === 'menu' && <MenuPanel onNewFloor={() => setNewFloor(true)} />}

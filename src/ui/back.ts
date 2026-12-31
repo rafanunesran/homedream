@@ -3,13 +3,13 @@
  * Cada camada aberta vale uma entrada no histórico do navegador.
  */
 import { setLook, useLook } from '../editor/look';
-import { closeProject, closeRoof, closeSelected, useEditor } from '../store';
+import { closeProject, closeRoof, closeSelected, isolatedRoom, showAll, useEditor } from '../store';
 import { useLayers } from './dialog';
 
 const editing = () => { const s = useEditor.getState(); return !!s.panel || s.tool !== 'mover'; };
 function depth() {
   const s = useEditor.getState();
-  return (s.project ? 1 + Number(s.view === '3d') + Number(s.roofing) + Number(!!s.roofKind) + Number(useLook.getState().walking) + Number(editing()) : 0) + useLayers.getState().n;
+  return (s.project ? 1 + Number(s.view === '3d') + Number(s.roofing) + Number(!!s.roofKind) + Number(!!isolatedRoom(s)) + Number(useLook.getState().walking) + Number(editing()) : 0) + useLayers.getState().n;
 }
 /** Fecha a camada de cima. */
 function closeTop() {
@@ -21,6 +21,7 @@ function closeTop() {
   else if (s.selection || s.roofKind) closeSelected();
   else if (s.roofing) closeRoof();
   else if (useLook.getState().walking) setLook({ walking: false });
+  else if (isolatedRoom(s)) showAll();
   else if (s.view === '3d') useEditor.setState({ view: '2d' });
   else if (s.project) closeProject();
 }

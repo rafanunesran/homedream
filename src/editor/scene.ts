@@ -21,6 +21,7 @@ import { plainInk, unpack } from './pack';
 import { measure, useQuality, type Level as Detail } from './quality';
 import { Sky, unmap } from './sky';
 import { dress, refract, shared } from './surface';
+import { backs } from '../model/onlyRoom';
 import { gaps, inSight, OUT } from '../model/sight';
 import { DROP, World, type Action, type Climb, type Spot, type Target } from '../model/walker';
 import { Puppet, warm } from './avatar';
@@ -127,6 +128,9 @@ export class HouseScene {
   private sunAt0 = new THREE.Vector3();
   private shifted = false;
   private bulbs: THREE.PointLight[] = [];
+  /** Cômodo isolado que está na cena, e os móveis que somem com a parede em que estão encostados. */
+  private alone = '';
+  private shy: { g: THREE.Group; id: string; walls: THREE.Object3D[] }[] | null = null;
   private view: { floor: Floor; faces: ReturnType<typeof roomFaces>; gaps: ReturnType<typeof gaps>; holes: boolean } | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement, private ev: SceneEvents) {
@@ -236,7 +240,7 @@ export class HouseScene {
     const pieces = piecesOf(this.tops, roof?.extras);
     this.levels = shown.map((floor, n) => {
       const old = this.levels.find((l) => l.floor.id === floor.id), below = shown[n - 1];
-      const mode = floor.id === floorId && !this.walking && !look.flat ? look.walls : 'cheias';
+      const mode = look.iso ? 'auto' : floor.id === floorId && !this.walking && !look.flat ? look.walls : 'cheias';
       const cut = mode === 'baixas' ? Math.min(LOW, floor.height) : 1e4, last = n === shown.length - 1;
       const holes = slabHoles(floor, below);
       const above = shown[n + 1], open = above ? slabHoles(above, floor) : [];
@@ -270,7 +274,7 @@ export class HouseScene {
       if (!old || p.areas !== floor.areas || p.lines !== floor.lines || l.tubes !== tubes) { drop(l.outside); l.outside = buildOutside(floor, ducts); l.root.add(l.outside); shadows = true; }
       // As áreas externas do térreo ficam no terreno, mesmo com a casa elevada.
       l.outside.position.y = n === 0 && !floor.sub ? -base * M : 0;
-      l.ceiling.visible = this.walking || !!look.cut;
+      l.ceiling.visible = this.walking || (!!look.cut && !look.iso);
       // O tubo do poço canadense aparece através do chão; no passeio atrapalharia a vista.
       for (const o of l.outside.children) for (const k of o.children) if (k.userData.buried) k.visible = !this.walking;
       // O telhado aparece na vista dele e no passeio; nos andares, só se a pessoa pedir.
@@ -304,7 +308,10 @@ export class HouseScene {
     if (this.walking && this.here !== floorId) this.enterFloor(floorId);
     this.dressUp();
     this.setCut();
-    if (first || raised || (wider && !this.walking)) this.home();
+    const alone = look.iso?.room ?? '', other = alone !== this.alone;
+    this.alone = alone; this.shy = null;
+    if (other) for (const l of this.levels) for (const { g, i } of l.items.values()) g.visible = !i.hidden;
+    if (first || raised || ((wider || other) && !this.walking)) this.home();
     else if (switched && !this.walking) { const dy = this.level.y * M - this.orbit.target.y + 0.8; this.orbit.target.y += dy; this.camera.position.y += dy; this.orbit.update(); }
     this.orbit.enabled = !this.walking && !look.flat;
     this.view = null;
@@ -466,10 +473,10 @@ export class HouseScene {
     if (this.level.roof.visible && this.level.roof.children.length) b.union(new THREE.Box3().setFromObject(this.level.roof));
     const c = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3());
     const fov = (this.camera.fov * Math.PI) / 360;
-    const r = Math.max(size.x, size.z) * 0.62 + Math.max(0, size.y - 2.7) * 0.6 + 0.5;
+    const r = Math.max(size.x, size.z) * 0.62 + Math.max(0, size.y - 2.7) * 0.6 + (this.look.iso ? 0.85 : 0.5);
     const d = r / Math.tan(Math.min(fov, Math.atan(Math.tan(fov) * this.camera.aspect)));
     this.orbit.target.set(c.x, this.level.y * M * 0.6 + 0.6, c.z);
-    this.camera.position.copy(this.orbit.target).add(new THREE.Vector3(0.42, 1.05, 0.85).normalize().multiplyScalar(d));
+    this.camera.position.copy(this.orbit.target).add((this.look.iso ? new THREE.Vector3(0.55, 0.82, 0.85) : new THREE.Vector3(0.42, 1.05, 0.85)).normalize().multiplyScalar(d));
     this.orbit.update();
     this.draw();
   }
@@ -485,7 +492,8 @@ export class HouseScene {
   }
 
   get built() { return this.levels.length > 0; }
-  walk(on: boolean) {
+  /** `start` é o cômodo onde o passeio começa; sem ele, o maior. */
+  walk(on: boolean, start?: string) {
     if (on === this.walking) return;
     this.walking = on;
     this.orbit.enabled = !on;
@@ -493,12 +501,12 @@ export class HouseScene {
     this.halt();
     if (on) {
       this.saved = { p: this.camera.position.clone(), t: this.orbit.target.clone() };
-      const rooms = roomFaces(this.level.floor).sort((a, b) => b.face.area - a.face.area);
+      const rooms = roomFaces(this.level.floor).sort((a, b) => Number(b.room.id === start) - Number(a.room.id === start) || b.face.area - a.face.area);
       const f = rooms[0]?.face;
       const c: Pt = rooms[0]?.room ?? { x: this.orbit.target.x / M, y: this.orbit.target.z / M };
       let at: Pt = c;
       if (f) {
-        // Começa perto de um canto do maior cômodo, olhando para o meio dele.
+        // Começa perto de um canto do cômodo, olhando para o meio dele.
         const far = f.inner.reduce((a, b) => (Math.hypot(a.x - c.x, a.y - c.y) > Math.hypot(b.x - c.x, b.y - c.y) ? a : b));
         const p = { x: c.x + (far.x - c.x) * 0.72, y: c.y + (far.y - c.y) * 0.72 };
         if (inFace(p, f)) at = p;
@@ -899,14 +907,27 @@ export class HouseScene {
   }
 
   /** Esconde as paredes externas que ficam entre a câmera e a casa. */
-  private hideNear() {
-    if (this.look.walls !== 'auto' || this.walking || this.look.flat) return;
+  private hideNear(cam: THREE.Camera) {
+    const iso = !!this.look.iso;
+    if (this.walking || (!iso && (this.look.walls !== 'auto' || this.look.flat))) return;
+    let turned = false;
     for (const g of this.level.walls.children) {
       const o = g.userData.out as { n: Pt; c: Pt } | undefined;
       if (!o) continue;
-      const seen = (this.camera.position.x - o.c.x) * o.n.x + (this.camera.position.z - o.c.y) * o.n.y < 0;
-      if (seen !== g.visible) { g.visible = seen; this.dirty = true; }
+      const seen = (cam.position.x - o.c.x) * o.n.x + (cam.position.z - o.c.y) * o.n.y < 0;
+      if (seen !== g.visible) { g.visible = seen; this.dirty = turned = true; }
     }
+    if (!iso) return;
+    if (!this.shy) {
+      const l = this.level;
+      this.shy = [...backs(l.floor)].flatMap(([id, w]) => { const k = l.items.get(id); return k && !k.i.hidden ? [{ id, g: k.g, walls: l.walls.children.filter((c) => c.userData.wall === w) }] : []; });
+    }
+    for (const { g, id, walls } of this.shy) {
+      const seen = id === this.selected || walls.every((w) => w.visible);
+      if (seen !== g.visible) { g.visible = seen; g.userData.shy = !seen; this.dirty = turned = true; }
+    }
+    // A parede que some deixa de fazer sombra: o sol entra por onde a pessoa olha.
+    if (turned) { this.renderer.shadowMap.needsUpdate = true; for (const b of this.bulbs) b.shadow.needsUpdate = true; }
   }
   /** Câmera em uso: a comum ou a das vistas retas (fachadas e vista de cima), sem perspectiva. */
   private eye(aspect: number): THREE.Camera {
@@ -984,8 +1005,8 @@ export class HouseScene {
   /** Desenha um quadro. `sample` 0 é o de movimento; os outros afinam a imagem parada. */
   private render(aspect = this.camera.aspect, sample = 0, blur = false) {
     const { level, fx, scale } = useQuality.getState();
-    this.hideNear();
     const cam = this.eye(aspect) as THREE.PerspectiveCamera | THREE.OrthographicCamera, rest = sample > 0;
+    this.hideNear(cam);
     if (!rest) { this.settle(); this.sort(cam, this.fx && fx.mirror ? this.level.y * M : undefined); }
     if (!this.fx) { if (!this.busy) this.sharp(this.moving || blur ? scale : 1); this.paint(cam); return; }
     const flat = cam !== this.camera, rich = level === 'alto' || rest;
@@ -1092,11 +1113,14 @@ export class HouseScene {
   getCam(): Omit<Cam, 'id' | 'name'> {
     const p = this.camera.position, t = this.walking ? p.clone().add(new THREE.Vector3(0, 0, -2).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'))) : this.orbit.target;
     const r = (v: number) => Math.round(v * 1000) / 1000;
-    return { floorId: this.active, p: [r(p.x), r(p.y), r(p.z)], t: [r(t.x), r(t.y), r(t.z)], fov: this.camera.fov, ...(this.walking ? { walk: true } : {}) };
+    // O cômodo isolado fica no chão; a câmera é guardada na altura em que ele está na casa.
+    const up = this.lift;
+    return { floorId: this.active, p: [r(p.x), r(p.y + up), r(p.z)], t: [r(t.x), r(t.y + up), r(t.z)], fov: this.camera.fov, ...(this.walking ? { walk: true } : {}) };
   }
   /** Leva a câmera a um ponto salvo. O modo de passeio já deve estar ligado ou desligado conforme a câmera. */
   goCam(c: Pick<Cam, 'p' | 't' | 'fov'>) {
     const p = new THREE.Vector3(...c.p), t = new THREE.Vector3(...c.t);
+    p.y -= this.lift; t.y -= this.lift;
     this.target = null;
     this.fx?.jump();
     this.camera.position.copy(p);
@@ -1112,6 +1136,7 @@ export class HouseScene {
     } else { this.orbit.target.copy(t); this.orbit.update(); }
     this.draw();
   }
+  private get lift() { return this.walking ? 0 : (this.look.iso?.lift ?? 0) * M; }
   get fov() { return this.camera.fov; }
   setFov(v: number) { this.camera.fov = v; this.camera.updateProjectionMatrix(); this.draw(); }
 
@@ -1284,7 +1309,7 @@ export class HouseScene {
     const root = new THREE.Group(), made = new Map<string, { geo: THREE.BufferGeometry; mt: THREE.Material }>();
     for (const l of this.levels) { const c = l.root.clone(true); root.add(c); }
     root.updateMatrixWorld(true);
-    root.traverse((o) => { if (o.userData.out) o.visible = true; o.userData = {}; const m = o as THREE.Mesh; if (!m.isMesh) return;
+    root.traverse((o) => { if (o.userData.out || o.userData.shy) o.visible = true; o.userData = {}; const m = o as THREE.Mesh; if (!m.isMesh) return;
       // A mesma malha na mesma cor vai uma vez só para o arquivo.
       const base = m.material as THREE.MeshStandardMaterial, key = `${m.geometry.id}|${base.uuid}`;
       let k = made.get(key);

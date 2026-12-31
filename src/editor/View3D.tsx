@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Camera, DoorClosed, DoorOpen, Footprints, Eye, Home, LogOut, PanelBottomClose, PersonStanding, Shirt, SquareDashed, SunMedium } from 'lucide-react';
-import { addRoofExtra, anyOpen, beginGesture, closeRoof, editFloor, editRoofExtra, endGesture, openAll, openRoof, pickItems, select, toggleAccess, toggleLeaf, toggleOpening, useEditor, useFloor } from '../store';
+import { Box, Camera, DoorClosed, DoorOpen, Footprints, Eye, Home, LogOut, PanelBottomClose, PersonStanding, Scan, Shirt, SquareDashed, SunMedium } from 'lucide-react';
+import { addRoofExtra, anyOpen, beginGesture, closeRoof, isolatedRoom, isolateRoom, shownFloor, staysIn, editFloor, editRoofExtra, endGesture, openAll, openRoof, pickItems, select, toggleAccess, toggleLeaf, toggleOpening, useEditor, useFloor } from '../store';
+import { liftOf, roomProject } from '../model/onlyRoom';
 import { fitsKind, ROOF_EXTRAS, wrongRoof } from '../model/roof';
 import { flash, show } from '../ui/dialog';
 import { useAvatar } from './avatarStore';
@@ -20,8 +21,11 @@ export default function View3D() {
   const look = useLook();
   const { walking, go, fov, job, above } = look;
   const roofing = useEditor((s) => s.roofing) && !walking;
+  // O passeio é sempre pela casa inteira.
+  const room = useEditor(isolatedRoom), alone = walking ? null : room, only = useEditor(shownFloor), scene = alone ? roomProject(project, only) : project;
+  const lift = alone ? liftOf(project, floorId) : 0;
   // A posição no passeio muda a cada quadro e não mexe na cena.
-  const shown = useMemo(() => (roofing ? { ...look, roofing, walls: 'cheias' as const, roof: true, all: true, flat: null, cut: null } : look), [roofing, look.walls, look.roof, look.all, look.flat, look.cut, look.eye, look.third]);
+  const shown = useMemo(() => (roofing ? { ...look, roofing, walls: 'cheias' as const, roof: true, all: true, flat: null, cut: null } : alone ? { ...look, iso: { room: alone, lift } } : look), [roofing, alone, lift, look.walls, look.roof, look.all, look.flat, look.cut, look.eye, look.third]);
   const floor = useFloor(), ajar = useMemo(() => anyOpen(floor), [floor.openings, floor.items]);
   const [failed, setFailed] = useState(false);
 
@@ -33,7 +37,7 @@ export default function View3D() {
         onLeaf: toggleLeaf,
         onMoveStart: beginGesture,
         onMoveEnd: () => endGesture(),
-        onMove: (id, to) => editFloor((f) => {
+        onMove: (id, to) => staysIn(to) && editFloor((f) => {
           const i = f.items.find((k) => k.id === id);
           if (!i) return;
           const dx = to.x - i.x, dy = to.y - i.y;
@@ -65,9 +69,9 @@ export default function View3D() {
 
   const walked = useRef(walking);
   useEffect(() => {
-    // Quem entra no 3D já passeando precisa da casa montada antes.
-    if (walking && stage.scene && !stage.scene.built) stage.scene.update(project, floorId, null, shown);
-    stage.scene?.walk(walking);
+    // Quem entra no 3D já passeando, ou sai de um cômodo isolado, precisa da casa montada antes.
+    if (walking && stage.scene && (!stage.scene.built || room)) stage.scene.update(project, floorId, null, shown);
+    stage.scene?.walk(walking, room ?? undefined);
     if (!walking) setLook({ me: null, acts: [] });
     // Entrar e sair do passeio troca a lente; o controle de zoom acompanha.
     if (walked.current !== walking && !useLook.getState().go && stage.scene) setLook({ fov: stage.scene.fov });
@@ -78,7 +82,7 @@ export default function View3D() {
   useEffect(() => { if (worn.current === avatar) return; const t = setTimeout(() => { worn.current = avatar; stage.scene?.redress(); }, 150); return () => clearTimeout(t); }, [avatar]);
   const third = useRef(look.third);
   useEffect(() => { if (third.current !== look.third) { third.current = look.third; stage.scene?.view3(!!look.third); } }, [look.third]);
-  useEffect(() => { stage.scene?.update(project, floorId, selection?.type === 'item' || selection?.type === 'roof' ? selection.id : null, shown); }, [project, floorId, selection, shown, walking]);
+  useEffect(() => { stage.scene?.update(scene, floorId, selection?.type === 'item' || selection?.type === 'roof' ? selection.id : null, shown); }, [scene, floorId, selection, shown, walking]);
   useEffect(() => { if (walking && useEditor.getState().roofing) useEditor.setState({ roofing: false, roofKind: null, selection: null }); }, [walking]);
   // Muda o enquadramento também quando o telhado aparece ou troca de forma.
   const shape = useEditor((s) => { const r = s.project!.floors.at(-1)!.roof; return r ? `${r.kind}${r.turn}` : ''; });
@@ -111,9 +115,10 @@ export default function View3D() {
             <button onClick={() => openAll(!ajar)}>{ajar ? <DoorClosed size={19} /> : <DoorOpen size={19} />}{ajar ? 'Fechar tudo' : 'Abrir tudo'}</button>
           </>
           : <>
-            <button aria-label="Baixar paredes" aria-pressed={look.walls === 'baixas'} onClick={() => setLook({ walls: look.walls === 'baixas' ? 'cheias' : 'baixas', flat: null })}><PanelBottomClose size={19} />Paredes</button>
+            {!alone && <button aria-label="Isolar um cômodo" onClick={() => isolateRoom()}><Scan size={19} />Isolar</button>}
+            {!alone && <button aria-label="Baixar paredes" aria-pressed={look.walls === 'baixas'} onClick={() => setLook({ walls: look.walls === 'baixas' ? 'cheias' : 'baixas', flat: null })}><PanelBottomClose size={19} />Paredes</button>}
             <button onClick={() => { select(null); setLook({ walking: true, flat: null }); }}><Footprints size={19} />Passear</button>
-            <button aria-label="Enquadrar a casa" onClick={() => { setLook({ flat: null }); stage.scene?.home(); }}><Home size={19} />Enquadrar</button>
+            <button aria-label={alone ? 'Enquadrar o cômodo' : 'Enquadrar a casa'} onClick={() => { setLook({ flat: null }); stage.scene?.home(); }}><Home size={19} />Enquadrar</button>
           </>}
         <button aria-label="Luz, câmeras e fotos" onClick={() => useEditor.setState({ panel: 'cena', selection: null })}><SunMedium size={19} />Luz e cena</button>
         <button aria-label="Tirar foto" onClick={() => void shoot('tela')}><Camera size={19} />Foto</button>

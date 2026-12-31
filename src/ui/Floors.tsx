@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, House, Layers, Plus } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, House, Layers, Plus, X } from 'lucide-react';
 import { wallShape, roomFaces } from '../model/geometry';
 import { floorAbove, floorArea, nextFloorName, type Front } from '../model/newFloor';
 import type { Floor, Pt } from '../model/types';
-import { addFloor, openRoof, showFloor, useEditor, useFloor } from '../store';
+import { addFloor, isolatedRoom, nextRoom, openRoof, select, showAll, showFloor, useEditor, useFloor } from '../store';
 import { floorBounds } from '../editor/Plan2D';
 import { Dialog } from './fields';
 import { meters, sqm } from './format';
@@ -100,6 +100,20 @@ export function NewFloorDialog({ onClose }: { onClose: () => void }) {
       </div>}
       <div className="row stick"><button className="btn" onClick={onClose}>Cancelar</button><button className="btn main" disabled={!ready || !next} onClick={() => { addFloor(next!); onClose(); }}>Criar andar</button></div>
     </Dialog>
+  );
+}
+
+/** Cômodo isolado: o nome dele, os vizinhos e a volta para a casa toda. */
+export function RoomBar() {
+  const id = useEditor(isolatedRoom), floor = useFloor(), room = floor.rooms.find((r) => r.id === id);
+  if (!room) return null;
+  return (
+    <div className="room-bar" role="group" aria-label={`Cômodo isolado: ${room.name}`}>
+      {floor.rooms.length > 1 && <button aria-label="Cômodo anterior" onClick={() => nextRoom(-1)}><ChevronLeft size={19} /></button>}
+      <button className="name" aria-label={`Ajustes de ${room.name}`} onClick={() => select({ type: 'room', id: room.id })}><span>{room.name}</span></button>
+      {floor.rooms.length > 1 && <button aria-label="Próximo cômodo" onClick={() => nextRoom(1)}><ChevronRight size={19} /></button>}
+      <button className="out" aria-label="Mostrar a casa toda" onClick={showAll}><X size={19} /></button>
+    </div>
   );
 }
 

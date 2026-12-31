@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Bookmark, Brush, Grid3x3, Utensils, Scissors, ChevronDown, ChevronUp, Copy, DoorClosed, DoorOpen, FlipHorizontal2, FlipVertical2, Lightbulb, LightbulbOff, Lock, LockOpen, Paintbrush, RectangleHorizontal, RefreshCw, RotateCw, Ruler, Sofa, Split, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Bookmark, Brush, Grid3x3, Utensils, Scissors, ChevronDown, ChevronUp, Copy, DoorClosed, DoorOpen, FlipHorizontal2, FlipVertical2, Lightbulb, LightbulbOff, Lock, LockOpen, Paintbrush, RectangleHorizontal, RefreshCw, RotateCw, Ruler, Scan, Sofa, Split, Trash2, X } from 'lucide-react';
 import type { Floor, FloorMaterial, Gear, Item, Opening, OpeningKind, Room, Soffit, SoffitKind } from '../model/types';
 import { clampOpening, dist, inFace, lerp, resizeWall, roomFaces, unit, wallLen, type Face } from '../model/geometry';
 import { chosenWalls, cutWall, itemsInRoom, type Chosen, junctions, resizeRoom, roomSize, splitWall } from '../model/edit';
@@ -18,7 +18,7 @@ import { SOFFITS } from '../model/soffit';
 import { saveSet } from './sets';
 import { kindOfStair } from '../model/stairs';
 import { fitStair, roomBelow, roomiest, stairCheck, stairOver } from '../model/stairwell';
-import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, editWalls, pickRun, hasLook, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, toggleLeaf, useEditor, useFloor } from '../store';
+import { closeSelected, copyLook, duplicateSelected, editFloor, editItems, editWalls, pickRun, hasLook, isolatedRoom, isolateRoom, pasteLook, removeRoomNow, removeSelected, rotateSelected, select, toggleLeaf, useEditor, useFloor } from '../store';
 import { ExtraFields, extraTitle } from './InspectExtras';
 import { Check, Color, Dialog, Fold, ImageButton, NumField, Segment, Select, Slider, Swatches } from './fields';
 import { flash, show } from './dialog';
@@ -299,7 +299,7 @@ function UnderStair({ item, floor }: { item: Item; floor: Floor }) {
 export function Inspector() {
   const sel = useEditor((s) => s.selection);
   const floor = useFloor();
-  const view = useEditor((s) => s.view);
+  const view = useEditor((s) => s.view), iso = useEditor(isolatedRoom);
   const [open, setOpen] = useState(false);
   const [ask, setAsk] = useState(false);
   const faces = useMemo(() => (sel?.type === 'room' ? roomFaces(floor) : []), [sel, floor.walls, floor.rooms]);
@@ -318,7 +318,7 @@ export function Inspector() {
   const setOp = (v: Partial<Opening>) => editFloor((f) => { Object.assign(f.openings.find((i) => i.id === sel.id)!, v); });
   const face = faces.find((f) => f.room.id === sel.id)?.face;
   const area = face?.area, inRoom = face ? itemsInRoom(floor, face).length : 0;
-  const how = view !== '2d' ? '' : room ? 'Arraste uma parede para mudar o tamanho, ou o meio do cômodo para mudar de lugar.'
+  const how = view !== '2d' ? '' : room && iso ? 'Arraste uma parede para mudar o tamanho. O cômodo vizinho acompanha.' : room ? 'Arraste uma parede para mudar o tamanho, ou o meio do cômodo para mudar de lugar.'
     : wall?.arc ? 'Para mudar a curva, abra “Altura e forma”.' : chosen ? `${chosen.exact ? 'Arraste a parede para mover, ou uma ponta para esticar.' : 'Arraste para mover.'}${chosen.plain ? '' : ` Dois toques escolhem ${chosen.now === 'reta' ? 'só o trecho' : 'a parede inteira'}.`}` : sel.type === 'area' || sel.type === 'line' ? 'Arraste um ponto para mudar a forma, ou o meio para mover.' : '';
   const title = item ? nameOf(item) : wall ? (wall.arc ? 'Parede curva' : wall.hidden ? 'Divisória invisível' : chosen!.plain || !chosen!.now ? 'Parede' : chosen!.now === 'reta' ? 'Parede inteira' : 'Trecho') : op ? openingName(op) : room ? room.name : extra!;
   const many = sel.type === 'many';
@@ -328,6 +328,7 @@ export function Inspector() {
       <div className="head">
         <button className="title" aria-expanded={open} onClick={() => setOpen(!open)}><b>{title}</b>{area ? <span>{sqm(area)}</span> : chosen && !wall!.arc ? <span>{meters(dist(chosen.a, chosen.b))}</span> : null}{open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}</button>
         {item && view === '3d' && opened(item) && <button className="btn leafbtn" title={isOpen(item) ? 'Fechar' : 'Abrir'} onClick={() => toggleLeaf(item.id)}>{isOpen(item) ? <DoorClosed size={18} /> : <DoorOpen size={18} />}<span>{isOpen(item) ? 'Fechar' : 'Abrir'}</span></button>}
+        {room && !iso && <button className="btn leafbtn" title="Isolar este cômodo" onClick={() => isolateRoom(room.id)}><Scan size={18} /><span>Isolar</span></button>}
         {(item || many) && <button className="btn icon" aria-label="Girar 45 graus" onClick={() => rotateSelected(45)}><RotateCw size={18} /></button>}
         {(item || many || sel.type === 'area') && <button className="btn icon" aria-label="Duplicar" onClick={duplicateSelected}><Copy size={18} /></button>}
         {op && op.kind !== 'vao' && <><button className="btn icon" aria-label="Trocar o lado da dobradiça" onClick={() => setOp({ flipHinge: !op.flipHinge })}><FlipVertical2 size={18} /></button>

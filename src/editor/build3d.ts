@@ -492,6 +492,7 @@ function buildCobogo(floor: Floor, w: Wall, L: number, cut: number, into: THREE.
   if (!own) { into.add(g); return; }
   const box = new THREE.Group(), c = lerp(w.a, w.b, 0.5), side = ([1, -1] as const).find((s) => !rooms.some((r) => inFace({ x: c.x + n.x * s * (w.thickness / 2 + 2), y: c.y + n.y * s * (w.thickness / 2 + 2) }, r.face)));
   box.add(g);
+  box.userData.wall = w.id;
   if (side) box.userData.out = { n: { x: n.x * side, y: n.y * side }, c: { x: c.x * M, y: c.y * M } };
   into.add(box);
 }
@@ -577,6 +578,7 @@ export function buildWalls(floor: Floor, rooms: Rooms, cut: number, mode: WallMo
     }
     if (own) {
       q.into(box);
+      box.userData.wall = w.id;
       if (outer.length) box.userData.out = { n: outer[0], c: { x: ((w.a.x + w.b.x) / 2) * M, y: ((w.a.y + w.b.y) / 2) * M } };
       g.add(box);
     }
