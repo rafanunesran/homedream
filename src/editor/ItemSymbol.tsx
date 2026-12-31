@@ -40,7 +40,7 @@ export const ItemSymbol = memo(function ItemSymbol({ item, bare, mono }: { item:
         const fill = high ? 'none' : mono?.fill ?? soften(partColor(item, p.c));
         const spin = p.r ? `rotate(${p.r} ${p.x} ${p.y})` : undefined;
         // Peça inclinada: o que se vê de cima é a sombra dela no piso.
-        const t = ((p.tilt ?? 0) * Math.PI) / 180, d = t ? p.d * Math.cos(t) + p.h * Math.abs(Math.sin(t)) : p.d;
+        const t = ((p.tilt ?? 0) * Math.PI) / 180, d = t ? p.d * Math.abs(Math.cos(t)) + p.h * Math.abs(Math.sin(t)) : p.d;
         return ['caixa', 'rampa', 'tuboX', 'tuboY'].includes(p.s)
           ? <rect key={i} transform={spin} x={p.x - p.w / 2} y={p.y - d / 2} width={p.w} height={d} rx={Math.min(3, p.w / 4, d / 4)} fill={fill} />
           : <ellipse key={i} transform={spin} cx={p.x} cy={p.y} rx={p.w / 2} ry={d / 2} fill={fill} />;

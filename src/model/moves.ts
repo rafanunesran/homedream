@@ -77,6 +77,10 @@ rule('artMapoteca', { fill: 'nada', kind: 'gaveta', pick: (p, i) => p.w === i.w 
 rule('artAviamentos ofiParafusos', { fill: 'nada', kind: 'gaveta', pick: (p, i) => p.s === 'caixa' && p.y === i.d / 2 - 1 });
 rule('artOurives', { fill: 'nada', kind: 'gaveta', pick: (p) => p.w === 22 && p.d === 2 && p.h === 15 });
 rule('ofiCabineteAco', { fill: 'nada', kind: 'porta', solid: true, outer: true, pick: (p) => p.c === GLASS });
+const glassFront = (p: Part, i: Size) => p.c === GLASS && p.y > i.d * 0.4 && p.w > i.w * 0.6 && p.h > i.h * 0.3;
+rule('imp3Fechada imp3Cores', { fill: 'nada', kind: 'porta', solid: true, outer: true, pick: glassFront, own: (p, i) => p.c === METAL && p.y > i.d / 2 });
+rule('imp3Cabine', { fill: 'nada', kind: 'porta', solid: true, outer: true, pick: glassFront });
+rule('imp3Movel', { fill: 'caixas', skip: (p) => p.z > 60 });
 rule('ofiLaser', { fill: 'nada', kind: 'tampa', solid: true, pick: (p, i) => p.z === 88 && p.w === i.w * 0.78, own: (p) => p.c === GLASS || p.z === 84 });
 rule('lareiraEstante', { fill: 'caixas', skip: panel });
 rule('bancadaGourmet', { fill: 'louca', skip: dark });

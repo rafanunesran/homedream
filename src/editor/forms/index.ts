@@ -15,9 +15,12 @@ import { PEOPLE, person, props } from './people';
 import { car, CARS } from './cars';
 import { refine } from './refine';
 import { Bunch, GREENS, moita, PLANTS } from './plants';
+import { PRINTED, spoolSide } from './printed';
+import { AMBER } from '../../model/catalog/impressao';
+import { GLASS, METAL } from '../../model/catalog/parts';
 
 /** Peça do 3D: a do catálogo ou uma malha pronta, com o mesmo jeito de guardar lugar e tamanho. */
-export interface Piece extends Part { geo?: THREE.BufferGeometry; finish?: Finish }
+export interface Piece extends Part { geo?: THREE.BufferGeometry; finish?: Finish | 'vidro' }
 
 const made = new Map<string, THREE.BufferGeometry>();
 /** Malha guardada pelo nome, com a versão simples para longe. */
@@ -32,7 +35,7 @@ const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) |
 function bunch(type: string, w: number, d: number, h: number) {
   let l = sets.get(type);
   if (!l) {
-    const hi = new Bunch(1), lo = new Bunch(0.25), p = PLANTS[type]; p.gen(hi, w, h, d, dice(hash(type))); p.gen(lo, w, h, d, dice(hash(type)));
+    const hi = new Bunch(1), lo = new Bunch(0.25), p = PLANTS[type] ?? PRINTED[type]; p.gen(hi, w, h, d, dice(hash(type))); p.gen(lo, w, h, d, dice(hash(type)));
     l = [...hi.by].map(([c, b]) => { const z = lo.by.get(c); return [c, withFar(b.geometry(), z?.size ? z.geometry() : null, 85)] as [string, THREE.BufferGeometry]; });
     sets.set(type, l);
   }
@@ -88,7 +91,19 @@ function statue(i: Item): Piece[] {
   return [{ ...p, x: p.x * (i.flip ? -1 : 1) }];
 }
 
+/** Nestes, só a cor principal é plástico impresso: o resto é livro, tempero, celular, terra… */
+const MIXED = /^feito3(Torcido|Ondas|Facetado|Vazado|Chao|Celular|Notebook|Livros|Temperos|Canetas|Fone|Controles|Chaves)$/;
+/** Objeto impresso: a forma da receita no lugar das peças simples, com as linhas de camada no plástico. */
+function print(i: Item, parts: Part[]): Piece[] {
+  const def = itemDef(i.type), p = PRINTED[i.type], side = i.flip ? -1 : 1, rest = refine(i, p ? parts.filter((k) => !p.drop(k)) : parts).map((k) => (k.geo ? k : leafy(k, i.type)));
+  const made = p ? bunch(i.type, def.w, def.d, def.h).map(([c, g]) => { const k = fit(g, c, i.w / def.w, i.d / def.d, i.h / def.h); return { ...k, x: k.x * side }; }) : [];
+  return [...rest, ...made].map((k) => (k.finish || k.c === METAL || GREENS.has(k.c) || (k.c !== 'c' && k.c !== GLASS && MIXED.test(i.type)) ? k : { ...k, finish: k.c === GLASS ? 'vidro' : 'camadas' }));
+}
+
 export function detail(i: Item, parts: Part[]): Piece[] {
+  if (/^feito3/.test(i.type)) return print(i, parts);
+  // Carretéis com janelas e tampas transparentes das impressoras.
+  if (/^imp3/.test(i.type)) return refine(i, parts).map((p) => { const s = p.geo ? null : spoolSide(p); return s ? { ...p, geo: form(s.key, 26, s.draw) } : p.c === GLASS || p.c === AMBER ? { ...p, finish: 'vidro' } : p.geo ? p : leafy(p, i.type); });
   if (SCULPT.has(ALIAS[i.type] ?? i.type)) return creature(i, parts);
   if (MOULD[i.type]) return statue(i);
   if (PEOPLE[i.type]) return folk(i, parts);
@@ -112,7 +127,7 @@ export function leafy(p: Piece, type = ''): Piece {
   // Bola miúda (lâmpada de cordão, miçanga) não precisa de tantos lados.
   if (p.s === 'esfera' && !p.geo && Math.max(p.w, p.d, p.h) < (/^art/.test(type) ? 14 : 9)) return { ...p, geo: form('bolinha', 0, (b) => b.grid(14, 9, (u, v) => { const a = u * Math.PI * 2, t = v * Math.PI, r = Math.sin(t) * 0.5; return [Math.cos(a) * r, 0.5 - Math.cos(t) * 0.5, Math.sin(a) * r]; })) };
   // Lata, pote e carretel aos montes: menos lados, mesma silhueta.
-  if (p.s === 'cilindro' && !p.geo && /^(art|ofi)/.test(type) && Math.max(p.w, p.d) < 9 && near(p.w, p.d)) return { ...p, geo: form('rolinho', 0, (b) => b.lathe([[0.001, 0], [0.47, 0], [0.47, 0], [0.5, 0.03], [0.5, 0.97], [0.47, 1], [0.47, 1], [0.001, 1]], 14)) };
+  if (p.s === 'cilindro' && !p.geo && /^(art|ofi|imp3|feito3)/.test(type) && Math.max(p.w, p.d) < 9 && near(p.w, p.d)) return { ...p, geo: form('rolinho', 0, (b) => b.lathe([[0.001, 0], [0.47, 0], [0.47, 0], [0.5, 0.03], [0.5, 0.97], [0.47, 1], [0.47, 1], [0.001, 1]], 14)) };
   return p;
 }
 const near = (a: number, b: number) => Math.abs(a - b) < 0.1;

@@ -160,7 +160,13 @@ artTearParede:280 artRoca:900 artLas:650 artCestoLas:160 artPrensa:7500 artSerig
 ofiBancadaAco:3800 ofiBancadaDobravel:480 ofiCavaletes:350 ofiEletronica:2600 ofiSerraMesa:3200 ofiSerraFita:4800 ofiSerraEsquadria:2400 ofiSerraTico:1300 ofiTornoMadeira:2600 ofiPlaina:5500 ofiLixadeira:950 ofiColetor:2600 ofiCnc:14000 ofiLaser:18000
 ofiImpressora3d:2200 ofiFuradeiraColuna:2800 ofiTornoMetal:38000 ofiEsmeril:380 ofiMorsa:280 ofiBigorna:1500 fornoForja:3200 ofiSolda:2800 ofiMascara:220 ofiPrensa:2200 ofiSerraMetal:1100 ofiPainel:1200 ofiArmario:1800 ofiCabineteAco:1500
 ofiParafusos:180 ofiCaixinhas:480 ofiCaixa:160 ofiCaixaRodas:750 ofiFuradeira:650 ofiGrampos:480 ofiMadeiras:850 ofiChapas:750 ofiLatas:900 ofiEpi:320 ofiBanqueta:260 ofiElevador:13000 ofiMacaco:450 ofiCavaletesCarro:220
-ofiPneus:900 ofiPilhaPneus:1200 ofiGuincho:1900 ofiEsteira:280 ofiTambor:950 ofiLavadoraPecas:1600 ofiSuporteBike:1500 ofiCarregadorBateria:750`);
+ofiPneus:900 ofiPilhaPneus:1200 ofiGuincho:1900 ofiEsteira:280 ofiTambor:950 ofiLavadoraPecas:1600 ofiSuporteBike:1500 ofiCarregadorBateria:750
+imp3Fechada:4200 imp3Cores:7500 imp3Delta:3200 imp3Mini:1900 imp3Grande:22000 imp3Esteira:7500 imp3Resina:1800 imp3ResinaGrande:4500 imp3Argila:16000 imp3Estante:21000 imp3Movel:6200 imp3Bancada:9500 imp3Scanner:3800 imp3Caneta:180
+imp3Rolo:100 imp3Pilha:800 imp3EstanteRolos:3800 imp3ParedeRolos:3000 imp3Secador:380 imp3CaixaSeca:950 imp3Resinas:560 imp3Lavadora:950 imp3Ferramentas:220 imp3Bicos:120 imp3Placas:600 imp3Cabine:350 imp3Pintura:750 imp3Recicladora:9500 imp3Sobras:60
+feito3Torcido:70 feito3Ondas:70 feito3Facetado:80 feito3Vazado:90 feito3Chao:480 feito3Irrigavel:70 feito3VasoRobo:60 feito3VasoParede:180 feito3LuzEspiral:140 feito3LuzTrelica:160 feito3LuzPlissada:180 feito3Litofania:130 feito3Pendente:280
+feito3Dragao:90 feito3Polvo:35 feito3Dino:60 feito3Barquinho:25 feito3Foguete:60 feito3Castelo:220 feito3Xadrez:160 feito3Engrenagens:70 feito3Miniaturas:120 feito3Robo:80 feito3Carrinho:50
+feito3No:110 feito3Gato:90 feito3Busto:110 feito3Cacto:60 feito3Torre:90 feito3Maquete:350 feito3Nome:120 feito3Relevo:240 feito3Relogio:220 feito3Paineis:260
+feito3Fone:60 feito3Celular:30 feito3Notebook:80 feito3Canetas:45 feito3Modulos:120 feito3Controles:60 feito3Copos:50 feito3Chaves:45 feito3Ganchos:50 feito3Livros:70 feito3Temperos:80 feito3Caixa:40 feito3Gaveteiro:160`);
 
 /** Não entram na conta: pessoas, animais, veículos e formas livres. O resto do ar-condicionado já está no preço dele. */
 export const OUT = new Set(`pessoa crianca mulher cachorro gato idoso cadeirante bebe carro moto bicicleta carroHatch carroSuv picape van trailer barco patinete carroConversivel carroFusca carroEletrico motorhome quadriciclo trator skateBike caiaque
@@ -168,7 +174,7 @@ bloco cilindro esfera coneLivre tuboLivre molduraLivre cupulaLivre cuboVazado pi
 caoLabrador caoGolden caoPastor caoHusky caoDalmata caoRottweiler caoBorder caoBeagle caoBulldog caoPug caoPoodle caoShihTzu caoYorkshire caoDachshund caoLulu caoCaramelo gatoSiames gatoPersa gatoMaineCoon gatoSphynx gatoBengal gatoRagdoll gatoBritish gatoFold gatoAzulRusso gatoAbissinio gatoAngora gatoMunchkin gatoBobtail gatoNoruegues gatoBombaim gatoTricolor coelhoAngora coelhoLop coelhoLeao coelhoHolandes coelhoGigante hamsterSirio hamsterRusso hamsterChines hamsterRoborovski hamsterAngora porquinhoIngles porquinhoAbissinio porquinhoPeruano porquinhoSkinny porquinhoCoroado aveCalopsita avePeriquito avePapagaio aveCanario aveArara peixeBetta peixePalhaco peixeDourado peixeDisco peixeNeon tartarugaJabuti tartarugaTigreDagua tartarugaCaixa tartarugaCascoMole tartarugaSulcata lagartoIguana lagartoCamaleao lagartoGecko lagartoTeiu lagartoDragao galinhaCaipira galinhaCarijo galinhaSedosa galinhaPolonesa galinhaGalo`.trim().split(/\s+/));
 
 /** Item novo no catálogo, ainda sem preço aqui: valor típico do ambiente dele para 1 m³ de tamanho. */
-const TYPICAL: Record<string, number> = { Sala: 1200, Quarto: 1300, Cozinha: 1800, Banheiro: 1500, Serviço: 900, 'Escritório': 1200, 'Arte e ateliê': 900, Oficina: 1200, Decoração: 500, Pet: 900, Iluminação: 1200, Estrutura: 1500, Elétrica: 900, Externo: 600 };
+const TYPICAL: Record<string, number> = { Sala: 1200, Quarto: 1300, Cozinha: 1800, Banheiro: 1500, Serviço: 900, 'Escritório': 1200, 'Arte e ateliê': 900, Oficina: 1200, 'Impressão 3D': 900, Decoração: 500, Pet: 900, Iluminação: 1200, Estrutura: 1500, Elétrica: 900, Externo: 600 };
 
 export type Side = 'obra' | 'decor' | 'fora';
 export function itemPrice(d: { type: string; group: string; w: number; d: number; h: number }): { side: Side; price: number; point?: boolean; known: boolean } {

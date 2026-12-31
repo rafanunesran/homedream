@@ -27,12 +27,14 @@ import { DESEJOS } from './catalog/desejos';
 import { ESCRITORIO } from './catalog/escritorio';
 import { ARTE } from './catalog/arte';
 import { OFICINA } from './catalog/oficina';
+import { IMPRESSAO } from './catalog/impressao';
+import { IMPRESSOS } from './catalog/impressos';
 import { buildModule, MODS } from './kitchen';
 import { GEARED, gearParts } from './gear';
 
 export type { CatalogItem, Part } from './catalog/parts';
 
-export const GROUPS = ['Portas', 'Janelas', 'Cobogó', 'Iluminação', 'Sala', 'Quarto', 'Cozinha', 'Banheiro', 'Serviço', 'Escritório', 'Arte e ateliê', 'Oficina', 'Decoração', 'Pet', 'Estrutura', 'Elétrica', 'Externo'] as const;
+export const GROUPS = ['Portas', 'Janelas', 'Cobogó', 'Iluminação', 'Sala', 'Quarto', 'Cozinha', 'Banheiro', 'Serviço', 'Escritório', 'Arte e ateliê', 'Oficina', 'Impressão 3D', 'Decoração', 'Pet', 'Estrutura', 'Elétrica', 'Externo'] as const;
 export type Group = (typeof GROUPS)[number];
 
 export const CATALOG: CatalogItem[] = [
@@ -180,7 +182,7 @@ export const CATALOG: CatalogItem[] = [
   { type: 'casinhaPet', name: 'Casinha de cachorro', group: 'Externo', w: 80, d: 90, h: 80, color: '#c9a77f', build: (w, d, h) => [box(0, 0, 0, w, d, h * 0.65), { ...box(0, 0, h * 0.65, w + 10, d + 10, h * 0.35, '#8e2f35'), s: 'cone' }, box(0, d / 2, 0, w * 0.4, 1.5, h * 0.45, DARK)] },
 
   ...SALA, ...QUARTO, ...COZINHA, ...BANHEIRO, ...SERVICO, ...DECORACAO, ...ESTRUTURA, ...ELETRICA, ...EXTERNO,
-  ...ELETROS, ...SALA2, ...QUARTO2, ...COZINHA2, ...BANHEIRO2, ...SERVICO2, ...DECORACAO2, ...ESTRUTURA2, ...ELETRICA2, ...EXTERNO2, ...PET, ...BICHOS, ...LUZ, ...SECADORES, ...DESEJOS, ...ESCRITORIO, ...ARTE, ...OFICINA,
+  ...ELETROS, ...SALA2, ...QUARTO2, ...COZINHA2, ...BANHEIRO2, ...SERVICO2, ...DECORACAO2, ...ESTRUTURA2, ...ELETRICA2, ...EXTERNO2, ...PET, ...BICHOS, ...LUZ, ...SECADORES, ...DESEJOS, ...ESCRITORIO, ...ARTE, ...OFICINA, ...IMPRESSAO, ...IMPRESSOS,
 ];
 
 // Itens de bicho que já moravam em outras abas aparecem também na aba Pet.
@@ -195,6 +197,7 @@ const SHARED: [Group, string][] = [
   ['Escritório', 'escrivaninha escrivaninhaL escrivaninhaSuspensa escrivaninhaRegulavel estacaoDupla secretaria mesaGamer cadeiraEsc cadeiraEscTela cadeiraGamer gaveteiro arquivo computador notebook impressora galaoAgua projetor telaProjetor rackRede'],
   ['Arte e ateliê', 'cavaletePintura maquinaCostura lousaInfantil esculturaMao busto escultura'],
   ['Oficina', 'bancadaFerramentas carrinhoFerramentas armarioFerramentas estanteGaragem estanteAco compressor aspiradorAguaPo escadaDobravel gerador extintor suporteBike'],
+  ['Impressão 3D', 'ofiImpressora3d'],
 ];
 for (const [group, types] of SHARED) for (const c of CATALOG) if (types.split(' ').includes(c.type) && !c.also) { c.also = group; c.tags = `${c.tags ?? ''} ${group.toLowerCase()}`; }
 
