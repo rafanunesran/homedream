@@ -5,6 +5,7 @@
 import type { Floor, Item, Opening, Project, Pt, RoofExtra } from './types';
 import { corners, turn } from './arrange';
 import { itemDef, nameOf, partsOf } from './catalog';
+import { bentParts } from './bend';
 import { inFace, inside, project as onto, roomFaces, SLAB, unit, wallLen, type Face } from './geometry';
 import { isOpen, opened } from './moves';
 import { canOpen, openingName, openness } from './openings';
@@ -39,7 +40,7 @@ const shapes = new WeakMap<Item, Rect[]>();
 function bulk(i: Item): Rect[] {
   let l = shapes.get(i);
   if (l) return l;
-  l = partsOf(i).filter((p) => i.elev + p.z < TALL && i.elev + p.z + p.h > TOE && Math.max(p.w, p.d) > 2).map((p) => ({ x: p.x, y: p.y, w: p.w, d: p.d, r: p.r ?? 0, z0: p.z, z1: p.z + p.h })).sort((a, b) => b.w * b.d - a.w * a.d);
+  l = bentParts(i, partsOf(i)).filter((p) => i.elev + p.z < TALL && i.elev + p.z + p.h > TOE && Math.max(p.w, p.d) > 2).map((p) => ({ x: p.x, y: p.y, w: p.w, d: p.d, r: p.r ?? 0, z0: p.z, z1: p.z + p.h })).sort((a, b) => b.w * b.d - a.w * a.d);
   const kept: Rect[] = [];
   for (const p of l) {
     const big = kept.find((k) => !k.r && !p.r && Math.abs(p.x - k.x) + p.w / 2 <= k.w / 2 + 3 && Math.abs(p.y - k.y) + p.d / 2 <= k.d / 2 + 3);

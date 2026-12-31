@@ -22,6 +22,7 @@ const FINISH: Record<Exclude<Finish, Fabric>, { code: number; rough: number; met
 
 /** Raio da quina, em metros. */
 const EDGES: Partial<Record<Finish, number>> = { louca: 0.012, metal: 0.004, folha: 0.012, tela: 0.004, mapa: 0.003 };
+export const edgeOf = (finish: string) => (isCloth(finish as Finish) ? 0.022 : EDGES[finish as Finish] ?? 0.005);
 
 const WET = /^(vaso(Suspenso|CaixaAlta|Acessivel|Infantil|Inteligente|Monobloco|Preto|Turco)?$|lavatorio|cuba|banheira|bide|mictorio|pia|tanque|geladeira|freezer|frigobar|fogao|lava|microondas|cooktop|secadora|hidromassagem|jacuzzi|carro|moto|van|picape|piano)/;
 const SCREEN = /^(tv|computador|notebook|homeTheater|fliperama|mesaGamer|estacaoDupla|cooktop)/;
@@ -55,7 +56,7 @@ black.needsUpdate = true;
 shared.hdMirror.value = black;
 export const noMirror = black;
 
-const VERT = `attribute vec4 hdC; varying vec4 hdInk; uniform float hdEdge; varying vec3 hdP; varying vec3 hdN; varying vec3 hdW; varying vec3 hdE; varying vec3 hdS;`;
+const VERT = `attribute vec4 hdC; attribute vec4 hdO; varying vec4 hdInk; uniform float hdEdge; varying vec3 hdP; varying vec3 hdN; varying vec3 hdW; varying vec3 hdE; varying vec3 hdS;`;
 /** Marca, no uv, as formas com faixa de quina: 1 é a caixa; 2, 3 e 4 são os cilindros em y, x e z. */
 export const EDGE = 512;
 // Quina arredondada: a borda de cada face recua a mesma medida real, seja qual for o tamanho da peça, e a faixa entre as faces se abre.
@@ -85,7 +86,9 @@ const VERT_EDGE = `
 // A posição da peça já na medida real, para o ruído não esticar junto com ela, e com o lado maior em x, que é o do veio.
 const VERT_MAIN = `
   hdInk = hdC; hdP = transformed * hdS; hdN = uv.x > 2500. ? normal * .98 : normal; hdE = transformed; hdW = (hdM * vec4(transformed, 1.)).xyz;
-  if (hdKind == 1) { if (hdS.y > hdS.x && hdS.y >= hdS.z) { hdP = hdP.yxz; hdN = hdN.yxz; } else if (hdS.z > hdS.x) { hdP = hdP.zyx; hdN = hdN.zyx; } hdP += hdM[3].zxy * .37; }
+  // Móvel dobrado: a textura segue a peça reta, com a direção da face no quarto valor.
+  if (hdO.w > 1.5) { hdS = vec3(1.); hdP = hdE = hdO.xyz; hdN = .98 * (hdO.w < 2.5 ? vec3(1., 0., 0.) : hdO.w < 3.5 ? vec3(0., 1., 0.) : vec3(0., 0., 1.)); }
+  else if (hdKind == 1) { if (hdS.y > hdS.x && hdS.y >= hdS.z) { hdP = hdP.yxz; hdN = hdN.yxz; } else if (hdS.z > hdS.x) { hdP = hdP.zyx; hdN = hdN.zyx; } hdP += hdM[3].zxy * .37; }
   // Boneco: a textura fica presa à pose de descanso, e o uv diz a distância até a barra e as costuras.
   if (hdKind > 11) { hdP = position; hdN = normal; hdE = vec3(uv, 0.); }`;
 const FRAG = `
@@ -218,7 +221,7 @@ export function dress<T extends THREE.MeshStandardMaterial>(m: T, finish: Finish
   // Com mapa, quem diz onde há metal é o canal azul dele.
   m.metalness = m.metalnessMap ? 1 : metal;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { hdKind: { value: code }, hdEdge: { value: fab ? 0.022 : EDGES[finish as keyof typeof EDGES] ?? 0.005 }, hdGloss: { value: gloss }, hdLayer: { value: layer }, hdWeft: { value: new THREE.Vector4(fab?.tile ?? 1, fab?.soft ?? 0, fab?.seam ?? 0, fab?.sheen ?? (finish === 'malha' ? 0.3 : 0)) } });
+    Object.assign(s.uniforms, shared, { hdKind: { value: code }, hdEdge: { value: edgeOf(finish) }, hdGloss: { value: gloss }, hdLayer: { value: layer }, hdWeft: { value: new THREE.Vector4(fab?.tile ?? 1, fab?.soft ?? 0, fab?.seam ?? 0, fab?.sheen ?? (finish === 'malha' ? 0.3 : 0)) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform int hdKind; ${VERT}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_EDGE.replace('HDNORMAL', 'vNormal = normalize(mat3(viewMatrix) * (mat3(hdM[0].xyz / hdS.x, hdM[1].xyz / hdS.y, hdM[2].xyz / hdS.z) * N));')}`).replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_MAIN}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n#define HD`)

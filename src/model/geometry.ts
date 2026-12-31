@@ -115,7 +115,9 @@ export function inset(poly: Pt[], half: number[]): Pt[] {
   });
 }
 
-export function detectFaces(walls: Wall[]): Face[] {
+/** Paredes como pontos ligados, já cortadas onde se cruzam. */
+export interface WallGraph { nodes: Pt[]; adj: Set<number>[]; /** Meia espessura do trecho entre dois pontos. */ half(a: number, b: number): number }
+export function wallGraph(walls: Wall[]): WallGraph {
   const nodes: Pt[] = [];
   const nodeOf = (p: Pt) => {
     const i = nodes.findIndex((q) => same(p, q, 1));
@@ -144,6 +146,11 @@ export function detectFaces(walls: Wall[]): Face[] {
       (adj[b] ??= new Set()).add(a);
     }
   }
+  return { nodes, adj, half: (a, b) => edges.get(key(a, b)) ?? 0 };
+}
+
+export function detectFaces(walls: Wall[]): Face[] {
+  const { nodes, adj, half } = wallGraph(walls);
   // Paredes soltas não fecham cômodo.
   const stack = nodes.map((_, i) => i).filter((i) => adj[i]?.size === 1);
   while (stack.length) {
@@ -174,7 +181,7 @@ export function detectFaces(walls: Wall[]): Face[] {
     const poly = loop.map((i) => nodes[i]);
     const area = signedArea(poly);
     if (area > 100) {
-      const inner = inset(poly, loop.map((a, i) => edges.get(key(a, loop[(i + 1) % loop.length])) ?? 0));
+      const inner = inset(poly, loop.map((a, i) => half(a, loop[(i + 1) % loop.length])));
       const net = signedArea(inner);
       faces.push({ poly, inner, holes: [], area: net > 0 && net < area ? net : area });
     } else if (area < -100) outers.push(poly);
@@ -378,23 +385,6 @@ export function nearestWall(p: Pt, walls: Wall[], tol: number) {
   for (const wall of walls) {
     const { t, d } = project(p, wall.a, wall.b);
     if (d < tol + wall.thickness / 2 && (!best || d < best.d)) best = { wall, t, d };
-  }
-  return best;
-}
-
-/** Encosta o fundo do móvel na parede mais próxima. */
-export function snapItemToWall(p: Pt, depth: number, walls: Wall[], tol = 22) {
-  let best: { x: number; y: number; rot: number; gap: number } | null = null;
-  for (const w of walls) {
-    const pr = project(p, w.a, w.b);
-    if (pr.t <= 0 || pr.t >= 1) continue;
-    const need = w.thickness / 2 + depth / 2;
-    const gap = Math.abs(pr.d - need);
-    if (gap > tol || pr.d < 1 || (best && gap >= best.gap)) continue;
-    const n = { x: (p.x - pr.q.x) / pr.d, y: (p.y - pr.q.y) / pr.d };
-    // Sem rotação, o fundo do móvel aponta para -y.
-    const rot = (Math.round((Math.atan2(-n.x, n.y) * 180) / Math.PI) + 360) % 360;
-    best = { x: pr.q.x + n.x * need, y: pr.q.y + n.y * need, rot, gap };
   }
   return best;
 }

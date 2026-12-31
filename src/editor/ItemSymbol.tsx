@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import type { Item } from '../model/types';
 import { itemDef, partsOf } from '../model/catalog';
+import { bendOf, bentPath } from '../model/bend';
 import { isOpenStair } from '../model/stairs';
 
 /** Clareia a cor para o móvel não brigar com as paredes na planta. */
@@ -33,7 +34,7 @@ export const ItemSymbol = memo(function ItemSymbol({ item, bare, mono }: { item:
     );
   }
   const parts = partsOf(item).sort((a, b) => a.z + a.h - (b.z + b.h));
-  const high = item.elev > 100;
+  const high = item.elev > 100, bent = bendOf(item);
   return (
     <g transform={at} stroke={stroke} strokeWidth={1.1} opacity={high ? 0.55 : 1} strokeDasharray={high ? '6 4' : undefined} fillOpacity={isOpenStair(item.type) && !bare ? 0.4 : undefined}>
       {parts.map((p, i) => {
@@ -41,6 +42,11 @@ export const ItemSymbol = memo(function ItemSymbol({ item, bare, mono }: { item:
         const spin = p.r ? `rotate(${p.r} ${p.x} ${p.y})` : undefined;
         // Peça inclinada: o que se vê de cima é a sombra dela no piso.
         const t = ((p.tilt ?? 0) * Math.PI) / 180, d = t ? p.d * Math.abs(Math.cos(t)) + p.h * Math.abs(Math.sin(t)) : p.d;
+        if (bent) {
+          const box = ['caixa', 'rampa', 'tuboX', 'tuboY'].includes(p.s), a = ((p.r ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), w = p.w / 2, e = d / 2;
+          const l = (box ? [[-w, -e], [w, -e], [w, e], [-w, e]] : Array.from({ length: 20 }, (_, k) => [w * Math.cos(k * 0.314159), e * Math.sin(k * 0.314159)])).map(([x, y]) => ({ x: p.x + x * c - y * s, y: p.y + x * s + y * c }));
+          return <path key={i} d={`M${bentPath(bent, l).map((q) => `${+q.x.toFixed(1)} ${+q.y.toFixed(1)}`).join('L')}Z`} strokeLinejoin="round" fill={fill} />;
+        }
         return ['caixa', 'rampa', 'tuboX', 'tuboY'].includes(p.s)
           ? <rect key={i} transform={spin} x={p.x - p.w / 2} y={p.y - d / 2} width={p.w} height={d} rx={Math.min(3, p.w / 4, d / 4)} fill={fill} />
           : <ellipse key={i} transform={spin} cx={p.x} cy={p.y} rx={p.w / 2} ry={d / 2} fill={fill} />;

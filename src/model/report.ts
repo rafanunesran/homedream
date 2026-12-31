@@ -6,7 +6,7 @@ import { earthTube, tubeHeights } from './earthTube';
 import { openingName, styleOf } from './openings';
 import { MODS } from './kitchen';
 import { lerp, roomFaces, signedArea, unit, wallLen, wallShape } from './geometry';
-import { corners } from './arrange';
+import { outline } from './bend';
 import { SOFFITS } from './soffit';
 import { fitsKind, panelGrid, roofFaces, ROOF_EXTRAS, type Face3 } from './roof';
 import { areaOf, roofArea } from './roofArea';
@@ -158,7 +158,7 @@ export function dxf(f: Floor) {
     const u = unit(w.a, w.b), c = lerp(w.a, w.b, o.t), h = w.thickness / 2, at = (s: number, t: number) => ({ x: c.x + u.x * s - u.y * t, y: c.y + u.y * s + u.x * t });
     loop(o.sill > 0 ? 'JANELAS' : 'PORTAS', [at(-o.width / 2, -h), at(o.width / 2, -h), at(o.width / 2, h), at(-o.width / 2, h)]);
   }
-  for (const i of f.items) { loop('MOVEIS', corners(i)); }
+  for (const i of f.items) { loop('MOVEIS', outline(i)); }
   for (const l of f.lines ?? []) l.pts.slice(1).forEach((p, i) => line('LINHAS', l.pts[i], p));
   for (const a of f.areas ?? []) loop('AREAS', a.pts);
   for (const { room, face } of roomFaces(f)) { text('TEXTOS', room, 14, room.name); text('TEXTOS', { x: room.x, y: room.y + 20 }, 11, `${(face.area / 1e4).toFixed(1)} m2`); }

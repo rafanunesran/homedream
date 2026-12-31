@@ -14,6 +14,7 @@ import { facing, linkAligned, type LinkMode, linkWalls, syncLinks, unlink } from
 import { flash } from './ui/dialog';
 import { newFloor, newItem } from './model/templates';
 import { asVariant } from './model/variants';
+import { rehug } from './model/hug';
 import { isOpen, opened, toggled } from './model/moves';
 import { canOpen, openness } from './model/openings';
 
@@ -210,7 +211,8 @@ export function swapItem(id: string, type: string) {
   const f = currentFloor(get()), i = f.items.find((k) => k.id === id);
   if (!i || i.type === type) return;
   // Se nada mudou desde a última troca, a conta parte sempre do móvel original.
-  const was = trial?.now === i ? trial.was : i, next = was.type === type ? was : asVariant(f, was, type);
+  const was = trial?.now === i ? trial.was : i, next = was.type === type ? was : { ...asVariant(f, was, type) };
+  if (next !== was) rehug(next, f);
   editFloor((d) => { d.items[d.items.findIndex((k) => k.id === id)] = next; });
   trial = { was, now: currentFloor(get()).items.find((k) => k.id === id)! };
 }
@@ -434,6 +436,7 @@ export function rotateSelected(deg: number) {
     for (const i of l) {
       const p = turn({ x: i.x - c.x, y: i.y - c.y }, deg);
       i.x = c.x + p.x; i.y = c.y + p.y; i.rot = (i.rot + deg + 360) % 360;
+      if (l.length === 1) delete i.bend;
     }
   });
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Floor } from './types';
-import { addWall, detectFaces, movePoints, resizeWall, roomFaces, snapItemToWall, snapPoint, syncRooms, wallLen, wallShape } from './geometry';
+import { addWall, detectFaces, movePoints, resizeWall, roomFaces, snapPoint, syncRooms, wallLen, wallShape } from './geometry';
+import { newItem } from './templates';
+import { hug } from './hug';
 import { newFloor, newOpening, sampleHouse } from './templates';
 
 function rect(f: Floor, x0: number, y0: number, x1: number, y1: number) {
@@ -100,9 +102,10 @@ describe('edição', () => {
   it('encosta o fundo do móvel na parede', () => {
     const f = newFloor('t');
     rect(f, 0, 0, 400, 300);
-    expect(snapItemToWall({ x: 200, y: 40 }, 60, f.walls)).toMatchObject({ x: 200, y: 35, rot: 0 });
-    expect(snapItemToWall({ x: 360, y: 150 }, 60, f.walls)).toMatchObject({ x: 365, y: 150, rot: 90 });
-    expect(snapItemToWall({ x: 200, y: 260 }, 60, f.walls)).toMatchObject({ y: 265, rot: 180 });
+    const at = (p: { x: number; y: number }) => hug({ ...newItem('escrivaninha', 0, 0), d: 60, w: 60 }, p, f.walls);
+    expect(at({ x: 200, y: 40 })).toMatchObject({ x: 200, y: 35, rot: 0 });
+    expect(at({ x: 360, y: 150 })).toMatchObject({ x: 365, y: 150, rot: 90 });
+    expect(at({ x: 200, y: 260 })).toMatchObject({ y: 265, rot: 180 });
   });
 });
 

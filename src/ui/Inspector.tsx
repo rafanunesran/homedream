@@ -10,6 +10,7 @@ import { canOpen, openingName, openness, STYLES as MODELS, styleKey, styleOf } f
 import { CobogoIcon } from './CobogoIcon';
 import { FLOORS, ITEM_COLORS, itemDef, nameOf, OPENINGS, partsOf, WALL_COLORS, WALL_TEX } from '../model/catalog';
 import { GEAR_COLORS, gearFit, gearSize, RACKS } from '../model/gear';
+import { hugTo, nearTurn, rehug } from '../model/hug';
 import { isOpen, opened } from '../model/moves';
 import { openingAs } from '../model/variants';
 import { ItemVariants, OpeningVariants } from './Variants';
@@ -214,16 +215,18 @@ function GearFields({ item, floor }: { item: Item; floor: Floor }) {
 
 function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
   const set = (v: Partial<Item>) => editFloor((f) => { Object.assign(f.items.find((i) => i.id === item.id)!, v); });
+  const size = (v: Partial<Item>) => editFloor((f) => { const i = f.items.find((k) => k.id === item.id)!; Object.assign(i, v); rehug(i, floor); });
   const def = itemDef(item.type);
   const parts = [...new Set(partsOf(item).map((p) => p.c))].filter((c) => c !== 'c' && c !== '#bcdbe6');
   const fit = (axis: 'w' | 'd') => { let ok = false; editFloor((f) => { ok = fitItem(f, f.items.find((i) => i.id === item.id)!, axis); }); if (!ok) flash('Falta uma parede ou móvel em um dos lados para encaixar.'); };
   const same = floor.items.filter((i) => i.type === item.type).length - 1;
   return <>
-    <NumField label="Largura" min={5} max={2000} value={item.w} onChange={(w) => set({ w })} />
-    <NumField label="Fundo" min={2} max={2000} value={item.d} onChange={(d) => set({ d })} />
+    <NumField label="Largura" min={5} max={2000} value={item.w} onChange={(w) => size({ w })} />
+    <NumField label="Fundo" min={2} max={2000} value={item.d} onChange={(d) => size({ d })} />
     <NumField label="Altura" min={1} max={1000} value={item.h} onChange={(h) => set({ h })} />
     <NumField label="Altura do chão" min={0} max={400} value={item.elev} onChange={(elev) => set({ elev })} />
     {!item.asset && <Swatches label="Cor" colors={ITEM_COLORS} value={item.color} onChange={(color) => set({ color })} />}
+    {!item.locked && nearTurn(item, floor.walls) && <Check label="Dobrar junto com a parede" value={!!item.bend} onChange={(on) => editFloor((f) => { const i = f.items.find((k) => k.id === item.id)!; i.hug = on; hugTo(i, { x: i.x, y: i.y }, floor.walls, true); })} />}
     {partType(item) && <Bearing piece={item} floor={floor} />}
     <GearFields item={item} floor={floor} />
     <div className="pair wide">
@@ -243,10 +246,10 @@ function ItemFields({ item, floor }: { item: Item; floor: Floor }) {
       {parts.map((c) => <Color key={c} label={PART_NAMES[c] ?? 'Detalhe'} value={item.tint?.[c] ?? c} onChange={(v) => set({ tint: { ...item.tint, [c]: v } })} onClear={item.tint?.[c] ? () => { const { [c]: _, ...rest } = item.tint!; set({ tint: Object.keys(rest).length ? rest : undefined }); } : undefined} />)}
     </Fold>}
     <Fold title="Posição e encaixe">
-      <NumField label="Giro" unit="°" min={-360} max={360} value={item.rot} onChange={(v) => set({ rot: (v + 360) % 360 })} />
-      <NumField label="Inclinação" unit="°" min={-90} max={90} value={item.tilt ?? 0} onChange={(v) => set({ tilt: v || undefined })} />
-      <button className="btn" onClick={() => fit('w')}><ArrowLeftRight size={17} />Encaixar largura</button>
-      <button className="btn" onClick={() => fit('d')}><ArrowLeftRight size={17} />Encaixar fundo</button>
+      <NumField label="Giro" unit="°" min={-360} max={360} value={item.rot} onChange={(v) => set({ rot: (v + 360) % 360, bend: undefined })} />
+      <NumField label="Inclinação" unit="°" min={-90} max={90} value={item.tilt ?? 0} onChange={(v) => set({ tilt: v || undefined, bend: undefined })} />
+      {!item.bend && <><button className="btn" onClick={() => fit('w')}><ArrowLeftRight size={17} />Encaixar largura</button>
+      <button className="btn" onClick={() => fit('d')}><ArrowLeftRight size={17} />Encaixar fundo</button></>}
       {!climbs(item) && <button className="btn" onClick={() => set({ flip: !item.flip || undefined })}><FlipVertical2 size={17} />Espelhar</button>}
       <button className="btn" onClick={() => set({ elev: support(floor, item) })}>Apoiar no de baixo</button>
       <button className="btn" onClick={() => show('repetir')}><Grid3x3 size={17} />Repetir</button>

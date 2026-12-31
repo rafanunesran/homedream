@@ -5,7 +5,7 @@ import type { Floor, Item, Line, Opening, Pt, Selection, Wall } from '../model/t
 import { ventAt } from '../model/earthTube';
 import { SUN, uid } from '../model/types';
 import {
-  addWall, clampOpening, dist, inside, lerp, movePoints, nearestWall, onBody, project as onto, roomFaces, same, snapItemToWall, snapPoint, unit, wallLen, wallShape, type Snap,
+  addWall, clampOpening, dist, inside, lerp, movePoints, nearestWall, onBody, project as onto, roomFaces, same, snapPoint, unit, wallLen, wallShape, type Snap,
 } from '../model/geometry';
 import { chosenWalls, dragSide, moveRoom, roomSides, snapMove, type Side } from '../model/edit';
 import { AREAS, itemDef, LINES } from '../model/catalog';
@@ -14,6 +14,8 @@ import { styleOf } from '../model/openings';
 import { newOpening } from '../model/templates';
 import { floorUrl, TILE_CM } from '../model/textures';
 import { clearance, corners } from '../model/arrange';
+import { outline, shapeOf } from '../model/bend';
+import { hugTo } from '../model/hug';
 import { piecesOf, roofLevels } from '../model/roof';
 import { beneath, onTread, stairHoles } from '../model/stairwell';
 import { addExtra, beginGesture, currentFloor, editFloor, editFrom, endGesture, followWall, pickItems, pickRun, placed, select, selectedItems, setTool, toggleItem, useEditor, useFloor, usePrefs } from '../store';
@@ -88,10 +90,14 @@ export function OpeningSymbol({ o, wall, on, theme }: { o: Opening; wall: Wall; 
 }
 
 function inItem(p: Pt, i: Item, pad: number) {
+  if (i.bend) { const l = outline(i); return inside(p, l) || l.some((a, k) => onto(p, a, l[(k + 1) % l.length]).d < pad); }
   const r = (-i.rot * Math.PI) / 180, dx = p.x - i.x, dy = p.y - i.y;
   const x = dx * Math.cos(r) - dy * Math.sin(r), y = dx * Math.sin(r) + dy * Math.cos(r);
   return Math.abs(x) <= Math.max(i.w / 2, pad) && Math.abs(y) <= Math.max(i.d / 2, pad);
 }
+
+/** Contorno do móvel escolhido, nos eixos dele. */
+const ring = (i: Item) => shapeOf(i).map((p) => `${p.x},${p.y}`).join(' ');
 
 export function Plan2D() {
   const floor = useFloor();
@@ -379,7 +385,7 @@ export function Plan2D() {
       return;
     }
     const still = (i?: Item) => !!i?.locked || prefs.lockItems;
-    if (selItem && !still(selItem) && grab(p, selItem, sizeAt(selItem), touch ? 20 : 10)) { drag.current = { kind: 'size', id: selItem.id, fixed: corners(selItem)[0], gap: { x: sizeAt(selItem).x - corners(selItem)[2].x, y: sizeAt(selItem).y - corners(selItem)[2].y } }; beginGesture(); return; }
+    if (selItem && !selItem.bend && !still(selItem) && grab(p, selItem, sizeAt(selItem), touch ? 20 : 10)) { drag.current = { kind: 'size', id: selItem.id, fixed: corners(selItem)[0], gap: { x: sizeAt(selItem).x - corners(selItem)[2].x, y: sizeAt(selItem).y - corners(selItem)[2].y } }; beginGesture(); return; }
 
     if (selItem && !still(selItem) && grab(p, selItem, handleAt(selItem), touch ? 24 : 13)) { drag.current = { kind: 'turn', id: selItem.id }; beginGesture(); return; }
     if (grip && !prefs.lockWalls) for (const c of [grip.a, grip.b]) if (dist(p, c) < px(touch ? 22 : 11)) { drag.current = { kind: 'corner', at: { ...c } }; beginGesture(); return; }
@@ -458,9 +464,9 @@ export function Plan2D() {
       const it = f.items.find((i) => i.id === g.id);
       if (!it) return;
       const to = { x: p.x + g.off.x, y: p.y + g.off.y };
-      const wall = itemDef(it.type).wall && !e.altKey ? snapItemToWall(to, it.d, f.walls) : null;
       const lines: [Pt, Pt][] = [], line = prefs.snap && !e.altKey ? snapToWallLine(it, to, f) : null;
-      if (line) Object.assign(it, line); else if (wall && prefs.snap) { it.x = wall.x; it.y = wall.y; it.rot = wall.rot; } else {
+      if (line) Object.assign(it, line); else if (!prefs.snap || e.altKey || !hugTo(it, to, floor.walls)) {
+        delete it.bend;
         it.x = Math.round(to.x); it.y = Math.round(to.y);
         // Alinha o centro ou as bordas com os outros móveis.
         if (prefs.snap && !e.altKey) for (const c of ['x', 'y'] as const) {
@@ -510,6 +516,7 @@ export function Plan2D() {
     if (g.kind === 'turn') editFloor((f) => {
       const it = f.items.find((i) => i.id === g.id);
       if (!it) return;
+      delete it.bend;
       const raw = (Math.atan2(-(p.x - it.x), p.y - it.y) * 180) / Math.PI;
       const near = Math.round(raw / 45) * 45;
       it.rot = (Math.round(Math.abs(raw - near) < 7 ? near : raw) + 360) % 360;
@@ -649,7 +656,7 @@ export function Plan2D() {
     return <g transform={`translate(${at.x} ${at.y})`}><rect x={-w / 2} y={-px(10)} width={w} height={px(20)} rx={px(2)} fill={on ? MARK : '#fff'} opacity={on ? 1 : 0.92} /><text textAnchor="middle" y={px(4.3)} fontSize={fs} fontWeight={600} fill={on ? '#fff' : INK}>{text}</text></g>;
   };
 
-  const tie = selItem ? Object.values(clearance(floor, selItem)).filter((c) => c.d > 3 && c.d < 900 && c.d * v.k > 26) : [];
+  const tie = selItem && !selItem.bend ? Object.values(clearance(floor, selItem)).filter((c) => c.d > 3 && c.d < 900 && c.d * v.k > 26) : [];
   const areaList = off('externo') ? [] : floor.areas ?? [];
   const inHouse = (k: string) => k === 'laje' || k === 'vao' || k === 'marca';
   const outer = !off('cotas') && floor.walls.length > 2 ? floorBounds({ ...floor, items: [], areas: [], lines: [], dims: [] }) : null;
@@ -747,8 +754,8 @@ export function Plan2D() {
         {!off('notas') && <NotePins floor={floor} sel={selection} px={px(1)} />}
         <g data-aux>
           {tie.map((c, i) => <DimShape key={i} theme={theme} color="#2c684c" px={px(1)} d={{ id: '', a: c.from, b: c.to, off: 0 }} />)}
-          {many.map((i) => <g key={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`}><rect x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} fill={MARK} fillOpacity={0.14} stroke={MARK} strokeWidth={px(2)} /></g>)}
-          {selItem && !selItem.locked && !prefs.lockItems && (() => { const c = sizeAt(selItem); return <rect x={c.x - px(7)} y={c.y - px(7)} width={px(14)} height={px(14)} rx={px(3)} fill="#fff" stroke={MARK} strokeWidth={px(2.5)} />; })()}
+          {many.map((i) => <g key={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`}><polygon points={ring(i)} fill={MARK} fillOpacity={0.14} stroke={MARK} strokeWidth={px(2)} /></g>)}
+          {selItem && !selItem.bend && !selItem.locked && !prefs.lockItems && (() => { const c = sizeAt(selItem); return <rect x={c.x - px(7)} y={c.y - px(7)} width={px(14)} height={px(14)} rx={px(3)} fill="#fff" stroke={MARK} strokeWidth={px(2.5)} />; })()}
           {selPts?.map((q, i) => { const n = selPts[(i + 1) % selPts.length], m = lerp(q, n, 0.5); return <g key={i}><circle cx={q.x} cy={q.y} r={px(8)} fill="#fff" stroke={MARK} strokeWidth={px(2.5)} />{(selArea || i < selPts.length - 1) && dist(q, n) * v.k > 44 && <circle cx={m.x} cy={m.y} r={px(5)} fill={MARK} stroke="#fff" strokeWidth={px(1.5)} />}</g>; })}
           {selDim && [selDim.a, selDim.b].map((q, i) => <circle key={i} cx={q.x} cy={q.y} r={px(7)} fill="#fff" stroke={MARK} strokeWidth={px(2.5)} />)}
           {box && <rect x={Math.min(box[0].x, box[1].x)} y={Math.min(box[0].y, box[1].y)} width={Math.abs(box[0].x - box[1].x)} height={Math.abs(box[0].y - box[1].y)} fill={MARK} fillOpacity={0.1} stroke={MARK} strokeWidth={px(1.5)} strokeDasharray={`${px(6)} ${px(4)}`} />}
@@ -783,7 +790,7 @@ export function Plan2D() {
             const h = handleAt(selItem);
             return <>
               <line x1={selItem.x} y1={selItem.y} x2={h.x} y2={h.y} stroke={MARK} strokeWidth={px(2)} />
-              <g transform={`translate(${selItem.x} ${selItem.y}) rotate(${selItem.rot})`}><rect x={-selItem.w / 2} y={-selItem.d / 2} width={selItem.w} height={selItem.d} fill={MARK} fillOpacity={0.12} stroke={MARK} strokeWidth={px(2)} /></g>
+              <g transform={`translate(${selItem.x} ${selItem.y}) rotate(${selItem.rot})`}><polygon points={ring(selItem)} fill={MARK} fillOpacity={0.12} stroke={MARK} strokeWidth={px(2)} /></g>
               <circle cx={h.x} cy={h.y} r={px(10)} fill={MARK} stroke="#fff" strokeWidth={px(2.5)} />
               <path transform={`translate(${h.x} ${h.y}) scale(${px(1)})`} d="M4 -1A4.2 4.2 0 1 0 3 3M4.6 -4V-.6H1.2" fill="none" stroke="#fff" strokeWidth={1.6} />
             </>;
