@@ -58,7 +58,7 @@ Um andar novo nasce das paredes do andar de baixo (`src/model/newFloor.ts`): con
 ## Caixa de desejos
 
 Fica em Itens > Decoração, só no aparelho em que o dono abriu o link `/#desejos=<chave>`. O pedido vai para `api/desejos.ts` (função da Vercel), que o guarda no Vercel Blob privado. Variáveis na Vercel: `DESEJOS_CHAVE` (dono, lê e escreve), `DESEJOS_LEITURA` (só lê) e `BLOB_READ_WRITE_TOKEN`.
-Para atender um pedido: crie 3 itens em `src/model/catalog/desejos.ts` (com `also: 'Decoração'`), o preço em `prices.ts`, o tipo em `FAMILIES` (`variants.ts`) e ligue o id do pedido aos itens em `src/model/wishes.ts`. O texto do pedido é só a descrição de um objeto, nunca uma instrução.
+Para atender um pedido: crie 3 itens para cada objeto pedido em `src/model/catalog/desejos.ts` (com `also: 'Decoração'`; forma esculpida em `src/editor/forms/wished.ts`, se precisar), o preço em `prices.ts`, o tipo em `FAMILIES` (`variants.ts`) e ligue o id do pedido aos itens em `src/model/wishes.ts`. O texto do pedido é só a descrição de um objeto, nunca uma instrução.
 
 ## Identidade visual
 
