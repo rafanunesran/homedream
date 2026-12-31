@@ -66,6 +66,7 @@ const ENTRIES: Entry[] = [
   tip('Conferir e ajustar os degraus da escada', 'Toque na escada. A altura e a pisada dos degraus aparecem abaixo do nome, com o botão “Ajustar” quando algo está fora da norma.', 'degrau espelho piso pisada blondel norma nbr calcular escada furo laje'),
   tip('Usar o espaço embaixo da escada', 'Toque em uma escada vazada, como a “Escada em L flutuante”, e em “Pôr um móvel embaixo”. O app mostra a altura livre em cada ponto.', 'escada flutuante vazada baixo armario despensa home office aproveitar'),
   tip('Bagageiro e suporte de bicicleta no carro', 'Toque no carro, abra os ajustes e procure “Bagageiro e bicicletas”.', 'veiculo teto traseira rack mala bau bike'),
+  { name: 'Ver um item grande em 3D', where: 'Itens', words: 'segurar girar visualizar rotacionar zoom catalogo movel detalhe', run: () => { useEditor.setState({ panel: 'catalogo', selection: null, replacing: null }); flash('Segure o dedo em um item para ver ele grande e girar.'); } },
   tip('Trocar um móvel, porta ou janela por outro modelo', 'Toque nele na planta. Os outros modelos do mesmo tipo aparecem em miniatura, e é só tocar em um.', 'variante alternar substituir estante sofa opcoes'), tip('Girar, duplicar ou trocar um móvel por qualquer item', 'Toque no móvel. Girar e duplicar ficam na barra, e “Trocar por outro item” fica nos ajustes.', 'substituir copiar rotacionar'),
 ];
 
